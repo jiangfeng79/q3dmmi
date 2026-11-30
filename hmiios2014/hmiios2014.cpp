@@ -559,6 +559,10 @@ void hmiios2014::slot_setMapFilter(TSDWindow::DisplayMaskBits layer, int state)
         m_tsd->setDisplayMask(layer, true);
         m_tsd->setDisplayMask(static_cast<TSDWindow::DisplayMaskBits>(layerText), false);
     }
+    if (layer == TSDWindow::BUS_TRACKS)
+    {
+        m_tsd->setDisplayMask(TSDWindow::BUS_TRACKS_WINDSHIELD, state != Qt::Unchecked);
+    }
     updateConfigValue(QStringLiteral("display"), QStringLiteral("mask"),
                       QStringLiteral("0x%1").arg(m_tsd->getDisplayMask(), 16, 16, QLatin1Char('0')));
 }
