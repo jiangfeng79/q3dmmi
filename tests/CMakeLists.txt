@@ -59,8 +59,10 @@ add_test(NAME appConfigServiceTests COMMAND appConfigServiceTests)
 
 add_executable(qmlBootstrapTests
     qmlBootstrapTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/MapViewModel.h"
     "${PROJECT_SOURCE_DIR}/hmiios2014/hmiios2014.qrc"
 )
+target_include_directories(qmlBootstrapTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
 target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 add_test(NAME qmlBootstrapTests COMMAND qmlBootstrapTests)
 set_tests_properties(qmlBootstrapTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

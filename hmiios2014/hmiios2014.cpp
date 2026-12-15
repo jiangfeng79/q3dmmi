@@ -1,98 +1,127 @@
 #include "hmiios2014.h"
 
 #include <QCloseEvent>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QDockWidget>
+#include <QCoreApplication>
+#include <QDebug>
 #include <QFile>
-#include <QInputDialog>
-#include <QLabel>
-#include <QLibraryInfo>
-#include <QLineEdit>
-#include <QMessageBox>
+#include <QKeyEvent>
 #include <QMoveEvent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QRegularExpression>
 #include <QResizeEvent>
+#include <QSaveFile>
+#include <QSurfaceFormat>
 #include <QTimer>
-#include <QVBoxLayout>
+#include <QUrl>
+#include <QWindow>
 
 #include <limits>
 
-#include "appConfigView.h"
+#include "TSDWindow.h"
 
-hmiios2014::hmiios2014(QWidget* parent)
+hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     : QMainWindow(parent),
       m_busInfoService(new BusInfoService(this)),
       m_flightTrackingService(new FlightTrackingService(this)),
       m_mapViewModel(std::make_shared<MapViewModel>()),
       m_configService(new AppConfigService(this)),
-      m_tsd(nullptr)
+      m_qmlEngine(qmlEngine)
 {
-    ui.setupUi(this);
     resize(1280, 800);
+    setWindowTitle(tr("HMIIOS"));
+    if (!m_qmlEngine)
+    {
+        qCritical() << "A QML engine is required to create the main interface";
+        return;
+    }
 
-    disconnect(ui.actionFullscreen, nullptr, this, nullptr);
-    disconnect(ui.actionNormalscreen, nullptr, this, nullptr);
-    connect(ui.actionFullscreen, &QAction::triggered, this, [this] { setFullscreenRequested(true); });
-    connect(ui.actionNormalscreen, &QAction::triggered, this, [this] { setFullscreenRequested(false); });
+    m_qmlWidget = new QQuickWidget(m_qmlEngine, this);
+    m_qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    m_qmlWidget->setClearColor(QColor(QStringLiteral("#101820")));
+    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("appConfig"), m_configService);
+    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("busInfo"), m_busInfoService);
+    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("flightTracking"), m_flightTrackingService);
+    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("mapViewModel"), m_mapViewModel.get());
+    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("controller"), this);
+    m_qmlWidget->setSource(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+    if (m_qmlWidget->status() == QQuickWidget::Error || !m_qmlWidget->rootObject())
+    {
+        for (const QQmlError& error : m_qmlWidget->errors())
+        {
+            qCritical().noquote() << error.toString();
+        }
+        return;
+    }
 
-    // ui.widget->installEventFilter(this);
-    // installEventFilter(this);
+    setCentralWidget(m_qmlWidget);
+    m_mapViewport = m_qmlWidget->rootObject()->findChild<QQuickItem*>(QStringLiteral("mapViewport"));
+    if (!m_mapViewport)
+    {
+        qCritical() << "QML main view is missing the map viewport";
+        return;
+    }
 
-    m_mapOpActionGroup = new QActionGroup(ui.subToolBar);
-    m_mapOpActionGroup->setExclusive(true);
-    m_mapOpActionGroup->addAction(ui.actionSelect);
-    m_mapOpActionGroup->addAction(ui.actionEBL);
-    ui.subToolBar->addActions(m_mapOpActionGroup->actions());
-    ui.actionSelect->setChecked(true);
-
-    // m_mapFilterWidget = ui.widgetMapFilter;
-
-    // Use the app-wide default surface format defined in main().
     QSurfaceFormat format = QSurfaceFormat::defaultFormat();
     m_tsd = new TSDWindow(m_busInfoService, m_flightTrackingService, m_mapViewModel);
     m_tsd->setFormat(format);
     m_tsd->setAnimating(true);
+    m_tsdContainer = QWidget::createWindowContainer(m_tsd, m_qmlWidget);
+    m_tsdContainer->setFocusPolicy(Qt::StrongFocus);
+    m_tsdContainer->installEventFilter(this);
+    connect(m_mapViewport, &QQuickItem::xChanged, this, &hmiios2014::updateTsdGeometry);
+    connect(m_mapViewport, &QQuickItem::yChanged, this, &hmiios2014::updateTsdGeometry);
+    connect(m_mapViewport, &QQuickItem::widthChanged, this, &hmiios2014::updateTsdGeometry);
+    connect(m_mapViewport, &QQuickItem::heightChanged, this, &hmiios2014::updateTsdGeometry);
+    connect(m_mapViewport, &QQuickItem::visibleChanged, this, &hmiios2014::updateTsdGeometry);
+    connect(m_qmlWidget, &QQuickWidget::statusChanged, this, [this] { updateTsdGeometry(); });
+    QTimer::singleShot(0, this, &hmiios2014::updateTsdGeometry);
+    connect(this, &hmiios2014::languageChanged, this, [this] {
+        if (m_qmlEngine)
+        {
+            m_qmlEngine->retranslate();
+        }
+    });
 
-    auto* centralWidget = QWidget::createWindowContainer(m_tsd, this);
-    centralWidget->setFocusPolicy(Qt::StrongFocus);
-    centralWidget->setFocus();
-    centralWidget->installEventFilter(this);
-    m_tsd->requestActivate();
-    m_tsdContainer = centralWidget;
-    setTsdWindow(m_tsd);
-    setCentralWidget(centralWidget);
     m_flightTrackingService->start();
-
     connect(m_tsd, &TSDWindow::signal_setFps, this, &hmiios2014::slot_setFps);
-
-    // Bus arrival times dock (bottom of the main window by default). It pops
-    // up whenever a new stop is queried and hides when there is no arrival
-    // data. The dock and its widget come from the .ui file.
-    ui.dockBusArrival->hide();
-    connect(m_busInfoService, &BusInfoService::busArrivalSnapshotUpdated, this,
-            &hmiios2014::slot_busArrivalSnapshotUpdated);
-    connect(m_busInfoService, &BusInfoService::busInfoCleared, this, &hmiios2014::slot_busInfoCleared);
+    connect(m_tsd, &OpenglWindow::cameraChanged, this, &hmiios2014::syncCameraConfig);
 
     m_configObserverId = m_configService->database().addObserver(
         [this](AppConfig::Field field, const AppConfig::Data& config) { applyConfigChange(field, config); });
     loadConfig();
+    emit settingsChanged();
+    emit fullscreenChanged();
     QTimer::singleShot(0, this, [this] {
         m_configReady = true;
         syncWindowConfig();
     });
-    connect(m_tsd, &OpenglWindow::cameraChanged, this, &hmiios2014::syncCameraConfig);
 
-    auto* configDock = new QDockWidget(tr("Configuration Database"), this);
-    configDock->setObjectName(QStringLiteral("configurationDatabaseDock"));
-    configDock->setWidget(new AppConfigView(m_configService->database(), configDock));
-    addDockWidget(Qt::RightDockWidgetArea, configDock);
-    ui.menuDebug->addAction(configDock->toggleViewAction());
-    configDock->hide();
+    m_statusTimer = new QTimer(this);
+    m_statusTimer->setSingleShot(true);
+    connect(m_statusTimer, &QTimer::timeout, this, [this] { setStatusMessage(QString()); });
+    m_uiReady = true;
 }
 
 hmiios2014::~hmiios2014()
 {
     m_configService->database().removeObserver(m_configObserverId);
+    delete m_qmlWidget;
+    m_qmlWidget = nullptr;
+    if (m_qmlEngine)
+    {
+        QQmlContext* context = m_qmlEngine->rootContext();
+        context->setContextProperty(QStringLiteral("appConfig"), static_cast<QObject*>(nullptr));
+        context->setContextProperty(QStringLiteral("busInfo"), static_cast<QObject*>(nullptr));
+        context->setContextProperty(QStringLiteral("flightTracking"), static_cast<QObject*>(nullptr));
+        context->setContextProperty(QStringLiteral("mapViewModel"), static_cast<QObject*>(nullptr));
+        context->setContextProperty(QStringLiteral("controller"), static_cast<QObject*>(nullptr));
+    }
+    m_tsd = nullptr;
+    m_tsdContainer = nullptr;
+    m_mapViewport = nullptr;
 }
 
 AppConfig::Data hmiios2014::currentConfig() const
@@ -233,6 +262,33 @@ void hmiios2014::setFullscreenRequested(bool fullscreen)
     {
         showNormal();
     }
+    emit fullscreenChanged();
+}
+
+void hmiios2014::setVsyncEnabled(bool enabled)
+{
+    if (!m_tsd)
+    {
+        return;
+    }
+
+    if (m_tsd->vsyncEnabled() != enabled)
+    {
+        m_tsd->toggleVsync();
+    }
+    updateConfigValue(QStringLiteral("display"), QStringLiteral("vsync"),
+                      enabled ? QStringLiteral("true") : QStringLiteral("false"));
+}
+
+void hmiios2014::setMapOverlaySuppressed(bool suppressed)
+{
+    if (m_mapOverlaySuppressed == suppressed)
+    {
+        return;
+    }
+
+    m_mapOverlaySuppressed = suppressed;
+    updateTsdGeometry();
 }
 
 void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data& config)
@@ -258,7 +314,6 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
         break;
     case AppConfig::Field::DisplayMask:
         m_mapViewModel->setDisplayMask(value.toULongLong(nullptr, 0));
-        syncMapFilterCheckboxes();
         break;
     case AppConfig::Field::AutoZoom:
         m_mapViewModel->setAutoZoom(value == QStringLiteral("true"));
@@ -273,19 +328,17 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
     {
         const bool enabled = value == QStringLiteral("true");
         m_tsd->setVsyncEnabled(enabled);
-        ui.actionVsync->setChecked(enabled);
+        emit settingsChanged();
         break;
     }
     case AppConfig::Field::MapOpMode:
         if (value.toInt() == static_cast<int>(OpenglWindow::EBL))
         {
             m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::EBL));
-            ui.actionEBL->setChecked(true);
         }
         else
         {
             m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::PAN));
-            ui.actionSelect->setChecked(true);
         }
         break;
     case AppConfig::Field::Fullscreen:
@@ -294,6 +347,7 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
             return;
         }
         m_fullscreenRequested = value == QStringLiteral("true");
+        emit fullscreenChanged();
         if (m_fullscreenRequested)
         {
             QTimer::singleShot(0, this, [this] {
@@ -319,6 +373,7 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
         {
             switchTranslator(m_translatorDefault, QStringLiteral(":/hmiios2014/hmiios2014_en.qm"));
         }
+        emit languageChanged();
         break;
     case AppConfig::Field::WindowGeometry:
         if (m_syncingWindowConfig)
@@ -402,7 +457,11 @@ void hmiios2014::closeEvent(QCloseEvent* event)
 
 void hmiios2014::slot_setFps(int a_iFps)
 {
-    ui.statusBar->showMessage(QString("Fps: %1").arg(a_iFps));
+    if (m_fps != a_iFps)
+    {
+        m_fps = a_iFps;
+        emit fpsChanged();
+    }
 }
 
 bool hmiios2014::forwardTsdKeyEvent(QEvent* event)
@@ -475,32 +534,12 @@ void hmiios2014::resizeEvent(QResizeEvent* event)
     syncWindowConfig();
 }
 
-void hmiios2014::on_actionSelect_triggered()
+void hmiios2014::exitApplication()
 {
-    qDebug() << "action pan triggered";
-    updateConfigValue(QStringLiteral("display"), QStringLiteral("mapOpMode"), QString::number(TSDWindow::PAN));
+    close();
 }
 
-void hmiios2014::on_actionEBL_triggered()
-{
-    qDebug() << "action EBL triggered";
-    updateConfigValue(QStringLiteral("display"), QStringLiteral("mapOpMode"), QString::number(TSDWindow::EBL));
-}
-
-void hmiios2014::on_actionMapLayerFilter_triggered()
-{
-    qDebug() << "on_actionMapLayerFilter_triggered";
-    if (ui.dockWidget->isHidden())
-    {
-        ui.dockWidget->show();
-    }
-    else
-    {
-        ui.dockWidget->hide();
-    }
-}
-
-void hmiios2014::on_actionCenterMap_triggered()
+void hmiios2014::centerMap()
 {
     if (m_tsd)
     {
@@ -508,212 +547,188 @@ void hmiios2014::on_actionCenterMap_triggered()
     }
 }
 
-void hmiios2014::setTsdWindow(TSDWindow* a_tsd)
+bool hmiios2014::hasLayer(std::uint64_t mask, std::uint64_t layer)
 {
-    m_tsd = a_tsd;
-    if (!m_tsd)
+    return (mask & layer) != 0;
+}
+
+int hmiios2014::displayGroupState(const QString& group) const
+{
+    using Layer = TSDWindow::DisplayMaskBits;
+    Layer layer;
+    if (group == QStringLiteral("land")) layer = TSDWindow::COASTAL;
+    else if (group == QStringLiteral("waterArea")) layer = TSDWindow::WATER_AREA;
+    else if (group == QStringLiteral("landUsage")) layer = TSDWindow::LAND_USAGE;
+    else if (group == QStringLiteral("buildings")) layer = TSDWindow::BUILDING;
+    else if (group == QStringLiteral("places")) layer = TSDWindow::PLACES;
+    else if (group == QStringLiteral("motorWays")) layer = TSDWindow::MOTOR_WAYS;
+    else if (group == QStringLiteral("railways")) layer = TSDWindow::MRT;
+    else if (group == QStringLiteral("mainRoads")) layer = TSDWindow::MAIN_ROADS;
+    else if (group == QStringLiteral("minorRoads")) layer = TSDWindow::MINOR_ROADS;
+    else if (group == QStringLiteral("airWays")) layer = TSDWindow::AIR_WAYS;
+    else if (group == QStringLiteral("amenities")) layer = TSDWindow::AMENITIES;
+    else if (group == QStringLiteral("manMade")) layer = TSDWindow::MAN_MADE;
+    else if (group == QStringLiteral("flights")) layer = TSDWindow::FLIGHTS;
+    else if (group == QStringLiteral("busRoutes")) layer = TSDWindow::BUS_ROUTES;
+    else if (group == QStringLiteral("busTracks")) layer = TSDWindow::BUS_TRACKS;
+    else
     {
+        qWarning().noquote() << "Unknown map display group:" << group;
+        return Qt::Unchecked;
+    }
+
+    const std::uint64_t base = static_cast<std::uint64_t>(layer);
+    const std::uint64_t mask = m_mapViewModel->displayMaskStorage();
+    if (!hasLayer(mask, base))
+    {
+        return Qt::Unchecked;
+    }
+    return hasLayer(mask, base << 1) ? Qt::Checked : Qt::PartiallyChecked;
+}
+
+void hmiios2014::setLayerBits(std::uint64_t baseLayer, int checkState)
+{
+    const bool enabled = checkState != Qt::Unchecked;
+    m_mapViewModel->setDisplayLayer(baseLayer, enabled);
+    m_mapViewModel->setDisplayLayer(baseLayer << 1, checkState == Qt::Checked);
+}
+
+void hmiios2014::setDisplayGroup(const QString& group, int checkState)
+{
+    if (checkState < Qt::Unchecked || checkState > Qt::Checked)
+    {
+        qWarning() << "Invalid map display check state:" << checkState;
         return;
     }
 
-    connect(ui.widgetMapFilter, &MapFilterWidget::signal_checkBox_state, this, &hmiios2014::slot_setMapFilter);
-    syncMapFilterCheckboxes();
-}
-
-void hmiios2014::syncMapFilterCheckboxes()
-{
-    // The .ui file hard-codes every checkbox as checked, but the real initial
-    // display mask has several layers turned off.
-    // Sync the checkbox states from the actual mask so the GUI reflects what
-    // is really being drawn.
-    if (!m_tsd)
+    if (group == QStringLiteral("land")) setLayerBits(TSDWindow::COASTAL, checkState);
+    else if (group == QStringLiteral("waterArea")) setLayerBits(TSDWindow::WATER_AREA, checkState);
+    else if (group == QStringLiteral("landUsage")) setLayerBits(TSDWindow::LAND_USAGE, checkState);
+    else if (group == QStringLiteral("buildings")) setLayerBits(TSDWindow::BUILDING, checkState);
+    else if (group == QStringLiteral("places")) setLayerBits(TSDWindow::PLACES, checkState);
+    else if (group == QStringLiteral("motorWays")) setLayerBits(TSDWindow::MOTOR_WAYS, checkState);
+    else if (group == QStringLiteral("railways"))
     {
+        setLayerBits(TSDWindow::MRT, checkState);
+        setLayerBits(TSDWindow::MRT_POINT, checkState);
+    }
+    else if (group == QStringLiteral("mainRoads")) setLayerBits(TSDWindow::MAIN_ROADS, checkState);
+    else if (group == QStringLiteral("minorRoads")) setLayerBits(TSDWindow::MINOR_ROADS, checkState);
+    else if (group == QStringLiteral("airWays")) setLayerBits(TSDWindow::AIR_WAYS, checkState);
+    else if (group == QStringLiteral("amenities")) setLayerBits(TSDWindow::AMENITIES, checkState);
+    else if (group == QStringLiteral("manMade")) setLayerBits(TSDWindow::MAN_MADE, checkState);
+    else if (group == QStringLiteral("flights"))
+    {
+        setLayerBits(TSDWindow::FLIGHTS, checkState);
+        setLayerBits(TSDWindow::FLIGHT_TRAILS, checkState);
+    }
+    else if (group == QStringLiteral("busRoutes"))
+    {
+        setLayerBits(TSDWindow::BUS_ROUTES, checkState);
+        setLayerBits(TSDWindow::BUS_ROUTES2, checkState);
+        setLayerBits(TSDWindow::BUS_STOPS, checkState);
+        setLayerBits(TSDWindow::BUS_STOPS2, checkState);
+    }
+    else if (group == QStringLiteral("busTracks"))
+    {
+        setLayerBits(TSDWindow::BUS_TRACKS, checkState);
+        m_mapViewModel->setDisplayLayer(TSDWindow::BUS_TRACKS_WINDSHIELD, checkState != Qt::Unchecked);
+    }
+    else
+    {
+        qWarning().noquote() << "Unknown map display group:" << group;
         return;
     }
 
-    ui.widgetMapFilter->syncFromMask(m_mapViewModel->displayMask());
-}
-
-void hmiios2014::slot_setMapFilter(TSDWindow::DisplayMaskBits layer, int state)
-{
-    const std::uint64_t layerText = static_cast<std::uint64_t>(layer) << 1;
-    if (state == Qt::Unchecked)
-    {
-        m_mapViewModel->setDisplayLayer(static_cast<std::uint64_t>(layer), false);
-        m_mapViewModel->setDisplayLayer(layerText, false);
-    }
-    else if (state == Qt::Checked)
-    {
-        m_mapViewModel->setDisplayLayer(static_cast<std::uint64_t>(layer), true);
-        m_mapViewModel->setDisplayLayer(layerText, true);
-    }
-    else if (state == Qt::PartiallyChecked)
-    {
-        m_mapViewModel->setDisplayLayer(static_cast<std::uint64_t>(layer), true);
-        m_mapViewModel->setDisplayLayer(layerText, false);
-    }
-    if (layer == TSDWindow::BUS_TRACKS)
-    {
-        m_mapViewModel->setDisplayLayer(TSDWindow::BUS_TRACKS_WINDSHIELD, state != Qt::Unchecked);
-    }
     updateConfigValue(QStringLiteral("display"), QStringLiteral("mask"),
                       QStringLiteral("0x%1").arg(m_mapViewModel->displayMask(), 16, 16, QLatin1Char('0')));
 }
 
-void hmiios2014::on_actionAutoZoom_triggered()
+void hmiios2014::setStatusMessage(const QString& message)
 {
-    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("autoZoom")) == QStringLiteral("true");
-    updateConfigValue(QStringLiteral("display"), QStringLiteral("autoZoom"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
+    if (m_statusMessage != message)
+    {
+        m_statusMessage = message;
+        emit statusMessageChanged();
+    }
+
+    if (message.isEmpty())
+    {
+        m_statusTimer->stop();
+    }
+    else
+    {
+        m_statusTimer->start(5000);
+    }
 }
 
-void hmiios2014::on_actionAutoSwing_triggered()
+QString hmiios2014::savedAccountKey() const
 {
-    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("autoSwing")) == QStringLiteral("true");
-    updateConfigValue(QStringLiteral("display"), QStringLiteral("autoSwing"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
+    QFile secretFile(QStringLiteral("datamall.secret"));
+    if (!secretFile.exists())
+    {
+        return {};
+    }
+    if (!secretFile.open(QIODevice::ReadOnly))
+    {
+        qWarning().noquote() << "Unable to read DataMall key file:" << secretFile.errorString();
+        return {};
+    }
+
+    const QByteArray encoded = secretFile.readAll().trimmed();
+    const QString key = QString::fromUtf8(QByteArray::fromBase64(encoded)).trimmed();
+    if (key.isEmpty() && !encoded.isEmpty())
+    {
+        qWarning() << "DataMall key file did not contain a valid key";
+    }
+    return key;
 }
 
-void hmiios2014::on_actionShaderToys_triggered()
+bool hmiios2014::saveAccountKey(const QString& accountKey)
 {
-    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("shaderToys")) == QStringLiteral("true");
-    updateConfigValue(QStringLiteral("display"), QStringLiteral("shaderToys"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
+    const QByteArray encoded = accountKey.trimmed().toUtf8().toBase64();
+    if (encoded.isEmpty())
+    {
+        setStatusMessage(tr("Enter an account key to continue."));
+        return false;
+    }
+
+    QSaveFile secretFile(QStringLiteral("datamall.secret"));
+    if (!secretFile.open(QIODevice::WriteOnly))
+    {
+        qWarning().noquote() << "Unable to write DataMall key file:" << secretFile.errorString();
+        setStatusMessage(tr("Unable to save the account key."));
+        return false;
+    }
+    if (secretFile.write(encoded) != encoded.size() || !secretFile.commit())
+    {
+        qWarning().noquote() << "Unable to commit DataMall key file:" << secretFile.errorString();
+        secretFile.cancelWriting();
+        setStatusMessage(tr("Unable to save the account key."));
+        return false;
+    }
+    return true;
 }
 
-void hmiios2014::on_actionVsync_triggered()
+bool hmiios2014::vsyncEnabled() const
 {
-    if (!m_tsd)
+    return m_tsd && m_tsd->vsyncEnabled();
+}
+
+void hmiios2014::updateTsdGeometry()
+{
+    if (!m_tsdContainer || !m_mapViewport || !m_qmlWidget)
     {
         return;
     }
 
-    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("vsync")) == QStringLiteral("true");
-    updateConfigValue(QStringLiteral("display"), QStringLiteral("vsync"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
-}
-
-void hmiios2014::on_actionChineseLang_triggered()
-{
-    const QString languageName = QStringLiteral("zh");
-    updateConfigValue(QStringLiteral("app"), QStringLiteral("language"), languageName);
-    ui.statusBar->showMessage(tr("Current Language changed to %1").arg(languageName));
-}
-
-void hmiios2014::on_actionDefaultLang_triggered()
-{
-    const QString languageName = QStringLiteral("en");
-    updateConfigValue(QStringLiteral("app"), QStringLiteral("language"), languageName);
-    ui.statusBar->showMessage(tr("Current Language changed to %1").arg(languageName));
-}
-
-QString hmiios2014::getOrPromptAccountKey()
-{
-    const QString secretFileName = QStringLiteral("datamall.secret");
-    QFile secretFile(secretFileName);
-    if (secretFile.exists())
-    {
-        if (secretFile.open(QIODevice::ReadOnly))
-        {
-            QByteArray base64Data = secretFile.readAll().trimmed();
-            secretFile.close();
-            QByteArray decodedKey = QByteArray::fromBase64(base64Data);
-            QString key = QString::fromUtf8(decodedKey).trimmed();
-            if (!key.isEmpty())
-            {
-                return key;
-            }
-        }
-    }
-
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("LTA DataMall Account Key"));
-
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* prompt = new QLabel(tr("Get your free access key:<br>"
-                                 "<a href=\"https://datamall.lta.gov.sg/content/datamall/en/request-for-api.html\">"
-                                 "LTA DataMall API request</a><br>"
-                                 "Enter LTA DataMall Account Key:<br>"),
-                              &dialog);
-    prompt->setOpenExternalLinks(true);
-    prompt->setWordWrap(true);
-
-    auto* accountKeyInput = new QLineEdit(&dialog);
-    accountKeyInput->setEchoMode(QLineEdit::Password);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-
-    layout->addWidget(prompt);
-    layout->addWidget(accountKeyInput);
-    layout->addWidget(buttons);
-
-    if (dialog.exec() == QDialog::Accepted && !accountKeyInput->text().trimmed().isEmpty())
-    {
-        QString accountKey = accountKeyInput->text().trimmed();
-        if (secretFile.open(QIODevice::WriteOnly))
-        {
-            secretFile.write(accountKey.toUtf8().toBase64());
-            secretFile.close();
-        }
-        return accountKey;
-    }
-
-    return QString();
-}
-
-void hmiios2014::on_actionBusRoute_triggered()
-{
-    bool ok = false;
-    QString busNo = QInputDialog::getText(this, tr("Bus route"), tr("Enter bus number:"), QLineEdit::Normal,
-                                          QStringLiteral("0"), &ok);
-    if (ok && !busNo.trimmed().isEmpty())
-    {
-        QString accountKey = getOrPromptAccountKey();
-        if (m_tsd)
-        {
-            m_busInfoService->fetchBusRoute(busNo.trimmed(), accountKey);
-        }
-    }
-}
-
-void hmiios2014::on_actionBusTrack_triggered()
-{
-    bool ok = false;
-    QString stopCode = QInputDialog::getText(this, tr("Bus track"), tr("Enter bus stop number:"), QLineEdit::Normal,
-                                             QStringLiteral("0"), &ok);
-    if (ok && !stopCode.trimmed().isEmpty())
-    {
-        QString accountKey = getOrPromptAccountKey();
-        if (m_tsd)
-        {
-            m_busInfoService->trackBusStop(stopCode.trimmed(), accountKey);
-        }
-    }
-}
-
-void hmiios2014::on_actionClearBus_triggered()
-{
-    if (m_tsd)
-    {
-        m_busInfoService->clearBusInfo();
-    }
-    ui.statusBar->showMessage(tr("Cleared all bus routes and tracks"));
-}
-
-void hmiios2014::slot_busArrivalSnapshotUpdated(const BusStopSnapshot& snapshot)
-{
-    // Populate the table; show the dock only when there is data to display.
-    const bool hasData = ui.widgetBusArrival->setSnapshot(snapshot);
-    ui.dockBusArrival->setVisible(hasData);
-    if (hasData)
-    {
-        ui.dockBusArrival->setWindowTitle(tr("Bus Arrival Times - Stop %1").arg(snapshot.busStopCode));
-        ui.dockBusArrival->raise();
-    }
-}
-
-void hmiios2014::slot_busInfoCleared()
-{
-    ui.widgetBusArrival->clear();
-    ui.dockBusArrival->setWindowTitle(tr("Bus Arrival Times"));
-    ui.dockBusArrival->hide();
+    QQuickItem* rootItem = m_qmlWidget->rootObject();
+    const QPointF topLeft = m_mapViewport->mapToItem(rootItem, QPointF(0, 0));
+    const QRect geometry(qRound(topLeft.x()), qRound(topLeft.y()), qRound(m_mapViewport->width()),
+                         qRound(m_mapViewport->height()));
+    m_tsdContainer->setGeometry(geometry);
+    m_tsdContainer->setVisible(m_mapViewport->isVisible() && geometry.isValid() && !m_mapOverlaySuppressed);
+    m_tsdContainer->raise();
 }
 
 void hmiios2014::switchTranslator(QTranslator& translator, const QString& filename)
@@ -730,21 +745,11 @@ void hmiios2014::switchTranslator(QTranslator& translator, const QString& filena
 
 void hmiios2014::changeEvent(QEvent* event)
 {
-    if (event && event->type() == QEvent::LanguageChange)
-    {
-        ui.retranslateUi(this);
-        ui.widgetMapFilter->retranslate();
-        ui.widgetBusArrival->retranslate();
-        if (auto* configDock = findChild<QDockWidget*>(QStringLiteral("configurationDatabaseDock")))
-        {
-            configDock->setWindowTitle(tr("Configuration Database"));
-        }
-    }
-
     QMainWindow::changeEvent(event);
 
     if (event && event->type() == QEvent::WindowStateChange)
     {
+        emit fullscreenChanged();
         syncWindowConfig();
     }
 }

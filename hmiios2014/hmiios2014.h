@@ -1,61 +1,102 @@
 #ifndef HMIIOS2014_H
 #define HMIIOS2014_H
 
-#include <QDebug>
-#include <QKeyEvent>
 #include <QMainWindow>
 #include <QTranslator>
 
+#include <cstdint>
 #include <memory>
 
-#include "BusInfoService.h"
 #include "AppConfigService.h"
+#include "BusInfoService.h"
 #include "FlightTrackingService.h"
 #include "MapViewModel.h"
-#include "TSDWindow.h"
 #include "appConfig.h"
-#include "busArrivalWidget.h"
-#include "mapFilterWidget.h"
-#include "ui_hmiios2014.h"
+
+class QCloseEvent;
+class QEvent;
+class QKeyEvent;
+class QMoveEvent;
+class QQmlEngine;
+class QQuickItem;
+class QQuickWidget;
+class QResizeEvent;
+class QTimer;
+class TSDWindow;
 
 class hmiios2014 : public QMainWindow
 {
     Q_OBJECT
+    Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
+    Q_PROPERTY(int fps READ fps NOTIFY fpsChanged)
+    Q_PROPERTY(bool fullscreen READ isFullscreen NOTIFY fullscreenChanged)
+    Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
 
 public:
-    hmiios2014(QWidget* parent = 0);
-    ~hmiios2014();
+    explicit hmiios2014(QQmlEngine* qmlEngine, QWidget* parent = nullptr);
+    ~hmiios2014() override;
+
     AppConfigService* appConfigService() const { return m_configService; }
     BusInfoService* busInfoService() const { return m_busInfoService; }
     FlightTrackingService* flightTrackingService() const { return m_flightTrackingService; }
     MapViewModel* mapViewModel() const { return m_mapViewModel.get(); }
-    void setStatusBarText(QString text);
-    void setTsdWindow(TSDWindow* a_tsd);  // {m_tsd = a_tsd;}
-    // the comms object
-    // HmiiosComms UIQueue; //("168.99.88.80");
+    bool uiReady() const { return m_uiReady; }
+    QString statusMessage() const { return m_statusMessage; }
+    int fps() const { return m_fps; }
+    bool isFullscreen() const { return isFullScreen(); }
+    bool vsyncEnabled() const;
+
+    Q_INVOKABLE void setFullscreenRequested(bool fullscreen);
+    Q_INVOKABLE void setVsyncEnabled(bool enabled);
+    Q_INVOKABLE void setMapOverlaySuppressed(bool suppressed);
+    Q_INVOKABLE void exitApplication();
+    Q_INVOKABLE void centerMap();
+    Q_INVOKABLE int displayGroupState(const QString& group) const;
+    Q_INVOKABLE void setDisplayGroup(const QString& group, int checkState);
+    Q_INVOKABLE void setStatusMessage(const QString& message);
+    Q_INVOKABLE QString savedAccountKey() const;
+    Q_INVOKABLE bool saveAccountKey(const QString& accountKey);
+
+protected:
+    bool eventFilter(QObject* obj, QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
+    void moveEvent(QMoveEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    bool forwardTsdKeyEvent(QEvent* event);
+
+signals:
+    void statusMessageChanged();
+    void fpsChanged();
+    void fullscreenChanged();
+    void settingsChanged();
+    void languageChanged();
 
 private:
-    Ui::hmiios2014Class ui;
-    QActionGroup* m_mapOpActionGroup;
-    BusInfoService* m_busInfoService;
-    FlightTrackingService* m_flightTrackingService;
+    AppConfigService* m_configService = nullptr;
+    BusInfoService* m_busInfoService = nullptr;
+    FlightTrackingService* m_flightTrackingService = nullptr;
     std::shared_ptr<MapViewModel> m_mapViewModel;
-    AppConfigService* m_configService;
-    TSDWindow* m_tsd;
-    QWidget* m_tsdContainer;
-    // MapFilterWidget * m_mapFilterWidget;
-
-    QTranslator m_translatorChinese;  // contains the translations for this application
-    QTranslator m_translatorDefault;  // contains the translations for qt
-
-    QString getOrPromptAccountKey();
-    void syncMapFilterCheckboxes();
-
+    TSDWindow* m_tsd = nullptr;
+    QWidget* m_tsdContainer = nullptr;
+    QQuickWidget* m_qmlWidget = nullptr;
+    QQuickItem* m_mapViewport = nullptr;
+    QQmlEngine* m_qmlEngine = nullptr;
+    QTimer* m_statusTimer = nullptr;
+    QTranslator m_translatorChinese;
+    QTranslator m_translatorDefault;
     AppConfig::Database::ObserverId m_configObserverId = 0;
     bool m_configReady = false;
     bool m_syncingWindowConfig = false;
     bool m_fullscreenRequested = false;
+    bool m_mapOverlaySuppressed = false;
+    bool m_uiReady = false;
+    int m_fps = 0;
+    QString m_statusMessage;
     QString m_language = QStringLiteral("en");
+
     bool loadConfig();
     void saveConfig();
     AppConfig::Data currentConfig() const;
@@ -64,42 +105,13 @@ private:
     void updateConfigValue(const QString& group, const QString& name, const QString& value);
     void syncCameraConfig();
     void syncWindowConfig();
-    void setFullscreenRequested(bool fullscreen);
-
-signals:
-    void signal_widget_resize(QRect rect);
-
-protected:
-    bool eventFilter(QObject* obj, QEvent* ev) override;
-    void keyPressEvent(QKeyEvent* event) override;
-    void keyReleaseEvent(QKeyEvent* event) override;
-    void moveEvent(QMoveEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
-    bool forwardTsdKeyEvent(QEvent* event);
+    void updateTsdGeometry();
     void switchTranslator(QTranslator& translator, const QString& filename);
-    void changeEvent(QEvent* event) override;
-    void closeEvent(QCloseEvent* event) override;
+    void setLayerBits(std::uint64_t baseLayer, int checkState);
+    static bool hasLayer(std::uint64_t mask, std::uint64_t layer);
 
 private slots:
-    void slot_setFps(int a_iFps);
-    void on_actionSelect_triggered();
-    void on_actionEBL_triggered();
-    void on_actionMapLayerFilter_triggered();
-    void on_actionCenterMap_triggered();
-    void on_actionAutoZoom_triggered();
-    void on_actionAutoSwing_triggered();
-    void on_actionShaderToys_triggered();
-    void on_actionVsync_triggered();
-    void on_actionChineseLang_triggered();
-    void on_actionDefaultLang_triggered();
-    void on_actionBusRoute_triggered();
-    void on_actionBusTrack_triggered();
-    void on_actionClearBus_triggered();
-    void slot_setMapFilter(TSDWindow::DisplayMaskBits layer_id, int state);
-
-    // Floating bus arrival times widget.
-    void slot_busArrivalSnapshotUpdated(const BusStopSnapshot& snapshot);
-    void slot_busInfoCleared();
+    void slot_setFps(int fps);
 };
 
 #endif  // HMIIOS2014_H
