@@ -3,6 +3,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSurfaceFormat>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QUrl>
 #include <QFont>
 #include <QtCore/QDebug>
@@ -24,6 +26,7 @@ int main(int argc, char* argv[])
     QSurfaceFormat::setDefaultFormat(format);
 
     QApplication a(argc, argv);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     // Set a modern CJK font stack
     QFont font("Microsoft YaHei UI", 10);
     

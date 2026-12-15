@@ -1,6 +1,7 @@
 #include "MapLayer.h"
 
 #include <shapefil.h>
+#include <QMutexLocker>
 #include <QThread>
 
 #include "TSDWindow.h"
@@ -29,7 +30,34 @@ MapLayer::MapLayer(const char* fileName, std::uint64_t id, std::uint64_t textId,
 
 MapLayer::~MapLayer()
 {
+    QList<QThread*> workers;
+    {
+        QMutexLocker lock(&m_workerMutex);
+        workers = m_workerThreads;
+    }
+    for (QThread* worker : workers)
+    {
+        worker->wait();
+    }
     delete m_parser;
+}
+
+void MapLayer::startWorker(std::function<void()> work)
+{
+    auto* thread = QThread::create(std::move(work));
+    thread->setParent(this);
+    {
+        QMutexLocker lock(&m_workerMutex);
+        m_workerThreads.append(thread);
+    }
+    connect(thread, &QThread::finished, this, [this, thread] {
+        {
+            QMutexLocker lock(&m_workerMutex);
+            m_workerThreads.removeOne(thread);
+        }
+        thread->deleteLater();
+    });
+    thread->start();
 }
 
 void MapLayer::buildLayer(const MapProperty& baseProperty, int layerDepth)
@@ -43,7 +71,7 @@ void MapLayer::buildLayer(const MapProperty& baseProperty, int layerDepth)
     options.useWgs84BuildTransform = (m_id == TSDWindow::MAN_MADE || m_id == TSDWindow::MRT);
     const std::uint64_t resourceGeneration = m_resourceGeneration.load(std::memory_order_relaxed);
 
-    QThread* thread = QThread::create([this, options, resourceGeneration] {
+    startWorker([this, options, resourceGeneration] {
         LayerGeometry parsed = m_parser->parse(options);
 
         QMetaObject::invokeMethod(
@@ -56,15 +84,12 @@ void MapLayer::buildLayer(const MapProperty& baseProperty, int layerDepth)
                 // concurrently) always sees a complete geometry.
                 publishGeometry(std::move(parsed));
                 m_property = geometry()->property;
-
-                // Must remain on the render/UI thread
-                uploadGeometry(GL_STATIC_DRAW);
+                m_gpuUsage.store(GL_STATIC_DRAW, std::memory_order_relaxed);
+                m_gpuDirty.store(true, std::memory_order_release);
+                m_window.renderLater();
             },
             Qt::QueuedConnection);
     });
-
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
 }
 
 void MapLayer::publishGeometry(LayerGeometry geometry)
@@ -78,7 +103,14 @@ void MapLayer::uploadGeometry(GLenum usage)
     const auto geoPtr = geometry();
     const LayerGeometry& geo = *geoPtr;
     if (geo.vertices.empty())
+    {
+        if (m_VBO_ID[0] || m_VBO_ID[1])
+        {
+            m_window.glDeleteBuffers(2, m_VBO_ID);
+            m_VBO_ID[0] = m_VBO_ID[1] = 0;
+        }
         return;
+    }
     if (!m_VBO_ID[0])
         m_window.glGenBuffers(1, &m_VBO_ID[0]);
     m_window.glBindBuffer(GL_ARRAY_BUFFER, m_VBO_ID[0]);
@@ -95,6 +127,16 @@ void MapLayer::uploadGeometry(GLenum usage)
     }
 }
 
+void MapLayer::uploadPendingGeometry()
+{
+    if (!m_gpuDirty.exchange(false, std::memory_order_acq_rel))
+    {
+        return;
+    }
+
+    uploadGeometry(m_gpuUsage.load(std::memory_order_relaxed));
+}
+
 void MapLayer::releaseGpuResources()
 {
     ++m_resourceGeneration;
@@ -104,6 +146,7 @@ void MapLayer::releaseGpuResources()
     if (m_parser)
         m_parser->freeMemory();
     publishGeometry(LayerGeometry());
+    m_gpuDirty.store(false, std::memory_order_release);
 }
 
 void MapLayer::draw(const MapLayerRenderContext& context, bool linePass) const
@@ -315,7 +358,8 @@ void BaseMapLayer::buildLayer(const MapProperty& baseProperty, int layerDepth)
     {
         publishGeometry(m_parser->parseBase());
         m_property = geometry()->property;
-        uploadGeometry(GL_STATIC_DRAW);
+        m_gpuUsage.store(GL_STATIC_DRAW, std::memory_order_relaxed);
+        m_gpuDirty.store(true, std::memory_order_release);
         return;
     }
 
@@ -334,6 +378,8 @@ void StaticMapLayer::setGeometry(LayerGeometry newGeometry)
 {
     publishGeometry(std::move(newGeometry));
     m_property = geometry()->property;
+    m_gpuUsage.store(GL_STATIC_DRAW, std::memory_order_relaxed);
+    m_gpuDirty.store(true, std::memory_order_release);
 }
 
 LiveMapLayer::LiveMapLayer(std::uint64_t id, std::uint64_t textId, LayerParser* parser,
@@ -387,7 +433,7 @@ void LiveMapLayer::rebuild(const MapProperty& baseProperty, float scale)
     const std::uint64_t generation = m_generation.load(std::memory_order_relaxed);
     m_rebuildInFlight.store(true, std::memory_order_release);
 
-    QThread* thread = QThread::create([this, options, generation] {
+    startWorker([this, options, generation] {
         // Heavy work (e.g. road-network routing) runs off the render thread.
         LayerGeometry parsed = m_parser->parse(options);
 
@@ -403,14 +449,13 @@ void LiveMapLayer::rebuild(const MapProperty& baseProperty, float scale)
 
                 publishGeometry(std::move(parsed));
                 m_property = geometry()->property;
-                uploadGeometry(GL_DYNAMIC_DRAW);
+                m_gpuUsage.store(GL_DYNAMIC_DRAW, std::memory_order_relaxed);
+                m_gpuDirty.store(true, std::memory_order_release);
                 m_dirty = false;
+                m_window.renderLater();
             },
             Qt::QueuedConnection);
     });
-
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
 }
 
 void LiveMapLayer::drawText(const MapLayerRenderContext& context) const

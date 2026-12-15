@@ -15,13 +15,13 @@
 
 class QCloseEvent;
 class QEvent;
-class QKeyEvent;
 class QMoveEvent;
 class QQmlEngine;
 class QQuickItem;
 class QQuickWidget;
 class QResizeEvent;
 class QTimer;
+class TSDMapItem;
 class TSDWindow;
 
 class hmiios2014 : public QMainWindow
@@ -48,7 +48,6 @@ public:
 
     Q_INVOKABLE void setFullscreenRequested(bool fullscreen);
     Q_INVOKABLE void setVsyncEnabled(bool enabled);
-    Q_INVOKABLE void setMapOverlaySuppressed(bool suppressed);
     Q_INVOKABLE void exitApplication();
     Q_INVOKABLE void centerMap();
     Q_INVOKABLE int displayGroupState(const QString& group) const;
@@ -58,14 +57,10 @@ public:
     Q_INVOKABLE bool saveAccountKey(const QString& accountKey);
 
 protected:
-    bool eventFilter(QObject* obj, QEvent* event) override;
-    void keyPressEvent(QKeyEvent* event) override;
-    void keyReleaseEvent(QKeyEvent* event) override;
     void moveEvent(QMoveEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
-    bool forwardTsdKeyEvent(QEvent* event);
 
 signals:
     void statusMessageChanged();
@@ -80,9 +75,8 @@ private:
     FlightTrackingService* m_flightTrackingService = nullptr;
     std::shared_ptr<MapViewModel> m_mapViewModel;
     TSDWindow* m_tsd = nullptr;
-    QWidget* m_tsdContainer = nullptr;
     QQuickWidget* m_qmlWidget = nullptr;
-    QQuickItem* m_mapViewport = nullptr;
+    TSDMapItem* m_mapRendererItem = nullptr;
     QQmlEngine* m_qmlEngine = nullptr;
     QTimer* m_statusTimer = nullptr;
     QTranslator m_translatorChinese;
@@ -91,7 +85,6 @@ private:
     bool m_configReady = false;
     bool m_syncingWindowConfig = false;
     bool m_fullscreenRequested = false;
-    bool m_mapOverlaySuppressed = false;
     bool m_uiReady = false;
     int m_fps = 0;
     QString m_statusMessage;
@@ -105,7 +98,6 @@ private:
     void updateConfigValue(const QString& group, const QString& name, const QString& value);
     void syncCameraConfig();
     void syncWindowConfig();
-    void updateTsdGeometry();
     void switchTranslator(QTranslator& translator, const QString& filename);
     void setLayerBits(std::uint64_t baseLayer, int checkState);
     static bool hasLayer(std::uint64_t mask, std::uint64_t layer);

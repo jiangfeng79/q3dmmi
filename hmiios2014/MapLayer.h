@@ -3,6 +3,8 @@
 
 #include <QPointF>
 #include <QOpenGLBuffer>
+#include <QList>
+#include <QMutex>
 #include <QString>
 #include <QObject>
 
@@ -15,6 +17,7 @@
 #include "layerParser.h"
 
 class TSDWindow;
+class QThread;
 
 struct MapLayerRenderContext
 {
@@ -53,6 +56,7 @@ public:
     virtual void draw(const MapLayerRenderContext& context, bool linePass = false) const;
     virtual void drawText(const MapLayerRenderContext& context) const;
     void releaseGpuResources();
+    void uploadPendingGeometry();
 
     LayerParser* parser() const { return m_parser; }
     std::uint64_t id() const { return m_id; }
@@ -101,6 +105,7 @@ protected:
     // geometry and never frees memory it is still using.
     // ------------------------------------------------------------------
     void publishGeometry(LayerGeometry geometry);
+    void startWorker(std::function<void()> work);
 
     std::uint64_t m_id;
     std::uint64_t m_textId;
@@ -108,6 +113,10 @@ protected:
     TSDWindow& m_window;
     FillMode m_fillMode;
     std::atomic<std::uint64_t> m_resourceGeneration{0};
+    std::atomic<bool> m_gpuDirty{false};
+    std::atomic<GLenum> m_gpuUsage{GL_STATIC_DRAW};
+    QMutex m_workerMutex;
+    QList<QThread*> m_workerThreads;
 
     std::atomic<std::shared_ptr<const LayerGeometry>> m_geometry{
         std::make_shared<const LayerGeometry>()};

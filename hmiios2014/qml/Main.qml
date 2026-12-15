@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import HMIIOS 1.0
 
 Item {
     id: root
@@ -18,7 +19,6 @@ Item {
     property bool layerPanelVisible: true
     property bool pendingRouteRequest: false
     property string pendingBusRequest: ""
-    property int openPopupCount: 0
     property var layerFilters: [
         { key: "land", label: qsTr("Land") },
         { key: "waterArea", label: qsTr("Water Area") },
@@ -36,16 +36,6 @@ Item {
         { key: "busRoutes", label: qsTr("Bus Routes") },
         { key: "busTracks", label: qsTr("Bus Tracks") }
     ]
-
-    function popupOpened() {
-        openPopupCount += 1
-        controller.setMapOverlaySuppressed(true)
-    }
-
-    function popupClosed() {
-        openPopupCount = Math.max(0, openPopupCount - 1)
-        controller.setMapOverlaySuppressed(openPopupCount > 0)
-    }
 
     function openBusRequest(routeRequest) {
         pendingRouteRequest = routeRequest
@@ -131,8 +121,6 @@ Item {
             Menu {
                 objectName: "windowMenu"
                 title: qsTr("Window")
-                onAboutToShow: root.popupOpened()
-                onClosed: root.popupClosed()
                 palette {
                     window: root.surfaceColor
                     windowText: root.textColor
@@ -161,8 +149,6 @@ Item {
 
             Menu {
                 title: qsTr("Bus")
-                onAboutToShow: root.popupOpened()
-                onClosed: root.popupClosed()
                 palette {
                     window: root.surfaceColor
                     windowText: root.textColor
@@ -194,8 +180,6 @@ Item {
 
             Menu {
                 title: qsTr("Gfx Effect")
-                onAboutToShow: root.popupOpened()
-                onClosed: root.popupClosed()
                 palette {
                     window: root.surfaceColor
                     windowText: root.textColor
@@ -229,8 +213,6 @@ Item {
 
             Menu {
                 title: qsTr("Language")
-                onAboutToShow: root.popupOpened()
-                onClosed: root.popupClosed()
                 palette {
                     window: root.surfaceColor
                     windowText: root.textColor
@@ -258,8 +240,6 @@ Item {
 
             Menu {
                 title: qsTr("Debug")
-                onAboutToShow: root.popupOpened()
-                onClosed: root.popupClosed()
                 palette {
                     window: root.surfaceColor
                     windowText: root.textColor
@@ -350,7 +330,6 @@ Item {
         }
 
         RowLayout {
-            objectName: "arrivalHeaderRow"
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
@@ -415,21 +394,11 @@ Item {
                 Layout.fillHeight: true
                 spacing: 0
 
-                Item {
+                MapRenderer {
                     id: mapViewport
                     objectName: "mapViewport"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-
-                    Rectangle {
-                        anchors.fill: parent
-                        color: "#101820"
-                    }
-                    Label {
-                        anchors.centerIn: parent
-                        text: qsTr("Map renderer")
-                        color: "#d8e2eb"
-                    }
                 }
 
                 Frame {
@@ -466,6 +435,7 @@ Item {
                         }
 
                         RowLayout {
+                            objectName: "arrivalHeaderRow"
                             Layout.fillWidth: true
                             spacing: arrivalsTable.columnSpacing
                             Label {
@@ -593,8 +563,6 @@ Item {
         title: root.pendingRouteRequest ? qsTr("Bus route") : qsTr("Bus track")
         standardButtons: Dialog.NoButton
         anchors.centerIn: parent
-        onAboutToShow: root.popupOpened()
-        onClosed: root.popupClosed()
         palette {
             window: root.surfaceColor
             windowText: root.textColor
@@ -705,8 +673,6 @@ Item {
         title: qsTr("LTA DataMall Account Key")
         standardButtons: Dialog.NoButton
         anchors.centerIn: parent
-        onAboutToShow: root.popupOpened()
-        onClosed: root.popupClosed()
         palette {
             window: root.surfaceColor
             windowText: root.textColor
