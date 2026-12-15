@@ -11,3 +11,48 @@ target_link_libraries(appConfigTests PRIVATE Qt6::Core Qt6::Gui)
 target_compile_definitions(appConfigTests PRIVATE APP_CONFIG_SCHEMA_PATH="${APP_CONFIG_SCHEMA}")
 
 add_test(NAME appConfigTests COMMAND appConfigTests)
+
+find_package(Qt6 COMPONENTS Network REQUIRED)
+
+add_executable(busInfoServiceTests
+    busInfoServiceTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/BusInfoService.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/busRoute.h"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/busTracker.h"
+)
+target_include_directories(busInfoServiceTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(busInfoServiceTests PRIVATE Qt6::Core Qt6::Network)
+add_test(NAME busInfoServiceTests COMMAND busInfoServiceTests)
+
+add_executable(flightTrackingServiceTests
+    flightTrackingServiceTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/FlightTrackingService.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/flightTracker.h"
+)
+target_include_directories(flightTrackingServiceTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(flightTrackingServiceTests PRIVATE Qt6::Core Qt6::Network)
+add_test(NAME flightTrackingServiceTests COMMAND flightTrackingServiceTests)
+
+add_executable(mapViewModelTests
+    mapViewModelTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/MapViewModel.h"
+)
+target_include_directories(mapViewModelTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(mapViewModelTests PRIVATE Qt6::Core)
+add_test(NAME mapViewModelTests COMMAND mapViewModelTests)
+
+add_executable(appConfigServiceTests
+    appConfigServiceTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/AppConfigService.cpp"
+    "${APP_CONFIG_GENERATED_SOURCE}"
+    "${APP_CONFIG_GENERATED_HEADER}"
+    "${APP_CONFIG_EVENTS}"
+)
+add_dependencies(appConfigServiceTests generateAppConfig)
+target_include_directories(appConfigServiceTests PRIVATE
+    "${PROJECT_SOURCE_DIR}/hmiios2014"
+    "${APP_CONFIG_GENERATED_DIR}"
+)
+target_link_libraries(appConfigServiceTests PRIVATE Qt6::Core Qt6::Gui)
+target_compile_definitions(appConfigServiceTests PRIVATE APP_CONFIG_SCHEMA_PATH="${APP_CONFIG_SCHEMA}")
+add_test(NAME appConfigServiceTests COMMAND appConfigServiceTests)

@@ -6,6 +6,12 @@
 #include <QMainWindow>
 #include <QTranslator>
 
+#include <memory>
+
+#include "BusInfoService.h"
+#include "AppConfigService.h"
+#include "FlightTrackingService.h"
+#include "MapViewModel.h"
 #include "TSDWindow.h"
 #include "appConfig.h"
 #include "busArrivalWidget.h"
@@ -27,6 +33,10 @@ public:
 private:
     Ui::hmiios2014Class ui;
     QActionGroup* m_mapOpActionGroup;
+    BusInfoService* m_busInfoService;
+    FlightTrackingService* m_flightTrackingService;
+    std::shared_ptr<MapViewModel> m_mapViewModel;
+    AppConfigService* m_configService;
     TSDWindow* m_tsd;
     QWidget* m_tsdContainer;
     // MapFilterWidget * m_mapFilterWidget;
@@ -37,8 +47,6 @@ private:
     QString getOrPromptAccountKey();
     void syncMapFilterCheckboxes();
 
-    // Observable in-memory database persisted to config.json.
-    AppConfig::Database m_config;
     AppConfig::Database::ObserverId m_configObserverId = 0;
     bool m_configReady = false;
     bool m_syncingWindowConfig = false;
@@ -48,7 +56,7 @@ private:
     void saveConfig();
     AppConfig::Data currentConfig() const;
     void applyConfigChange(AppConfig::Field field, const AppConfig::Data& config);
-    QString configValue(const AppConfig::Data& config, const QString& group, const QString& name) const;
+    QString configValue(const QString& group, const QString& name) const;
     void updateConfigValue(const QString& group, const QString& name, const QString& value);
     void syncCameraConfig();
     void syncWindowConfig();

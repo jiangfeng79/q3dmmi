@@ -4,7 +4,6 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QGuiApplication>
-#include <QHash>
 #include <QLabel>
 #include <QMatrix4x4>
 #include <QMouseEvent>
@@ -14,23 +13,22 @@
 #include <QOpenGLVertexArrayObject>
 #include <QPainter>
 #include <QScreen>
-#include <QThread>
 #include <qmath.h>
 
 #include <array>
 #include <functional>
 #include <memory>
 #include <time.h>
-#include <vector>
 
+#include "BusInfoService.h"
+#include "FlightTrackingService.h"
 #include "MapLayer.h"
+#include "MapViewModel.h"
 #include "OpenglWindow.h"
-#include "WorkerEntry.h"
 #include "busLayerParser.h"
 #include "busRoute.h"
 #include "busTracker.h"
 #include "flightLayerParser.h"
-#include "flightTracker.h"
 #include "roadGraph.h"
 
 class TSDWindow : public OpenglWindow
@@ -104,7 +102,8 @@ public:
     // template<int N> void printStringToScreen(MapLayer & a_layer);
     // template<> void printStringToScreen<0>(MapLayer & a_layer);
 
-    TSDWindow();
+    TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flightTrackingService,
+              std::shared_ptr<MapViewModel> mapViewModel);
     ~TSDWindow();
     void initialize();
     void render();
@@ -112,42 +111,6 @@ public:
     inline int getFps() { return m_fps; }
 
     void centerMap();
-    void setDisplayMask(DisplayMaskBits layer, bool b);
-    std::uint64_t getDisplayMask() const { return m_displayMask; }
-    // Set the entire display mask at once (used to restore persisted state).
-    void setDisplayMask(std::uint64_t mask) { m_displayMask = mask; }
-    inline void setAutoZoom(bool value) { m_bAutoZoom = value; }
-    inline bool getAutoZoom() { return m_bAutoZoom; }
-
-    inline void setAutoSwing(bool value) { m_bAutoSwing = value; }
-    inline bool getAutoSwing() { return m_bAutoSwing; }
-
-    inline void setShaderToys(bool value) { m_bShaderToys = value; }
-    inline bool getShaderToys() { return m_bShaderToys; }
-
-signals:
-    // Emitted whenever a fresh bus arrival snapshot is received for a stop,
-    // so the floating BusArrivalWidget can update and pop up.
-    void busArrivalSnapshotUpdated(const BusStopSnapshot& snapshot);
-
-    // Emitted when all bus info is cleared, so the widget can hide itself.
-    void busInfoCleared();
-
-public slots:
-    // Receives the live airflight tracking table from the TrackerWorker
-    // (emitted from the worker thread, queued to the GUI thread).
-    void onTrackingTableUpdated(const QHash<QString, TrackedAircraft>& table);
-
-    // Request route information for a bus service number.
-    void fetchBusRoute(const QString& busNo, const QString& accountKey = QString());
-    void onBusRouteReady(const QString& busNo, const QList<BusRoute>& routes);
-
-    // Request live bus tracking for a bus stop number.
-    void trackBusStop(const QString& stopCode, const QString& accountKey = QString());
-    void onBusArrivalUpdated(const BusStopSnapshot& snapshot);
-
-    // Clear all bus routes and tracks from map
-    void clearBusInfo();
 
 protected:
     // Release all GL resources + CPU-side layer data so initialize() can run
@@ -189,7 +152,8 @@ private:
     GLuint m_lineResolution;
     GLuint m_lineTime;
 
-    std::uint64_t m_displayMask;
+    std::shared_ptr<MapViewModel> m_mapViewModel;
+    const std::uint64_t& m_displayMask;
 
     BaseMapLayer m_sgCoastal;
     BaseMapLayer m_sgManMade;
@@ -226,29 +190,19 @@ private:
     QVector<LiveMapLayer*> m_busArrivalTimeLayers;
 
     GLfloat* m_mrt;
-    bool m_bAutoZoom;
-    bool m_bAutoSwing;
-    bool m_bShaderToys;
 
-    std::vector<std::unique_ptr<WorkerEntry>> m_workers;
-
-    QHash<QString, TrackedAircraft> m_flightTable;
-
-    // Bus Route worker thread, VBO, and current route data.
-    QString m_accountKey;
-    QList<BusRoute> m_activeBusRoutes;
-    QString m_currentBusNo;
+    BusInfoService* m_busInfoService;
+    FlightTrackingService* m_flightTrackingService;
 
     // Road network used to route bus lines between stops along real roads.
     // Built once from the OSM road shapefiles and shared with the bus route
     // line parsers.
     RoadGraph m_roadGraph;
 
-    // Bus Tracker snapshot, VBO, and vehicle infos.
-    BusStopSnapshot m_currentBusStopSnapshot;
     void rebuildBusRouteLayers();
     void rebuildBusArrivalInfoLayers();
     void rebuildLiveLayers();
+    void updateFlightLayers();
 };
 
 #endif  // TSDWINDOW_H

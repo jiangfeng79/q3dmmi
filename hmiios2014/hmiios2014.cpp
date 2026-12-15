@@ -19,7 +19,13 @@
 
 #include "appConfigView.h"
 
-hmiios2014::hmiios2014(QWidget* parent) : QMainWindow(parent), m_tsd(nullptr)
+hmiios2014::hmiios2014(QWidget* parent)
+    : QMainWindow(parent),
+      m_busInfoService(new BusInfoService(this)),
+      m_flightTrackingService(new FlightTrackingService(this)),
+      m_mapViewModel(std::make_shared<MapViewModel>()),
+      m_configService(new AppConfigService(this)),
+      m_tsd(nullptr)
 {
     ui.setupUi(this);
     resize(1280, 800);
@@ -43,7 +49,7 @@ hmiios2014::hmiios2014(QWidget* parent) : QMainWindow(parent), m_tsd(nullptr)
 
     // Use the app-wide default surface format defined in main().
     QSurfaceFormat format = QSurfaceFormat::defaultFormat();
-    m_tsd = new TSDWindow();
+    m_tsd = new TSDWindow(m_busInfoService, m_flightTrackingService, m_mapViewModel);
     m_tsd->setFormat(format);
     m_tsd->setAnimating(true);
 
@@ -55,6 +61,7 @@ hmiios2014::hmiios2014(QWidget* parent) : QMainWindow(parent), m_tsd(nullptr)
     m_tsdContainer = centralWidget;
     setTsdWindow(m_tsd);
     setCentralWidget(centralWidget);
+    m_flightTrackingService->start();
 
     connect(m_tsd, &TSDWindow::signal_setFps, this, &hmiios2014::slot_setFps);
 
@@ -62,10 +69,11 @@ hmiios2014::hmiios2014(QWidget* parent) : QMainWindow(parent), m_tsd(nullptr)
     // up whenever a new stop is queried and hides when there is no arrival
     // data. The dock and its widget come from the .ui file.
     ui.dockBusArrival->hide();
-    connect(m_tsd, &TSDWindow::busArrivalSnapshotUpdated, this, &hmiios2014::slot_busArrivalSnapshotUpdated);
-    connect(m_tsd, &TSDWindow::busInfoCleared, this, &hmiios2014::slot_busInfoCleared);
+    connect(m_busInfoService, &BusInfoService::busArrivalSnapshotUpdated, this,
+            &hmiios2014::slot_busArrivalSnapshotUpdated);
+    connect(m_busInfoService, &BusInfoService::busInfoCleared, this, &hmiios2014::slot_busInfoCleared);
 
-    m_configObserverId = m_config.addObserver(
+    m_configObserverId = m_configService->database().addObserver(
         [this](AppConfig::Field field, const AppConfig::Data& config) { applyConfigChange(field, config); });
     loadConfig();
     QTimer::singleShot(0, this, [this] {
@@ -76,7 +84,7 @@ hmiios2014::hmiios2014(QWidget* parent) : QMainWindow(parent), m_tsd(nullptr)
 
     auto* configDock = new QDockWidget(tr("Configuration Database"), this);
     configDock->setObjectName(QStringLiteral("configurationDatabaseDock"));
-    configDock->setWidget(new AppConfigView(m_config, configDock));
+    configDock->setWidget(new AppConfigView(m_configService->database(), configDock));
     addDockWidget(Qt::RightDockWidgetArea, configDock);
     ui.menuDebug->addAction(configDock->toggleViewAction());
     configDock->hide();
@@ -84,12 +92,12 @@ hmiios2014::hmiios2014(QWidget* parent) : QMainWindow(parent), m_tsd(nullptr)
 
 hmiios2014::~hmiios2014()
 {
-    m_config.removeObserver(m_configObserverId);
+    m_configService->database().removeObserver(m_configObserverId);
 }
 
 AppConfig::Data hmiios2014::currentConfig() const
 {
-    AppConfig::Data config = m_config.data();
+    AppConfig::Data config = m_configService->data();
     if (!m_tsd)
     {
         return config;
@@ -110,12 +118,16 @@ AppConfig::Data hmiios2014::currentConfig() const
     setValue(QStringLiteral("camera"), QStringLiteral("scale"), QString::number(m_tsd->scaleFactor()));
     setValue(QStringLiteral("camera"), QStringLiteral("rotationAngle"), QString::number(m_tsd->rotationAngle()));
     setValue(QStringLiteral("display"), QStringLiteral("mask"),
-             QStringLiteral("0x%1").arg(m_tsd->getDisplayMask(), 16, 16, QLatin1Char('0')));
-    setValue(QStringLiteral("display"), QStringLiteral("autoZoom"), m_tsd->getAutoZoom() ? QStringLiteral("true") : QStringLiteral("false"));
-    setValue(QStringLiteral("display"), QStringLiteral("autoSwing"), m_tsd->getAutoSwing() ? QStringLiteral("true") : QStringLiteral("false"));
-    setValue(QStringLiteral("display"), QStringLiteral("shaderToys"), m_tsd->getShaderToys() ? QStringLiteral("true") : QStringLiteral("false"));
+             QStringLiteral("0x%1").arg(m_mapViewModel->displayMask(), 16, 16, QLatin1Char('0')));
+    setValue(QStringLiteral("display"), QStringLiteral("autoZoom"),
+             m_mapViewModel->autoZoom() ? QStringLiteral("true") : QStringLiteral("false"));
+    setValue(QStringLiteral("display"), QStringLiteral("autoSwing"),
+             m_mapViewModel->autoSwing() ? QStringLiteral("true") : QStringLiteral("false"));
+    setValue(QStringLiteral("display"), QStringLiteral("shaderToys"),
+             m_mapViewModel->shaderToys() ? QStringLiteral("true") : QStringLiteral("false"));
     setValue(QStringLiteral("display"), QStringLiteral("vsync"), m_tsd->vsyncEnabled() ? QStringLiteral("true") : QStringLiteral("false"));
-    setValue(QStringLiteral("display"), QStringLiteral("mapOpMode"), QString::number(m_tsd->mapOpMask()));
+    setValue(QStringLiteral("display"), QStringLiteral("mapOpMode"),
+             QString::number(m_mapViewModel->mapOperationMode()));
     setValue(QStringLiteral("app"), QStringLiteral("language"), m_language);
     if (m_fullscreenRequested)
     {
@@ -138,32 +150,14 @@ AppConfig::Data hmiios2014::currentConfig() const
     return config;
 }
 
-QString hmiios2014::configValue(const AppConfig::Data& config, const QString& group, const QString& name) const
+QString hmiios2014::configValue(const QString& group, const QString& name) const
 {
-    for (AppConfig::Field field : AppConfig::fields())
-    {
-        if (AppConfig::fieldGroup(field) == group && AppConfig::fieldName(field) == name)
-        {
-            return AppConfig::fieldValue(field, config);
-        }
-    }
-    return {};
+    return m_configService->value(group, name);
 }
 
 void hmiios2014::updateConfigValue(const QString& group, const QString& name, const QString& value)
 {
-    AppConfig::Data config = m_config.data();
-    for (AppConfig::Field field : AppConfig::fields())
-    {
-        if (AppConfig::fieldGroup(field) == group && AppConfig::fieldName(field) == name)
-        {
-            if (AppConfig::setFieldValue(config, field, value))
-            {
-                m_config.replace(config);
-            }
-            return;
-        }
-    }
+    m_configService->setValue(group, name, value);
 }
 
 void hmiios2014::syncCameraConfig()
@@ -173,7 +167,7 @@ void hmiios2014::syncCameraConfig()
         return;
     }
 
-    AppConfig::Data config = m_config.data();
+    AppConfig::Data config = m_configService->data();
     for (AppConfig::Field field : AppConfig::fields())
     {
         if (AppConfig::fieldGroup(field) != QStringLiteral("camera"))
@@ -199,7 +193,7 @@ void hmiios2014::syncCameraConfig()
             break;
         }
     }
-    m_config.replace(config);
+    m_configService->database().replace(config);
 }
 
 void hmiios2014::syncWindowConfig()
@@ -253,8 +247,8 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
     {
     case AppConfig::Field::CenterX:
     case AppConfig::Field::CenterY:
-        m_tsd->setMapCenter(configValue(config, QStringLiteral("camera"), QStringLiteral("centerX")).toFloat(),
-                            configValue(config, QStringLiteral("camera"), QStringLiteral("centerY")).toFloat());
+        m_tsd->setMapCenter(m_configService->value(QStringLiteral("camera"), QStringLiteral("centerX")).toFloat(),
+                            m_configService->value(QStringLiteral("camera"), QStringLiteral("centerY")).toFloat());
         break;
     case AppConfig::Field::Scale:
         m_tsd->setScaleFactor(value.toFloat());
@@ -263,17 +257,17 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
         m_tsd->setRotationAngle(value.toDouble());
         break;
     case AppConfig::Field::DisplayMask:
-        m_tsd->setDisplayMask(value.toULongLong(nullptr, 0));
+        m_mapViewModel->setDisplayMask(value.toULongLong(nullptr, 0));
         syncMapFilterCheckboxes();
         break;
     case AppConfig::Field::AutoZoom:
-        m_tsd->setAutoZoom(value == QStringLiteral("true"));
+        m_mapViewModel->setAutoZoom(value == QStringLiteral("true"));
         break;
     case AppConfig::Field::AutoSwing:
-        m_tsd->setAutoSwing(value == QStringLiteral("true"));
+        m_mapViewModel->setAutoSwing(value == QStringLiteral("true"));
         break;
     case AppConfig::Field::ShaderToys:
-        m_tsd->setShaderToys(value == QStringLiteral("true"));
+        m_mapViewModel->setShaderToys(value == QStringLiteral("true"));
         break;
     case AppConfig::Field::Vsync:
     {
@@ -285,12 +279,12 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
     case AppConfig::Field::MapOpMode:
         if (value.toInt() == static_cast<int>(OpenglWindow::EBL))
         {
-            m_tsd->setMapOpMask(OpenglWindow::EBL);
+            m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::EBL));
             ui.actionEBL->setChecked(true);
         }
         else
         {
-            m_tsd->setMapOpMask(OpenglWindow::PAN);
+            m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::PAN));
             ui.actionSelect->setChecked(true);
         }
         break;
@@ -303,7 +297,7 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
         if (m_fullscreenRequested)
         {
             QTimer::singleShot(0, this, [this] {
-                if (configValue(m_config.data(), QStringLiteral("app"), QStringLiteral("fullscreen")) ==
+                if (configValue(QStringLiteral("app"), QStringLiteral("fullscreen")) ==
                     QStringLiteral("true"))
                 {
                     showFullScreen();
@@ -351,7 +345,7 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
         if (value == QStringLiteral("true"))
         {
             QTimer::singleShot(0, this, [this] {
-                if (configValue(m_config.data(), QStringLiteral("app"), QStringLiteral("maximized")) ==
+                if (configValue(QStringLiteral("app"), QStringLiteral("maximized")) ==
                     QStringLiteral("true"))
                 {
                     showMaximized();
@@ -375,7 +369,7 @@ bool hmiios2014::loadConfig()
         return false;
     }
 
-    if (m_config.load(AppConfig::configPath()))
+    if (m_configService->load())
     {
         return true;
     }
@@ -384,7 +378,7 @@ bool hmiios2014::loadConfig()
     // config.json even though no persisted runtime file exists yet.
     for (AppConfig::Field field : AppConfig::fields())
     {
-        applyConfigChange(field, m_config.data());
+        applyConfigChange(field, m_configService->data());
     }
     return false;
 }
@@ -396,8 +390,8 @@ void hmiios2014::saveConfig()
         return;
     }
 
-    m_config.replace(currentConfig());
-    m_config.save(AppConfig::configPath());
+    m_configService->database().replace(currentConfig());
+    m_configService->save();
 }
 
 void hmiios2014::closeEvent(QCloseEvent* event)
@@ -529,7 +523,7 @@ void hmiios2014::setTsdWindow(TSDWindow* a_tsd)
 void hmiios2014::syncMapFilterCheckboxes()
 {
     // The .ui file hard-codes every checkbox as checked, but the real initial
-    // display mask (TSDWindow::m_displayMask) has several layers turned off.
+    // display mask has several layers turned off.
     // Sync the checkbox states from the actual mask so the GUI reflects what
     // is really being drawn.
     if (!m_tsd)
@@ -537,51 +531,50 @@ void hmiios2014::syncMapFilterCheckboxes()
         return;
     }
 
-    ui.widgetMapFilter->syncFromMask(m_tsd->getDisplayMask());
+    ui.widgetMapFilter->syncFromMask(m_mapViewModel->displayMask());
 }
 
 void hmiios2014::slot_setMapFilter(TSDWindow::DisplayMaskBits layer, int state)
 {
-    // qWarning() << "slot_setMapFilter" << Qt::hex << m_tsd->getDisplayMask();
     const std::uint64_t layerText = static_cast<std::uint64_t>(layer) << 1;
     if (state == Qt::Unchecked)
     {
-        m_tsd->setDisplayMask(layer, false);
-        m_tsd->setDisplayMask(static_cast<TSDWindow::DisplayMaskBits>(layerText), false);
+        m_mapViewModel->setDisplayLayer(static_cast<std::uint64_t>(layer), false);
+        m_mapViewModel->setDisplayLayer(layerText, false);
     }
     else if (state == Qt::Checked)
     {
-        m_tsd->setDisplayMask(layer, true);
-        m_tsd->setDisplayMask(static_cast<TSDWindow::DisplayMaskBits>(layerText), true);
+        m_mapViewModel->setDisplayLayer(static_cast<std::uint64_t>(layer), true);
+        m_mapViewModel->setDisplayLayer(layerText, true);
     }
     else if (state == Qt::PartiallyChecked)
     {
-        m_tsd->setDisplayMask(layer, true);
-        m_tsd->setDisplayMask(static_cast<TSDWindow::DisplayMaskBits>(layerText), false);
+        m_mapViewModel->setDisplayLayer(static_cast<std::uint64_t>(layer), true);
+        m_mapViewModel->setDisplayLayer(layerText, false);
     }
     if (layer == TSDWindow::BUS_TRACKS)
     {
-        m_tsd->setDisplayMask(TSDWindow::BUS_TRACKS_WINDSHIELD, state != Qt::Unchecked);
+        m_mapViewModel->setDisplayLayer(TSDWindow::BUS_TRACKS_WINDSHIELD, state != Qt::Unchecked);
     }
     updateConfigValue(QStringLiteral("display"), QStringLiteral("mask"),
-                      QStringLiteral("0x%1").arg(m_tsd->getDisplayMask(), 16, 16, QLatin1Char('0')));
+                      QStringLiteral("0x%1").arg(m_mapViewModel->displayMask(), 16, 16, QLatin1Char('0')));
 }
 
 void hmiios2014::on_actionAutoZoom_triggered()
 {
-    const bool enabled = configValue(m_config.data(), QStringLiteral("display"), QStringLiteral("autoZoom")) == QStringLiteral("true");
+    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("autoZoom")) == QStringLiteral("true");
     updateConfigValue(QStringLiteral("display"), QStringLiteral("autoZoom"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
 }
 
 void hmiios2014::on_actionAutoSwing_triggered()
 {
-    const bool enabled = configValue(m_config.data(), QStringLiteral("display"), QStringLiteral("autoSwing")) == QStringLiteral("true");
+    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("autoSwing")) == QStringLiteral("true");
     updateConfigValue(QStringLiteral("display"), QStringLiteral("autoSwing"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
 }
 
 void hmiios2014::on_actionShaderToys_triggered()
 {
-    const bool enabled = configValue(m_config.data(), QStringLiteral("display"), QStringLiteral("shaderToys")) == QStringLiteral("true");
+    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("shaderToys")) == QStringLiteral("true");
     updateConfigValue(QStringLiteral("display"), QStringLiteral("shaderToys"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
 }
 
@@ -592,7 +585,7 @@ void hmiios2014::on_actionVsync_triggered()
         return;
     }
 
-    const bool enabled = configValue(m_config.data(), QStringLiteral("display"), QStringLiteral("vsync")) == QStringLiteral("true");
+    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("vsync")) == QStringLiteral("true");
     updateConfigValue(QStringLiteral("display"), QStringLiteral("vsync"), enabled ? QStringLiteral("false") : QStringLiteral("true"));
 }
 
@@ -675,7 +668,7 @@ void hmiios2014::on_actionBusRoute_triggered()
         QString accountKey = getOrPromptAccountKey();
         if (m_tsd)
         {
-            m_tsd->fetchBusRoute(busNo.trimmed(), accountKey);
+            m_busInfoService->fetchBusRoute(busNo.trimmed(), accountKey);
         }
     }
 }
@@ -690,7 +683,7 @@ void hmiios2014::on_actionBusTrack_triggered()
         QString accountKey = getOrPromptAccountKey();
         if (m_tsd)
         {
-            m_tsd->trackBusStop(stopCode.trimmed(), accountKey);
+            m_busInfoService->trackBusStop(stopCode.trimmed(), accountKey);
         }
     }
 }
@@ -699,7 +692,7 @@ void hmiios2014::on_actionClearBus_triggered()
 {
     if (m_tsd)
     {
-        m_tsd->clearBusInfo();
+        m_busInfoService->clearBusInfo();
     }
     ui.statusBar->showMessage(tr("Cleared all bus routes and tracks"));
 }

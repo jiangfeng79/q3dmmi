@@ -6,8 +6,8 @@
 // Adapted from the standalone ../changiFlights project. A TrackerWorker runs
 // on a dedicated worker thread, polls the adsb.lol API for aircraft within a
 // radius of Changi Airport, maintains a position table keyed by aircraft hex,
-// and emits the current table to the map renderer (TSDWindow), which draws the
-// aircraft as points + callsign labels on the map.
+// and emits the current table to FlightTrackingService. The map renderer
+// consumes the service state and draws aircraft as points + callsign labels.
 // ---------------------------------------------------------------------------
 
 #include <QDateTime>
@@ -53,6 +53,8 @@ struct TrackedAircraft
     int missedCount = 0;  // consecutive polls where the aircraft was absent
 };
 
+Q_DECLARE_METATYPE(TrackedAircraft)
+
 // Runs on a dedicated worker thread. Polls the adsb.lol API on a fixed
 // interval, maintains a position tracking table keyed by aircraft hex, and
 // emits the current table to the caller. An aircraft is removed from the
@@ -65,6 +67,8 @@ class TrackerWorker : public QObject
 public:
     explicit TrackerWorker(QObject* parent = nullptr) : QObject(parent)
     {
+        qRegisterMetaType<TrackedAircraft>("TrackedAircraft");
+        qRegisterMetaType<QHash<QString, TrackedAircraft>>("QHash<QString,TrackedAircraft>");
         // Setup primary and fallback mirrors using the readsb v2 API format
         m_endpoints << "https://opendata.adsb.fi/api/v3/lat/%1/lon/%2/dist/%3"
                     << "https://api.adsb.lol/v2/lat/%1/lon/%2/dist/%3";
