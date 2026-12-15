@@ -65,7 +65,14 @@
 // scale
 #define SCALE (m_sgCoastal.m_property.scale * m_fScaleFactor)
 
-TSDWindow::TSDWindow()
+static const std::uint64_t& mapDisplayMask(const std::shared_ptr<MapViewModel>& viewModel)
+{
+    Q_ASSERT(viewModel);
+    return viewModel->displayMaskStorage();
+}
+
+TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flightTrackingService,
+                     std::shared_ptr<MapViewModel> mapViewModel)
         : m_vao(0),
             m_program(0),
       m_bgProgram(0),
@@ -75,7 +82,8 @@ TSDWindow::TSDWindow()
       m_bgResolution(0),
       m_bgTime(0),
       m_bgShaderId(1),
-      m_displayMask(0x1ffff5c032bULL),
+      m_mapViewModel(mapViewModel),
+      m_displayMask(mapDisplayMask(mapViewModel)),
       m_sgCoastal("./sgMap/singapore", COASTAL, COASTAL_TEXT, new ShapefileLayerParser("./sgMap/singapore"),
                   m_displayMask, *this),
       m_sgAmenities("./sgMap/singapore.osm-amenities", AMENITIES, AMENITIES_TEXT,
@@ -118,10 +126,11 @@ TSDWindow::TSDWindow()
       m_mrtVBO(0),
       m_eblVBO(0),
       m_shader(0),
-      m_bAutoZoom(false),
-      m_bAutoSwing(false),
-      m_bShaderToys(false)
+      m_busInfoService(busInfoService),
+      m_flightTrackingService(flightTrackingService)
 {
+    Q_ASSERT(m_busInfoService);
+    Q_ASSERT(m_flightTrackingService);
     m_programSlots = {&m_program, &m_bgProgram, &m_lineProgram};
 
     m_baseLayers = {&m_sgCoastal, &m_sgManMade};
@@ -144,39 +153,16 @@ TSDWindow::TSDWindow()
         static_cast<BusLayerParser*>(m_sgBusRouteLines2.parser())->setRoadGraph(&m_roadGraph);
     }
 
-    // Live airflight tracking near Changi. The worker runs on a dedicated
-    // thread and polls the adsb.lol API; its tracking table is queued onto the
-    // GUI thread, turned into flight MapLayers, and drawn through the normal
-    // map-layer passes.
-    m_workers.emplace_back(std::make_unique<WorkerEntryImpl<TrackerWorker>>(this));
-    m_workers.emplace_back(std::make_unique<WorkerEntryImpl<BusTrackerWorker>>(this));
-    m_workers.emplace_back(std::make_unique<WorkerEntryImpl<BusRouteWorker>>(this));
-
-    auto* flightWorker = workerAt<TrackerWorker>(m_workers, FlightWorkerIndex);
-    auto* busWorker = workerAt<BusTrackerWorker>(m_workers, BusWorkerIndex);
-    auto* busRouteWorker = workerAt<BusRouteWorker>(m_workers, BusRouteWorkerIndex);
-
-    connect(m_workers[FlightWorkerIndex]->thread(), &QThread::started, flightWorker, [flightWorker]() {
-        // Changi Airport, 30 NM radius.
-        flightWorker->start(1.3644, 103.9915, 60);
+    connect(m_busInfoService, &BusInfoService::stateChanged, this, [this] {
+        rebuildBusRouteLayers();
+        rebuildBusArrivalInfoLayers();
+        renderLater();
     });
-    connect(flightWorker, &TrackerWorker::trackingTableUpdated, this, &TSDWindow::onTrackingTableUpdated,
-            Qt::QueuedConnection);
-    connect(flightWorker, &TrackerWorker::fetchFailed,
-            [](const QString& err) { qWarning().noquote() << "Flight fetch failed:" << err; });
-    m_workers[FlightWorkerIndex]->thread()->start();
-
-    // Live sg bus arrival time tracker per bus stop. The worker runs on a dedicated
-    // thread and polls the LTA DataMall API.
-    connect(busWorker, &BusTrackerWorker::busArrivalUpdated, this, &TSDWindow::onBusArrivalUpdated,
-            Qt::QueuedConnection);
-    connect(busWorker, &BusTrackerWorker::fetchFailed,
-            [](const QString& err) { qWarning().noquote() << "Bus fetch failed:" << err; });
-
-    // Bus route worker running on a dedicated worker thread.
-    connect(busRouteWorker, &BusRouteWorker::busRouteReady, this, &TSDWindow::onBusRouteReady, Qt::QueuedConnection);
-    connect(busRouteWorker, &BusRouteWorker::fetchFailed,
-            [](const QString& err) { qWarning().noquote() << "Bus route fetch failed:" << err; });
+    connect(m_flightTrackingService, &FlightTrackingService::trackingTableChanged, this,
+            &TSDWindow::updateFlightLayers);
+    connect(m_mapViewModel.get(), &MapViewModel::mapOperationModeChanged, this, [this] {
+        setMapOpMask(m_mapViewModel->mapOperationMode() == static_cast<int>(EBL) ? EBL : PAN);
+    });
 
     // bool bOK = connect(&(G_P_MAINWINDOW->UIQueue), SIGNAL(signal_send_msg()), this, SLOT(slot_process_msg()));
     // assert(bOK);
@@ -184,19 +170,6 @@ TSDWindow::TSDWindow()
 
 TSDWindow::~TSDWindow()
 {
-    for (const auto& entry : m_workers)
-    {
-        entry->stop();
-    }
-    for (const auto& entry : m_workers)
-    {
-        if (entry->thread()->isRunning())
-        {
-            entry->thread()->quit();
-            entry->thread()->wait();
-        }
-    }
-    m_workers.clear();
     free(m_mrt);
 }
 
@@ -353,7 +326,7 @@ void TSDWindow::render()
     matrix.ortho(-w / 2, w / 2, -h / 2, h / 2, -500.0, 500.0);
     matrix.translate((m_fMapCenterDeltaX * m_fScaleFactor), -(m_fMapCenterDeltaY * m_fScaleFactor), 0);
 
-    if (m_bAutoZoom)
+    if (m_mapViewModel->autoZoom())
     {
         matrix.scale((abs(sin(time * 0.1))) * m_sgCoastal.m_property.scale * m_fScaleFactor);
     }
@@ -364,13 +337,13 @@ void TSDWindow::render()
 
     matrix.rotate(qRadiansToDegrees(m_dRotationAngle), 0, 0, 1);
 
-    if (m_bAutoSwing)
+    if (m_mapViewModel->autoSwing())
     {
         matrix.rotate(sin(time) * 10, 0, 0, 1);
     }
 
     const qreal mapRotationDegrees = qRadiansToDegrees(m_dRotationAngle)
-                                     + (m_bAutoSwing ? qSin(time) * 10.0 : 0.0);
+                                     + (m_mapViewModel->autoSwing() ? qSin(time) * 10.0 : 0.0);
     const qreal mapRotationRadians = qDegreesToRadians(mapRotationDegrees);
     const qreal cosMapRotation = qCos(mapRotationRadians);
     const qreal sinMapRotation = qSin(mapRotationRadians);
@@ -402,7 +375,7 @@ void TSDWindow::render()
         }};
 
     // PASS 0: coastal and man-made shader layers, drawn before all other layers.
-    if (m_bShaderToys && m_bgProgram && m_bgProgram->isLinked())
+    if (m_mapViewModel->shaderToys() && m_bgProgram && m_bgProgram->isLinked())
     {
         m_bgProgram->bind();
         m_bgProgram->setUniformValue(m_bgMatrixUniform, matrix);
@@ -437,7 +410,7 @@ void TSDWindow::render()
     const auto drawBaseLayers = [this, &layerContext](const auto& layers) {
         for (MapLayer* layer : layers)
         {
-            if (!m_bShaderToys)
+            if (!m_mapViewModel->shaderToys())
             {
                 m_program->setUniformValue(m_colorId, myLog2(layer->id()));
                 layer->draw(layerContext);
@@ -569,10 +542,13 @@ void TSDWindow::render()
         }
     }
 
-    if ((m_displayMask & BUS_ROUTES) && !m_activeBusRoutes.isEmpty())
+    const QList<BusRoute>& activeRoutes = m_busInfoService->activeRoutes();
+    const QString& currentBusNo = m_busInfoService->currentBusNo();
+    const BusStopSnapshot& currentSnapshot = m_busInfoService->currentSnapshot();
+    if ((m_displayMask & BUS_ROUTES) && !activeRoutes.isEmpty())
     {
         int pointCount = 0;
-        for (const BusRoute& route : m_activeBusRoutes)
+        for (const BusRoute& route : activeRoutes)
         {
             for (const RouteStop& rstop : route.stops)
             {
@@ -583,16 +559,16 @@ void TSDWindow::render()
             }
         }
 
-        renderText(10, 100 * retinaScale, QString("Bus Route: %1 (%2 stops)").arg(m_currentBusNo).arg(pointCount));
+        renderText(10, 100 * retinaScale, QString("Bus Route: %1 (%2 stops)").arg(currentBusNo).arg(pointCount));
     }
 
-    if ((m_displayMask & BUS_TRACKS) && !m_currentBusStopSnapshot.busStopCode.isEmpty())
+    if ((m_displayMask & BUS_TRACKS) && !currentSnapshot.busStopCode.isEmpty())
     {
         renderText(10, 120 * retinaScale,
                    QString("Bus Track Stop: %1 (%2 services, Updated %3)")
-                       .arg(m_currentBusStopSnapshot.busStopCode)
-                       .arg(m_currentBusStopSnapshot.services.size())
-                       .arg(m_currentBusStopSnapshot.lastUpdated.toString("hh:mm:ss")));
+                       .arg(currentSnapshot.busStopCode)
+                       .arg(currentSnapshot.services.size())
+                       .arg(currentSnapshot.lastUpdated.toString("hh:mm:ss")));
     }
 
     if (SCALE > 0.6)
@@ -647,13 +623,9 @@ void TSDWindow::render()
 }
 //! [5]
 
-// Receives the live airflight tracking table from the TrackerWorker (emitted
-// from the worker thread, queued to the GUI thread). We copy it into a
-// member, feed it to the flight layer parsers, and mark the flight layers
-// dirty so render() rebuilds their geometry (where the GL context is current).
-void TSDWindow::onTrackingTableUpdated(const QHash<QString, TrackedAircraft>& table)
+void TSDWindow::updateFlightLayers()
 {
-    m_flightTable = table;
+    const TrackingTable& table = m_flightTrackingService->trackingTable();
     if (m_sgFlightTrails.m_parser)
     {
         static_cast<FlightLayerParser*>(m_sgFlightTrails.m_parser)->setTable(table);
@@ -683,18 +655,6 @@ void TSDWindow::centerMap()
 {
     setMapCenter(0, 0);
     setScaleFactor(1);
-}
-
-void TSDWindow::setDisplayMask(DisplayMaskBits layer, bool b)
-{
-    if (b)
-    {
-        m_displayMask |= layer;
-    }
-    else
-    {
-        m_displayMask &= ~layer;
-    }
 }
 
 void TSDWindow::selectShader(uint shaderId)
@@ -752,56 +712,10 @@ void TSDWindow::resetGpuResources()
     }
 }
 
-void TSDWindow::fetchBusRoute(const QString& busNo, const QString& accountKey)
-{
-    BusRouteWorker* busRouteWorker = workerAt<BusRouteWorker>(m_workers, BusRouteWorkerIndex);
-    QThread* busRouteThread = m_workers[BusRouteWorkerIndex]->thread();
-    if (busNo.isEmpty() || !busRouteWorker || !busRouteThread)
-    {
-        return;
-    }
-
-    if (!accountKey.trimmed().isEmpty())
-    {
-        m_accountKey = accountKey.trimmed();
-    }
-
-    if (!busRouteThread->isRunning())
-    {
-        busRouteThread->start();
-    }
-
-    const QString targetBus = busNo.trimmed();
-    const QString key = m_accountKey;
-    qWarning().noquote() << "Fetching route for bus service:" << targetBus;
-
-    QMetaObject::invokeMethod(
-        busRouteWorker, [busRouteWorker, targetBus, key]() { busRouteWorker->fetchRouteForBus(targetBus, key); },
-        Qt::QueuedConnection);
-}
-
-void TSDWindow::onBusRouteReady(const QString& busNo, const QList<BusRoute>& routes)
-{
-    m_currentBusNo = busNo;
-
-    // Append routes for busNo (replacing any existing route entry for the same busNo)
-    for (int i = m_activeBusRoutes.size() - 1; i >= 0; --i)
-    {
-        if (m_activeBusRoutes[i].serviceNo.compare(busNo, Qt::CaseInsensitive) == 0)
-        {
-            m_activeBusRoutes.removeAt(i);
-        }
-    }
-    m_activeBusRoutes.append(routes);
-
-    rebuildBusRouteLayers();
-    renderLater();
-}
-
 void TSDWindow::rebuildBusRouteLayers()
 {
     std::array<QList<BusRoute>, 2> routesByDirection;
-    for (const BusRoute& route : m_activeBusRoutes)
+    for (const BusRoute& route : m_busInfoService->activeRoutes())
     {
         if (route.direction == 1 || route.direction == 2)
         {
@@ -822,96 +736,8 @@ void TSDWindow::rebuildBusArrivalInfoLayers()
     for (LiveMapLayer* layer : m_busArrivalTimeLayers)
     {
         auto* parser = static_cast<BusLayerParser*>(layer->parser());
-        parser->setRoutes(m_activeBusRoutes);
-        parser->setSnapshot(m_currentBusStopSnapshot);
+        parser->setRoutes(m_busInfoService->activeRoutes());
+        parser->setSnapshot(m_busInfoService->currentSnapshot());
         layer->markDirty();
     }
-}
-
-void TSDWindow::clearBusInfo()
-{
-    if (BusTrackerWorker* busWorker = workerAt<BusTrackerWorker>(m_workers, BusWorkerIndex))
-    {
-        QMetaObject::invokeMethod(busWorker, &BusTrackerWorker::stop, Qt::QueuedConnection);
-    }
-    if (BusRouteWorker* busRouteWorker = workerAt<BusRouteWorker>(m_workers, BusRouteWorkerIndex))
-    {
-        QMetaObject::invokeMethod(busRouteWorker, &BusRouteWorker::stop, Qt::QueuedConnection);
-    }
-
-    m_currentBusNo.clear();
-    m_activeBusRoutes.clear();
-    const std::array<LiveMapLayer*, 4> routeLayers = {&m_sgBusRouteLines, &m_sgBusRouteLines2, &m_sgBusStops,
-                                                      &m_sgBusStops2};
-    for (LiveMapLayer* layer : routeLayers)
-    {
-        static_cast<BusLayerParser*>(layer->parser())->setRoutes({});
-        layer->markDirty();
-    }
-
-    m_currentBusStopSnapshot = BusStopSnapshot();
-    rebuildBusArrivalInfoLayers();
-
-    // Hide the floating arrival-times widget.
-    emit busInfoCleared();
-
-    renderLater();
-}
-
-void TSDWindow::trackBusStop(const QString& stopCode, const QString& accountKey)
-{
-    BusTrackerWorker* busWorker = workerAt<BusTrackerWorker>(m_workers, BusWorkerIndex);
-    const std::array<QThread*, 2> busThreads = {m_workers[BusWorkerIndex]->thread(),
-                                                m_workers[BusRouteWorkerIndex]->thread()};
-    if (stopCode.isEmpty() || !busWorker || !busThreads[0])
-    {
-        return;
-    }
-
-    if (!accountKey.trimmed().isEmpty())
-    {
-        m_accountKey = accountKey.trimmed();
-    }
-
-    for (QThread* thread : busThreads)
-    {
-        if (thread && !thread->isRunning())
-        {
-            thread->start();
-        }
-    }
-
-    m_activeBusRoutes.clear();
-    for (LiveMapLayer* layer : m_busRouteLayers)
-    {
-        layer->markDirty();
-    }
-
-    const QString targetStop = stopCode.trimmed();
-    const QString key = m_accountKey;
-    qWarning().noquote() << "Tracking bus stop:" << targetStop;
-
-    QMetaObject::invokeMethod(
-        busWorker, [busWorker, targetStop, key]() { busWorker->trackBusStop(targetStop, key, 15000); },
-        Qt::QueuedConnection);
-}
-
-void TSDWindow::onBusArrivalUpdated(const BusStopSnapshot& snapshot)
-{
-    m_currentBusStopSnapshot = snapshot;
-    rebuildBusArrivalInfoLayers();
-
-    // Notify the floating arrival-times widget so it can update and pop up.
-    emit busArrivalSnapshotUpdated(snapshot);
-
-    // Automatically fetch and draw routes for all bus services arriving at this bus stop
-    for (const BusService& service : snapshot.services)
-    {
-        if (!service.serviceNo.isEmpty())
-        {
-            fetchBusRoute(service.serviceNo, m_accountKey);
-        }
-    }
-
-    renderLater();
 }

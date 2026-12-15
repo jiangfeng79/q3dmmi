@@ -41,9 +41,7 @@ private:
 
 enum WorkerIndex
 {
-    FlightWorkerIndex,
-    BusWorkerIndex,
-    BusRouteWorkerIndex
+    FlightWorkerIndex
 };
 
 template <typename Worker>
