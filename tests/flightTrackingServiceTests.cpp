@@ -17,12 +17,17 @@ int main(int argc, char* argv[])
     {
         return 1;
     }
+    if (service.aircraftCount() != 1 || service.aircraft().size() != 1 ||
+        service.aircraft().first().toMap().value(QStringLiteral("hex")).toString() != QStringLiteral("abc123"))
+    {
+        return 2;
+    }
 
     TrackingTable replacementTable;
     service.onTrackingTableUpdated(replacementTable);
-    if (!service.trackingTable().isEmpty())
+    if (!service.trackingTable().isEmpty() || service.aircraftCount() != 0 || !service.aircraft().isEmpty())
     {
-        return 2;
+        return 3;
     }
 
     return 0;

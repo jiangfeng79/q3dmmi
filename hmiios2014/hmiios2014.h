@@ -25,6 +25,10 @@ class hmiios2014 : public QMainWindow
 public:
     hmiios2014(QWidget* parent = 0);
     ~hmiios2014();
+    AppConfigService* appConfigService() const { return m_configService; }
+    BusInfoService* busInfoService() const { return m_busInfoService; }
+    FlightTrackingService* flightTrackingService() const { return m_flightTrackingService; }
+    MapViewModel* mapViewModel() const { return m_mapViewModel.get(); }
     void setStatusBarText(QString text);
     void setTsdWindow(TSDWindow* a_tsd);  // {m_tsd = a_tsd;}
     // the comms object

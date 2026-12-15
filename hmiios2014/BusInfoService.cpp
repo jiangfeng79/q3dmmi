@@ -2,6 +2,26 @@
 
 #include <QDebug>
 #include <QMetaObject>
+#include <QVariantMap>
+
+namespace
+{
+QVariantMap arrivalBusToVariantMap(const ArrivalBus& bus)
+{
+    return {
+        {QStringLiteral("originCode"), bus.originCode},
+        {QStringLiteral("destinationCode"), bus.destinationCode},
+        {QStringLiteral("estimatedArrival"), bus.estimatedArrival},
+        {QStringLiteral("latitude"), bus.latitude},
+        {QStringLiteral("longitude"), bus.longitude},
+        {QStringLiteral("visitNumber"), bus.visitNumber},
+        {QStringLiteral("load"), bus.load},
+        {QStringLiteral("feature"), bus.feature},
+        {QStringLiteral("type"), bus.type},
+        {QStringLiteral("heading"), bus.heading},
+    };
+}
+}
 
 BusInfoService::BusInfoService(QObject* parent)
     : QObject(parent),
@@ -32,6 +52,51 @@ BusInfoService::~BusInfoService()
     m_routeWorker->thread()->quit();
     m_busWorker->thread()->wait();
     m_routeWorker->thread()->wait();
+}
+
+QVariantList BusInfoService::qmlRoutes() const
+{
+    QVariantList routes;
+    routes.reserve(m_activeRoutes.size());
+    for (const BusRoute& route : m_activeRoutes)
+    {
+        QVariantList stops;
+        stops.reserve(route.stops.size());
+        for (const RouteStop& stop : route.stops)
+        {
+            stops.append(QVariantMap{
+                {QStringLiteral("sequence"), stop.sequence},
+                {QStringLiteral("distance"), stop.distance},
+                {QStringLiteral("busStopCode"), stop.stop.busStopCode},
+                {QStringLiteral("roadName"), stop.stop.roadName},
+                {QStringLiteral("description"), stop.stop.description},
+                {QStringLiteral("latitude"), stop.stop.latitude},
+                {QStringLiteral("longitude"), stop.stop.longitude},
+            });
+        }
+        routes.append(QVariantMap{
+            {QStringLiteral("serviceNo"), route.serviceNo},
+            {QStringLiteral("direction"), route.direction},
+            {QStringLiteral("stops"), stops},
+        });
+    }
+    return routes;
+}
+
+QVariantList BusInfoService::qmlArrivals() const
+{
+    QVariantList arrivals;
+    arrivals.reserve(m_currentSnapshot.services.size());
+    for (const BusService& service : m_currentSnapshot.services)
+    {
+        arrivals.append(QVariantMap{
+            {QStringLiteral("serviceNo"), service.serviceNo},
+            {QStringLiteral("nextBus"), arrivalBusToVariantMap(service.nextBus)},
+            {QStringLiteral("nextBus2"), arrivalBusToVariantMap(service.nextBus2)},
+            {QStringLiteral("nextBus3"), arrivalBusToVariantMap(service.nextBus3)},
+        });
+    }
+    return arrivals;
 }
 
 void BusInfoService::startThread(WorkerEntry* entry)

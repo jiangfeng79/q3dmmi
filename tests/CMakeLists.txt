@@ -12,7 +12,7 @@ target_compile_definitions(appConfigTests PRIVATE APP_CONFIG_SCHEMA_PATH="${APP_
 
 add_test(NAME appConfigTests COMMAND appConfigTests)
 
-find_package(Qt6 COMPONENTS Network REQUIRED)
+find_package(Qt6 COMPONENTS Network Qml Quick REQUIRED)
 
 add_executable(busInfoServiceTests
     busInfoServiceTests.cpp
@@ -56,3 +56,11 @@ target_include_directories(appConfigServiceTests PRIVATE
 target_link_libraries(appConfigServiceTests PRIVATE Qt6::Core Qt6::Gui)
 target_compile_definitions(appConfigServiceTests PRIVATE APP_CONFIG_SCHEMA_PATH="${APP_CONFIG_SCHEMA}")
 add_test(NAME appConfigServiceTests COMMAND appConfigServiceTests)
+
+add_executable(qmlBootstrapTests
+    qmlBootstrapTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/hmiios2014.qrc"
+)
+target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+add_test(NAME qmlBootstrapTests COMMAND qmlBootstrapTests)
+set_tests_properties(qmlBootstrapTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

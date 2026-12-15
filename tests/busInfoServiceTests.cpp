@@ -41,6 +41,10 @@ int main(int argc, char* argv[])
     {
         return 4;
     }
+    if (service.activeRouteCount() != 2 || service.qmlRoutes().size() != 2)
+    {
+        return 5;
+    }
 
     bool replacedRouteFound = false;
     for (const BusRoute& route : service.activeRoutes())
@@ -52,14 +56,37 @@ int main(int argc, char* argv[])
     }
     if (!replacedRouteFound)
     {
-        return 5;
+        return 6;
+    }
+
+    BusStopSnapshot snapshot;
+    snapshot.busStopCode = QStringLiteral("12345");
+    BusService arrival;
+    arrival.nextBus.estimatedArrival = QStringLiteral("2026-01-01T00:00:00");
+    snapshot.services.append(arrival);
+    if (!QMetaObject::invokeMethod(&service, "onBusArrivalUpdated", Qt::DirectConnection,
+                                   Q_ARG(BusStopSnapshot, snapshot)))
+    {
+        return 7;
+    }
+    const QVariantList arrivals = service.qmlArrivals();
+    if (service.currentStopCode() != QStringLiteral("12345") || service.arrivalServiceCount() != 1 ||
+        arrivals.size() != 1 ||
+        arrivals.first().toMap().value(QStringLiteral("nextBus")).toMap()
+                .value(QStringLiteral("estimatedArrival")).toString() != QStringLiteral("2026-01-01T00:00:00"))
+    {
+        return 8;
     }
 
     service.clearBusInfo();
     if (!service.activeRoutes().isEmpty() || !service.currentBusNo().isEmpty() ||
         !service.currentSnapshot().busStopCode.isEmpty())
     {
-        return 6;
+        return 9;
+    }
+    if (!service.qmlRoutes().isEmpty() || !service.qmlArrivals().isEmpty())
+    {
+        return 10;
     }
 
     return 0;
