@@ -32,16 +32,10 @@ int main(int argc, char* argv[])
     font.setStyleStrategy(QFont::PreferAntialias);
     a.setFont(font);
 
-    hmiios2014 w;
     QQmlApplicationEngine qmlEngine;
-    qmlEngine.rootContext()->setContextProperty(QStringLiteral("appConfig"), w.appConfigService());
-    qmlEngine.rootContext()->setContextProperty(QStringLiteral("busInfo"), w.busInfoService());
-    qmlEngine.rootContext()->setContextProperty(QStringLiteral("flightTracking"), w.flightTrackingService());
-    qmlEngine.rootContext()->setContextProperty(QStringLiteral("mapViewModel"), w.mapViewModel());
-    qmlEngine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
-    if (qmlEngine.rootObjects().isEmpty())
+    hmiios2014 w(&qmlEngine);
+    if (!w.uiReady())
     {
-        qCritical() << "Failed to load the QML bootstrap";
         return 1;
     }
 

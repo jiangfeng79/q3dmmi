@@ -9,7 +9,7 @@ list(APPEND PROJECT_SOURCES
 
 hmiios_add_app_executable(NAME HMIIOS WIN32
     SRC ${PROJECT_SOURCES}
-    QT6LIBS Core Gui Widgets Network OpenGLWidgets Quick Qml
+    QT6LIBS Core Gui Widgets Network OpenGLWidgets Quick Qml QuickWidgets
 )
 add_dependencies(HMIIOS generateAppConfig)
 target_include_directories(HMIIOS PRIVATE "${APP_CONFIG_GENERATED_DIR}")

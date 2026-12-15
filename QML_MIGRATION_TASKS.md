@@ -27,13 +27,13 @@ Estimated effort: **8–14 weeks** for one full-time developer, assuming functio
 
 ## 3. Rebuild the application interface in QML — 2–4 weeks
 
-- [ ] Recreate the main window layout, menus, toolbars, and status/FPS display.
-- [ ] Recreate fullscreen, normal-window, map-centering, display-layer, rendering-effect, and vsync controls.
-- [ ] Rebuild the map-layer filter and synchronize checkbox states with the C++ display mask.
-- [ ] Rebuild bus-route and bus-stop input flows, including account-key prompting and validation.
-- [ ] Rebuild the bus-arrival display and its show, update, and clear behavior.
-- [ ] Preserve language switching and translations.
-- [ ] Preserve configuration persistence for window state, camera state, display mask, and user options.
+- [x] Recreate the main window layout, menus, toolbars, and status/FPS display.
+- [x] Recreate fullscreen, normal-window, map-centering, display-layer, rendering-effect, and vsync controls.
+- [x] Rebuild the map-layer filter and synchronize checkbox states with the C++ display mask.
+- [x] Rebuild bus-route and bus-stop input flows, including account-key prompting and validation.
+- [x] Rebuild the bus-arrival display and its show, update, and clear behavior.
+- [x] Preserve language switching and translations.
+- [x] Preserve configuration persistence for window state, camera state, display mask, and user options.
 
 ## 4. Integrate the C++ map renderer — 2–4 weeks
 
