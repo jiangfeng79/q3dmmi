@@ -316,6 +316,18 @@ void TSDWindow::render()
     glEnable(GL_MULTISAMPLE);
 
     rebuildLiveLayers();
+    for (MapLayer* layer : m_baseLayers)
+    {
+        layer->uploadPendingGeometry();
+    }
+    for (MapLayer* layer : m_staticLayers)
+    {
+        layer->uploadPendingGeometry();
+    }
+    for (MapLayer* layer : m_liveLayers)
+    {
+        layer->uploadPendingGeometry();
+    }
 
     GLfloat time = (GLfloat)clock() / (GLfloat)CLOCKS_PER_SEC;
     GLfloat mouse[] = {(GLfloat)m_iMousePosX, (GLfloat)m_iMousePosY};
@@ -667,10 +679,8 @@ void TSDWindow::resetGpuResources()
 {
     qDebug() << "resetGpuResources ";
 
-    // Called from OpenglWindow::toggleVsync() while the GL context is still
-    // current, right before it is destroyed. Everything below must happen
-    // before doneCurrent(): the Qt GL object destructors and the raw GL
-    // delete calls need a live context to release their resources.
+    // Called while Qt Quick's scene-graph context is current, before it is
+    // invalidated. GL objects must be released before that context goes away.
 
     // Shader programs are parented to this window, but released here while
     // their GL context is still current.

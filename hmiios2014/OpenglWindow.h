@@ -36,6 +36,13 @@ public:
 
     virtual void initialize();
 
+    void renderSceneGraph(const QSize& size, qreal devicePixelRatio);
+    void releaseSceneGraphResources();
+    int width() const { return m_renderSize.isValid() ? m_renderSize.width() : QWindow::width(); }
+    int height() const { return m_renderSize.isValid() ? m_renderSize.height() : QWindow::height(); }
+    QSize size() const { return QSize(width(), height()); }
+    qreal devicePixelRatio() const { return m_renderDevicePixelRatio; }
+
     void setAnimating(bool animating);
     void renderText(int posX, int posY, const QString& text);
     void renderText(int posX, int posY, const QString& text, const QString& font);
@@ -45,9 +52,9 @@ public:
 
     void setMapOpMask(MapOpMaskBits layer);
 
-    // Vsync (benchmark) toggle. The swap interval is a GLX context-creation
-    // attribute, so changing it at runtime requires destroying and recreating
-    // the current context; renderNow() rebuilds it lazily on the next frame.
+    // Vsync (benchmark) toggle for the legacy standalone-window renderer.
+    // Qt Quick owns the context in scene-graph mode, so its swap interval
+    // cannot be changed through this renderer.
     void toggleVsync();
     bool vsyncEnabled() const { return m_bVsyncEnabled; }
     // Set vsync directly (used to restore persisted state at startup). The
@@ -160,8 +167,12 @@ protected:
 private:
     bool m_update_pending;
     bool m_animating;
+    bool m_sceneGraphInitialized = false;
+    QSize m_renderSize;
+    qreal m_renderDevicePixelRatio = 1.0;
 
 signals:
+    void renderRequested();
     void signal_setFps(int a_iFps);
     void cameraChanged();
 };

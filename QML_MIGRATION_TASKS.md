@@ -37,11 +37,14 @@ Estimated effort: **8–14 weeks** for one full-time developer, assuming functio
 
 ## 4. Integrate the C++ map renderer — 2–4 weeks
 
-- [ ] Choose and implement the Qt Quick integration boundary for the existing OpenGL renderer.
-- [ ] Connect QML map commands and view-model state to camera, layer, and rendering controls.
-- [ ] Preserve mouse, wheel, keyboard, resize, and fullscreen behavior.
+- [x] Replace the native `QWindow` container with a `QQuickFramebufferObject` item so the map is composited in the Qt Quick scene.
+- [x] Connect the QML host to the renderer, services, and view-model camera/layer/rendering controls.
+- [x] Forward mouse, wheel, and numeric-key input to the renderer and use the Quick item size for rendering.
 - [ ] Verify OpenGL context creation, resource cleanup/recreation, and vsync behavior with Qt Quick.
 - [ ] Check rendering performance and visual parity with large map datasets and live overlays.
+- [ ] Rewrite the layer drawing pipeline to use native Qt Quick scene-graph geometry/material nodes instead of the legacy OpenGL renderer.
+
+> The framebuffer integration removes the separate native GL window, but still invokes the existing OpenGL drawing code. It is an intermediate scene-graph integration, not completion of the native scene-graph renderer rewrite. Runtime vsync changes also remain unsupported while Qt Quick owns the GL context.
 
 > If the renderer must be rewritten to use Qt Quick's scene graph rather than integrated as a C++ component, budget **an additional 3–6 weeks**.
 

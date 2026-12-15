@@ -95,8 +95,59 @@ void OpenglWindow::renderLater()
     if (!m_update_pending)
     {
         m_update_pending = true;
-        QCoreApplication::postEvent(this, new QEvent(QEvent::UpdateRequest));
+        emit renderRequested();
     }
+}
+
+void OpenglWindow::renderSceneGraph(const QSize& size, qreal devicePixelRatio)
+{
+    m_update_pending = false;
+    m_renderSize = size;
+    m_renderDevicePixelRatio = devicePixelRatio;
+    if (size.isEmpty())
+    {
+        return;
+    }
+
+    if (!m_sceneGraphInitialized)
+    {
+        if (!initializeOpenGLFunctions())
+        {
+            qCritical() << "Unable to initialize OpenGL functions for the Qt Quick renderer";
+            return;
+        }
+        initialize();
+        m_sceneGraphInitialized = true;
+    }
+
+    glViewport(0, 0, qRound(size.width() * devicePixelRatio), qRound(size.height() * devicePixelRatio));
+    render();
+    if (m_animating)
+    {
+        renderLater();
+    }
+}
+
+void OpenglWindow::releaseSceneGraphResources()
+{
+    if (m_sceneGraphInitialized)
+    {
+        resetGpuResources();
+        m_sceneGraphInitialized = false;
+    }
+
+    if (m_batchPainter)
+    {
+        if (m_batchPainter->isActive())
+        {
+            m_batchPainter->end();
+        }
+        delete m_batchPainter;
+        m_batchPainter = nullptr;
+    }
+    delete m_batchDevice;
+    m_batchDevice = nullptr;
+    m_inTextFrame = false;
 }
 
 bool OpenglWindow::event(QEvent* event)
@@ -349,6 +400,13 @@ void OpenglWindow::toggleVsync()
 {
     m_bVsyncEnabled = !m_bVsyncEnabled;
     qDebug() << "Vsync" << (m_bVsyncEnabled ? "ON (~60 Hz)" : "OFF (benchmark, unlimited FPS)");
+
+    if (m_sceneGraphInitialized)
+    {
+        qWarning() << "Runtime vsync changes are not supported by the Qt Quick scene-graph context";
+        renderLater();
+        return;
+    }
 
     // The swap interval is fixed at GLX context-creation time, so the only way
     // to apply it at runtime is to drop the current context. renderNow() will

@@ -4,22 +4,21 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
-#include <QKeyEvent>
 #include <QMoveEvent>
-#include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWidget>
+#include <qqml.h>
 #include <QRegularExpression>
 #include <QResizeEvent>
 #include <QSaveFile>
-#include <QSurfaceFormat>
 #include <QTimer>
 #include <QUrl>
-#include <QWindow>
 
 #include <limits>
 
+#include "TSDMapItem.h"
 #include "TSDWindow.h"
 
 hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
@@ -38,6 +37,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
         return;
     }
 
+    qmlRegisterType<TSDMapItem>("HMIIOS", 1, 0, "MapRenderer");
     m_qmlWidget = new QQuickWidget(m_qmlEngine, this);
     m_qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
     m_qmlWidget->setClearColor(QColor(QStringLiteral("#101820")));
@@ -57,27 +57,19 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     }
 
     setCentralWidget(m_qmlWidget);
-    m_mapViewport = m_qmlWidget->rootObject()->findChild<QQuickItem*>(QStringLiteral("mapViewport"));
-    if (!m_mapViewport)
+    m_mapRendererItem = m_qmlWidget->rootObject()->findChild<TSDMapItem*>(QStringLiteral("mapViewport"));
+    if (!m_mapRendererItem)
     {
-        qCritical() << "QML main view is missing the map viewport";
+        qCritical() << "QML main view is missing the map renderer";
         return;
     }
 
-    QSurfaceFormat format = QSurfaceFormat::defaultFormat();
     m_tsd = new TSDWindow(m_busInfoService, m_flightTrackingService, m_mapViewModel);
-    m_tsd->setFormat(format);
+    m_mapRendererItem->setRenderer(m_tsd);
+    connect(m_mapRendererItem, &TSDMapItem::fullscreenToggleRequested, this,
+            [this] { setFullscreenRequested(!isFullScreen()); });
+    connect(m_mapRendererItem, &TSDMapItem::closeRequested, this, &hmiios2014::exitApplication);
     m_tsd->setAnimating(true);
-    m_tsdContainer = QWidget::createWindowContainer(m_tsd, m_qmlWidget);
-    m_tsdContainer->setFocusPolicy(Qt::StrongFocus);
-    m_tsdContainer->installEventFilter(this);
-    connect(m_mapViewport, &QQuickItem::xChanged, this, &hmiios2014::updateTsdGeometry);
-    connect(m_mapViewport, &QQuickItem::yChanged, this, &hmiios2014::updateTsdGeometry);
-    connect(m_mapViewport, &QQuickItem::widthChanged, this, &hmiios2014::updateTsdGeometry);
-    connect(m_mapViewport, &QQuickItem::heightChanged, this, &hmiios2014::updateTsdGeometry);
-    connect(m_mapViewport, &QQuickItem::visibleChanged, this, &hmiios2014::updateTsdGeometry);
-    connect(m_qmlWidget, &QQuickWidget::statusChanged, this, [this] { updateTsdGeometry(); });
-    QTimer::singleShot(0, this, &hmiios2014::updateTsdGeometry);
     connect(this, &hmiios2014::languageChanged, this, [this] {
         if (m_qmlEngine)
         {
@@ -110,6 +102,8 @@ hmiios2014::~hmiios2014()
     m_configService->database().removeObserver(m_configObserverId);
     delete m_qmlWidget;
     m_qmlWidget = nullptr;
+    delete m_tsd;
+    m_tsd = nullptr;
     if (m_qmlEngine)
     {
         QQmlContext* context = m_qmlEngine->rootContext();
@@ -119,9 +113,7 @@ hmiios2014::~hmiios2014()
         context->setContextProperty(QStringLiteral("mapViewModel"), static_cast<QObject*>(nullptr));
         context->setContextProperty(QStringLiteral("controller"), static_cast<QObject*>(nullptr));
     }
-    m_tsd = nullptr;
-    m_tsdContainer = nullptr;
-    m_mapViewport = nullptr;
+    m_mapRendererItem = nullptr;
 }
 
 AppConfig::Data hmiios2014::currentConfig() const
@@ -278,17 +270,6 @@ void hmiios2014::setVsyncEnabled(bool enabled)
     }
     updateConfigValue(QStringLiteral("display"), QStringLiteral("vsync"),
                       enabled ? QStringLiteral("true") : QStringLiteral("false"));
-}
-
-void hmiios2014::setMapOverlaySuppressed(bool suppressed)
-{
-    if (m_mapOverlaySuppressed == suppressed)
-    {
-        return;
-    }
-
-    m_mapOverlaySuppressed = suppressed;
-    updateTsdGeometry();
 }
 
 void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data& config)
@@ -462,64 +443,6 @@ void hmiios2014::slot_setFps(int a_iFps)
         m_fps = a_iFps;
         emit fpsChanged();
     }
-}
-
-bool hmiios2014::forwardTsdKeyEvent(QEvent* event)
-{
-    if (!m_tsd)
-    {
-        return false;
-    }
-
-    if (event->type() == QEvent::KeyPress)
-    {
-        const auto* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_F)
-        {
-            setFullscreenRequested(!m_fullscreenRequested);
-            event->accept();
-            return true;
-        }
-        if (keyEvent->key() == Qt::Key_Escape && m_fullscreenRequested)
-        {
-            setFullscreenRequested(false);
-            event->accept();
-            return true;
-        }
-    }
-
-    QCoreApplication::sendEvent(m_tsd, event);
-    return event->isAccepted();
-}
-
-bool hmiios2014::eventFilter(QObject* obj, QEvent* ev)
-{
-    if (obj == m_tsdContainer && (ev->type() == QEvent::KeyPress || ev->type() == QEvent::KeyRelease))
-    {
-        return forwardTsdKeyEvent(ev);
-    }
-
-    return QMainWindow::eventFilter(obj, ev);
-}
-
-void hmiios2014::keyPressEvent(QKeyEvent* event)
-{
-    if (forwardTsdKeyEvent(event))
-    {
-        return;
-    }
-
-    QMainWindow::keyPressEvent(event);
-}
-
-void hmiios2014::keyReleaseEvent(QKeyEvent* event)
-{
-    if (forwardTsdKeyEvent(event))
-    {
-        return;
-    }
-
-    QMainWindow::keyReleaseEvent(event);
 }
 
 void hmiios2014::moveEvent(QMoveEvent* event)
@@ -713,22 +636,6 @@ bool hmiios2014::saveAccountKey(const QString& accountKey)
 bool hmiios2014::vsyncEnabled() const
 {
     return m_tsd && m_tsd->vsyncEnabled();
-}
-
-void hmiios2014::updateTsdGeometry()
-{
-    if (!m_tsdContainer || !m_mapViewport || !m_qmlWidget)
-    {
-        return;
-    }
-
-    QQuickItem* rootItem = m_qmlWidget->rootObject();
-    const QPointF topLeft = m_mapViewport->mapToItem(rootItem, QPointF(0, 0));
-    const QRect geometry(qRound(topLeft.x()), qRound(topLeft.y()), qRound(m_mapViewport->width()),
-                         qRound(m_mapViewport->height()));
-    m_tsdContainer->setGeometry(geometry);
-    m_tsdContainer->setVisible(m_mapViewport->isVisible() && geometry.isValid() && !m_mapOverlaySuppressed);
-    m_tsdContainer->raise();
 }
 
 void hmiios2014::switchTranslator(QTranslator& translator, const QString& filename)

@@ -1,6 +1,5 @@
 #include <QColor>
 #include <QGuiApplication>
-#include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -11,8 +10,17 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QUrl>
+#include <qqml.h>
 
 #include "MapViewModel.h"
+
+class TestMapRenderer : public QQuickItem
+{
+    Q_OBJECT
+
+public:
+    explicit TestMapRenderer(QQuickItem* parent = nullptr) : QQuickItem(parent) {}
+};
 
 class TestConfigService : public QObject
 {
@@ -71,11 +79,9 @@ public:
     int fps() const { return 0; }
     bool fullscreen() const { return false; }
     bool vsyncEnabled() const { return true; }
-    bool mapOverlaySuppressed() const { return m_mapOverlaySuppressed; }
 
     Q_INVOKABLE void setFullscreenRequested(bool) {}
     Q_INVOKABLE void setVsyncEnabled(bool) {}
-    Q_INVOKABLE void setMapOverlaySuppressed(bool suppressed) { m_mapOverlaySuppressed = suppressed; }
     Q_INVOKABLE void exitApplication() {}
     Q_INVOKABLE void centerMap() {}
     Q_INVOKABLE int displayGroupState(const QString&) const { return Qt::Checked; }
@@ -83,9 +89,6 @@ public:
     Q_INVOKABLE void setStatusMessage(const QString&) {}
     Q_INVOKABLE QString savedAccountKey() const { return {}; }
     Q_INVOKABLE bool saveAccountKey(const QString&) { return true; }
-
-private:
-    bool m_mapOverlaySuppressed = false;
 };
 
 static QQuickItem* findVisualItem(QQuickItem* parent, const QString& objectName)
@@ -120,6 +123,7 @@ int main(int argc, char* argv[])
     }
     application.installTranslator(&translator);
 
+    qmlRegisterType<TestMapRenderer>("HMIIOS", 1, 0, "MapRenderer");
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appConfig"), &config);
     engine.rootContext()->setContextProperty(QStringLiteral("busInfo"), &buses);
@@ -169,14 +173,7 @@ int main(int argc, char* argv[])
 
     QObject* busRequestDialog = root->findChild<QObject*>(QStringLiteral("busRequestDialog"));
     QObject* requestSubmitButton = root->findChild<QObject*>(QStringLiteral("requestSubmitButton"));
-    if (!busRequestDialog || !requestSubmitButton ||
-        !QMetaObject::invokeMethod(windowMenu, "aboutToShow") ||
-        !controller.mapOverlaySuppressed() ||
-        !QMetaObject::invokeMethod(busRequestDialog, "aboutToShow") ||
-        !QMetaObject::invokeMethod(windowMenu, "closed") ||
-        !controller.mapOverlaySuppressed() ||
-        !QMetaObject::invokeMethod(busRequestDialog, "closed") ||
-        controller.mapOverlaySuppressed())
+    if (!busRequestDialog || !requestSubmitButton)
     {
         return 5;
     }
