@@ -1,4 +1,7 @@
 <RCC>
+    <qresource prefix="/">
+        <file alias="qml/Main.qml">qml/Main.qml</file>
+    </qresource>
     <qresource prefix="/hmiios2014">
         <file alias="close">Resources/gtk-close.png</file>
         <file alias="fullscreen">Resources/gtk-fullscreen.png</file>

@@ -20,10 +20,10 @@ Estimated effort: **8–14 weeks** for one full-time developer, assuming functio
 
 ## 2. Set up the Qt Quick application — 1–2 weeks
 
-- [ ] Add the Qt Quick and QML modules to the CMake application target.
-- [ ] Create the QML application entry point and load it from `main`.
-- [ ] Expose the C++ services/view models to QML using the project's chosen registration and ownership pattern.
-- [ ] Confirm resource loading, application startup, and shutdown work in the existing build configurations.
+- [x] Add the Qt Quick and QML modules to the CMake application target.
+- [x] Create a resource-based QML bootstrap and load it from `main`, retaining the Widgets UI as the visible interface until Stage 3.
+- [x] Expose the C++ services/view models as QML context properties; keep them owned by the main window, which outlives the QML engine.
+- [x] Confirm QML resource loading and engine startup/shutdown with a headless smoke test; build and run the available MSYS2/UCRT64 test configuration.
 
 ## 3. Rebuild the application interface in QML — 2–4 weeks
 

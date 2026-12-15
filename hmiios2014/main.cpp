@@ -1,6 +1,11 @@
 #include <QSplashScreen>
 #include <QStyleFactory>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QSurfaceFormat>
+#include <QUrl>
+#include <QFont>
+#include <QtCore/QDebug>
 #include <QtWidgets/QApplication>
 
 #include "TSDWindow.h"
@@ -28,6 +33,18 @@ int main(int argc, char* argv[])
     a.setFont(font);
 
     hmiios2014 w;
+    QQmlApplicationEngine qmlEngine;
+    qmlEngine.rootContext()->setContextProperty(QStringLiteral("appConfig"), w.appConfigService());
+    qmlEngine.rootContext()->setContextProperty(QStringLiteral("busInfo"), w.busInfoService());
+    qmlEngine.rootContext()->setContextProperty(QStringLiteral("flightTracking"), w.flightTrackingService());
+    qmlEngine.rootContext()->setContextProperty(QStringLiteral("mapViewModel"), w.mapViewModel());
+    qmlEngine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+    if (qmlEngine.rootObjects().isEmpty())
+    {
+        qCritical() << "Failed to load the QML bootstrap";
+        return 1;
+    }
+
     w.show();
     return a.exec();
 }

@@ -1,6 +1,7 @@
 #include "FlightTrackingService.h"
 
 #include <QDebug>
+#include <QVariantMap>
 
 FlightTrackingService::FlightTrackingService(QObject* parent)
     : QObject(parent), m_worker(std::make_unique<WorkerEntryImpl<TrackerWorker>>(this))
@@ -29,6 +30,26 @@ void FlightTrackingService::start()
     {
         m_worker->thread()->start();
     }
+}
+
+QVariantList FlightTrackingService::aircraft() const
+{
+    QVariantList result;
+    result.reserve(m_trackingTable.size());
+    for (auto it = m_trackingTable.cbegin(); it != m_trackingTable.cend(); ++it)
+    {
+        const TrackedAircraft& tracked = it.value();
+        QVariantMap item;
+        item.insert(QStringLiteral("hex"), tracked.latest.hex);
+        item.insert(QStringLiteral("callsign"), tracked.latest.callsign);
+        item.insert(QStringLiteral("type"), tracked.latest.type);
+        item.insert(QStringLiteral("latitude"), tracked.latest.lat);
+        item.insert(QStringLiteral("longitude"), tracked.latest.lon);
+        item.insert(QStringLiteral("altitude"), tracked.latest.altBaro);
+        item.insert(QStringLiteral("groundSpeed"), tracked.latest.groundSpeed);
+        result.append(item);
+    }
+    return result;
 }
 
 void FlightTrackingService::onTrackingTableUpdated(const TrackingTable& table)

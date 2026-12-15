@@ -2,6 +2,7 @@
 #define BUSINFOSERVICE_H
 
 #include <QObject>
+#include <QVariantList>
 
 #include <memory>
 
@@ -12,6 +13,12 @@
 class BusInfoService : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString currentBusNo READ qmlCurrentBusNo NOTIFY stateChanged)
+    Q_PROPERTY(QString currentStopCode READ currentStopCode NOTIFY stateChanged)
+    Q_PROPERTY(int activeRouteCount READ activeRouteCount NOTIFY stateChanged)
+    Q_PROPERTY(int arrivalServiceCount READ arrivalServiceCount NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList routes READ qmlRoutes NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList arrivals READ qmlArrivals NOTIFY stateChanged)
 
 public:
     explicit BusInfoService(QObject* parent = nullptr);
@@ -19,6 +26,12 @@ public:
 
     const QList<BusRoute>& activeRoutes() const { return m_activeRoutes; }
     const QString& currentBusNo() const { return m_currentBusNo; }
+    QString qmlCurrentBusNo() const { return m_currentBusNo; }
+    QString currentStopCode() const { return m_currentSnapshot.busStopCode; }
+    int activeRouteCount() const { return m_activeRoutes.size(); }
+    int arrivalServiceCount() const { return m_currentSnapshot.services.size(); }
+    QVariantList qmlRoutes() const;
+    QVariantList qmlArrivals() const;
     const BusStopSnapshot& currentSnapshot() const { return m_currentSnapshot; }
 
 public slots:
