@@ -1,4 +1,4 @@
-QT += core gui widgets network opengl
+QT += core gui widgets network opengl qml quick quickwidgets
 greaterThan(QT_MAJOR_VERSION, 5): QT += openglwidgets
 
 CONFIG += qt c++20 warn_on
@@ -17,9 +17,12 @@ TARGET = q3dmmi
 TEMPLATE = app
 
 SOURCES += \
+    AppConfigService.cpp \
+    BusInfoService.cpp \
+    FlightTrackingService.cpp \
+    TSDMapItem.cpp \
     OpenglWindow.cpp \
     TSDWindow.cpp \
-    busArrivalWidget.cpp \
     busLayerParser.cpp \
     dbfReader.cpp \
     flightLayerParser.cpp \
@@ -27,7 +30,6 @@ SOURCES += \
     hmiios2014.cpp \
     layerParser.cpp \
     main.cpp \
-    mapFilterWidget.cpp \
     shpReader.cpp \
     MapLayer.cpp \
     roadGraph.cpp \
@@ -35,9 +37,15 @@ SOURCES += \
     ../build/generated/appConfig/appConfigView.cpp
 
 HEADERS += \
+    AppConfigService.h \
+    BusInfoService.h \
+    FlightTrackingService.h \
+    MapViewModel.h \
+    TSDMapItem.h \
+    compass.h \
+    ebl.h \
     OpenglWindow.h \
     TSDWindow.h \
-    busArrivalWidget.h \
     busLayerParser.h \
     busRoute.h \
     busTracker.h \
@@ -48,7 +56,6 @@ HEADERS += \
     hmiios2014.h \
     layerGeometry.h \
     layerParser.h \
-    mapFilterWidget.h \
     mrt.h \
     shpReader.h \
     MapLayer.h \
@@ -56,11 +63,6 @@ HEADERS += \
     roadGraph.h \
     ../build/generated/appConfig/appConfig.h \
     ../build/generated/appConfig/appConfigView.h
-
-FORMS += \
-    hmiios2014.ui \
-    mapFilter.ui \
-    busArrival.ui
 
 TRANSLATIONS = hmiios2014_en.ts \
                hmiios2014_zh.ts

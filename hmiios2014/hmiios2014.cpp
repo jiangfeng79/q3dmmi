@@ -15,6 +15,7 @@
 #include <QSaveFile>
 #include <QTimer>
 #include <QUrl>
+#include <QWindow>
 
 #include <limits>
 
@@ -29,6 +30,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
       m_configService(new AppConfigService(this)),
       m_qmlEngine(qmlEngine)
 {
+    setWindowFlag(Qt::FramelessWindowHint);
     resize(1280, 800);
     setWindowTitle(tr("HMIIOS"));
     if (!m_qmlEngine)
@@ -40,7 +42,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     qmlRegisterType<TSDMapItem>("HMIIOS", 1, 0, "MapRenderer");
     m_qmlWidget = new QQuickWidget(m_qmlEngine, this);
     m_qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    m_qmlWidget->setClearColor(QColor(QStringLiteral("#101820")));
+    m_qmlWidget->setClearColor(QColor(Qt::transparent));
     m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("appConfig"), m_configService);
     m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("busInfo"), m_busInfoService);
     m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("flightTracking"), m_flightTrackingService);
@@ -255,6 +257,42 @@ void hmiios2014::setFullscreenRequested(bool fullscreen)
         showNormal();
     }
     emit fullscreenChanged();
+    emit windowStateChanged();
+}
+
+void hmiios2014::minimizeWindow()
+{
+    showMinimized();
+}
+
+void hmiios2014::toggleMaximized()
+{
+    if (isMaximized())
+    {
+        showNormal();
+    }
+    else
+    {
+        showMaximized();
+    }
+}
+
+void hmiios2014::startWindowMove()
+{
+    QWindow* handle = windowHandle();
+    if (!handle || !handle->startSystemMove())
+    {
+        qWarning() << "Unable to start system window move";
+    }
+}
+
+void hmiios2014::startWindowResize(int edges)
+{
+    QWindow* handle = windowHandle();
+    if (!handle || !handle->startSystemResize(static_cast<Qt::Edges>(edges)))
+    {
+        qWarning() << "Unable to start system window resize";
+    }
 }
 
 void hmiios2014::setVsyncEnabled(bool enabled)
@@ -640,13 +678,17 @@ bool hmiios2014::vsyncEnabled() const
 
 void hmiios2014::switchTranslator(QTranslator& translator, const QString& filename)
 {
-    // remove the old translator
-    qApp->removeTranslator(&translator);
-
-    // load the new translator
-    if (translator.load(filename))
+    if (!translator.load(filename))
     {
-        qApp->installTranslator(&translator);
+        qWarning() << "Failed to load translation catalog" << filename;
+        return;
+    }
+
+    qApp->removeTranslator(&m_translatorChinese);
+    qApp->removeTranslator(&m_translatorDefault);
+    if (!qApp->installTranslator(&translator))
+    {
+        qWarning() << "Failed to install translation catalog" << filename;
     }
 }
 
@@ -657,6 +699,7 @@ void hmiios2014::changeEvent(QEvent* event)
     if (event && event->type() == QEvent::WindowStateChange)
     {
         emit fullscreenChanged();
+        emit windowStateChanged();
         syncWindowConfig();
     }
 }

@@ -2,435 +2,342 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US">
 <context>
-    <name>BusArrivalWidget</name>
+    <name>AccountDialog</name>
     <message>
-        <location filename="busArrival.ui" line="20"/>
+        <source>LTA DataMall Account Key</source>
+        <translation type="unfinished">LTA DataMall Account Key</translation>
+    </message>
+    <message>
+        <source>Enter an account key to continue.</source>
+        <translation>Enter an account key to continue.</translation>
+    </message>
+    <message>
+        <source>Unable to save the account key.</source>
+        <translation>Unable to save the account key.</translation>
+    </message>
+    <message>
+        <source>Get your free access key from the LTA DataMall API request page.</source>
+        <translation>Get your free access key from the LTA DataMall API request page.</translation>
+    </message>
+    <message>
+        <source>Open DataMall API page</source>
+        <translation>Open DataMall API page</translation>
+    </message>
+    <message>
+        <source>Enter LTA DataMall Account Key:</source>
+        <translation>Enter LTA DataMall Account Key:</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Save and Continue</source>
+        <translation>Save and Continue</translation>
+    </message>
+</context>
+<context>
+    <name>AppMenuBar</name>
+    <message>
+        <source>Window</source>
+        <translation type="unfinished">Window</translation>
+    </message>
+    <message>
+        <source>Fullscreen</source>
+        <translation type="unfinished">Fullscreen</translation>
+    </message>
+    <message>
+        <source>Normal Screen</source>
+        <translation type="unfinished">Normal Screen</translation>
+    </message>
+    <message>
+        <source>Exit</source>
+        <translation type="unfinished">Exit</translation>
+    </message>
+    <message>
+        <source>Bus</source>
+        <translation type="unfinished">Bus</translation>
+    </message>
+    <message>
+        <source>Bus route</source>
+        <translation type="unfinished">Bus route</translation>
+    </message>
+    <message>
+        <source>Bus track</source>
+        <translation>Bus track</translation>
+    </message>
+    <message>
+        <source>Clear bus info</source>
+        <translation type="unfinished">Clear bus info</translation>
+    </message>
+    <message>
+        <source>Cleared all bus routes and tracks</source>
+        <translation type="unfinished">Cleared all bus routes and tracks</translation>
+    </message>
+    <message>
+        <source>Gfx Effect</source>
+        <translation>Gfx Effect</translation>
+    </message>
+    <message>
+        <source>Auto Zoom</source>
+        <translation>Auto Zoom</translation>
+    </message>
+    <message>
+        <source>Auto Swing</source>
+        <translation>Auto Swing</translation>
+    </message>
+    <message>
+        <source>Shader Toys</source>
+        <translation>Shader Toys</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation type="unfinished">Language</translation>
+    </message>
+    <message>
+        <source>Chinese</source>
+        <translation type="unfinished">Chinese</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>English</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Theme</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dark</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Light</translation>
+    </message>
+    <message>
+        <source>High Contrast</source>
+        <translation>High Contrast</translation>
+    </message>
+    <message>
+        <source>Debug</source>
+        <translation type="unfinished">Debug</translation>
+    </message>
+    <message>
+        <source>Configuration Database</source>
+        <translation>Configuration Database</translation>
+    </message>
+</context>
+<context>
+    <name>BusArrivalsTable</name>
+    <message>
+        <source>now</source>
+        <translation>now</translation>
+    </message>
+    <message>
+        <source>in %1 min</source>
+        <translation>in %1 min</translation>
+    </message>
+    <message>
+        <source>Bus Arrival Times - Stop %1</source>
+        <translation type="unfinished">Bus Arrival Times - Stop %1</translation>
+    </message>
+    <message>
         <source>Bus Arrival Times</source>
         <translation type="unfinished">Bus Arrival Times</translation>
     </message>
     <message>
-        <location filename="busArrival.ui" line="57"/>
         <source>Service</source>
         <translation type="unfinished">Service</translation>
     </message>
     <message>
-        <location filename="busArrival.ui" line="62"/>
         <source>1st Bus</source>
         <translation type="unfinished">1st Bus</translation>
     </message>
     <message>
-        <location filename="busArrival.ui" line="67"/>
         <source>2nd Bus</source>
         <translation type="unfinished">2nd Bus</translation>
     </message>
     <message>
-        <location filename="busArrival.ui" line="72"/>
         <source>3rd Bus</source>
         <translation type="unfinished">3rd Bus</translation>
+    </message>
+</context>
+<context>
+    <name>BusRequestDialog</name>
+    <message>
+        <source>Bus route</source>
+        <translation type="unfinished">Bus route</translation>
+    </message>
+    <message>
+        <source>Bus track</source>
+        <translation>Bus track</translation>
+    </message>
+    <message>
+        <source>Enter a bus service using letters and digits.</source>
+        <translation>Enter a bus service using letters and digits.</translation>
+    </message>
+    <message>
+        <source>Enter a bus stop number using digits.</source>
+        <translation>Enter a bus stop number using digits.</translation>
+    </message>
+    <message>
+        <source>Enter bus number:</source>
+        <translation type="unfinished">Enter bus number:</translation>
+    </message>
+    <message>
+        <source>Enter bus stop number:</source>
+        <translation type="unfinished">Enter bus stop number:</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Request</source>
+        <translation>Request</translation>
+    </message>
+</context>
+<context>
+    <name>ConfigurationDialog</name>
+    <message>
+        <source>Configuration Database</source>
+        <translation>Configuration Database</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Setting</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Value</translation>
+    </message>
+    <message>
+        <source>Invalid configuration value for %1</source>
+        <translation>Invalid configuration value for %1</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Close</translation>
     </message>
 </context>
 <context>
     <name>Main</name>
     <message>
-        <location filename="qml/Main.qml" line="17"/>
+        <source>Bus request sent</source>
+        <translation>Bus request sent</translation>
+    </message>
+</context>
+<context>
+    <name>MapFilterPanel</name>
+    <message>
         <source>Land</source>
         <translation type="unfinished">Land</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="18"/>
         <source>Water Area</source>
         <translation type="unfinished">Water Area</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="19"/>
         <source>Land Usage</source>
         <translation type="unfinished">Land Usage</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="20"/>
         <source>Buildings</source>
         <translation type="unfinished">Buildings</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="21"/>
         <source>Places</source>
         <translation type="unfinished">Places</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="22"/>
         <source>Motor Ways</source>
         <translation type="unfinished">Motor Ways</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="23"/>
         <source>Railways</source>
         <translation type="unfinished">Railways</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="24"/>
         <source>Main Roads</source>
         <translation type="unfinished">Main Roads</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="25"/>
         <source>Minor Roads</source>
         <translation type="unfinished">Minor Roads</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="26"/>
         <source>Aero Ways</source>
         <translation type="unfinished">Aero Ways</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="27"/>
         <source>Amenities</source>
         <translation type="unfinished">Amenities</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="28"/>
         <source>Man Made</source>
         <translation type="unfinished">Man Made</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="29"/>
         <source>Flights</source>
         <translation type="unfinished">Flights</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="30"/>
         <source>Bus Routes</source>
         <translation type="unfinished">Bus Routes</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="31"/>
         <source>Bus Tracks</source>
-        <translation type="unfinished">Bus Arrival Time</translation>
+        <translation>Bus Tracks</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="47"/>
-        <source>Bus request sent</source>
-        <translation type="unfinished"></translation>
+        <source>Map Filter</source>
+        <translation type="unfinished">Map Filter</translation>
     </message>
+</context>
+<context>
+    <name>SideToolbar</name>
     <message>
-        <location filename="qml/Main.qml" line="54"/>
-        <source>Enter a bus service using letters and digits.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="55"/>
-        <source>Enter a bus stop number using digits.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="83"/>
-        <source>now</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="84"/>
-        <source>in %1 min</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="105"/>
-        <source>Window</source>
-        <translation type="unfinished">Window</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="107"/>
-        <location filename="qml/Main.qml" line="198"/>
         <source>Fullscreen</source>
         <translation type="unfinished">Fullscreen</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="111"/>
-        <location filename="qml/Main.qml" line="202"/>
         <source>Normal Screen</source>
         <translation type="unfinished">Normal Screen</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="116"/>
-        <source>Exit</source>
-        <translation type="unfinished">Exit</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="122"/>
-        <source>Bus</source>
-        <translation type="unfinished">Bus</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="124"/>
-        <location filename="qml/Main.qml" line="411"/>
-        <source>Bus route</source>
-        <translation type="unfinished">Bus route</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="128"/>
-        <location filename="qml/Main.qml" line="411"/>
-        <source>Bus track</source>
-        <translation type="unfinished">Bus Arrival Time</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="133"/>
-        <source>Clear bus info</source>
-        <translation type="unfinished">Clear bus info</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="136"/>
-        <source>Cleared all bus routes and tracks</source>
-        <translation type="unfinished">Cleared all bus routes and tracks</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="142"/>
-        <source>Gfx Effect</source>
-        <translation type="unfinished">Gfx Effect</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="144"/>
-        <location filename="qml/Main.qml" line="230"/>
-        <source>Auto Zoom</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="150"/>
-        <location filename="qml/Main.qml" line="235"/>
-        <source>Auto Swing</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="156"/>
-        <location filename="qml/Main.qml" line="240"/>
-        <source>Shader Toys</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="164"/>
-        <source>Language</source>
-        <translation type="unfinished">Language</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="166"/>
-        <source>Chinese</source>
-        <translation type="unfinished">Chinese</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="172"/>
-        <source>English</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="180"/>
-        <source>Debug</source>
-        <translation type="unfinished">Debug</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="182"/>
-        <source>Vsync</source>
-        <translation type="unfinished">Vsync</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="206"/>
         <source>Center Map</source>
         <translation type="unfinished">Center Map</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="210"/>
         <source>Map Layer Filter</source>
         <translation type="unfinished">Map Layer Filter</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="217"/>
         <source>Select</source>
         <translation type="unfinished">Select</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="223"/>
         <source>EBL</source>
         <translation type="unfinished">EBL</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="264"/>
-        <source>Map Filter</source>
-        <translation type="unfinished">Map Filter</translation>
+        <source>Auto Zoom</source>
+        <translation>Auto Zoom</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="314"/>
-        <source>Map renderer</source>
-        <translation type="unfinished"></translation>
+        <source>Auto Swing</source>
+        <translation>Auto Swing</translation>
     </message>
     <message>
-        <location filename="qml/Main.qml" line="331"/>
-        <source>Bus Arrival Times - Stop %1</source>
-        <translation type="unfinished">Bus Arrival Times - Stop %1</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="332"/>
-        <source>Bus Arrival Times</source>
-        <translation type="unfinished">Bus Arrival Times</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="339"/>
-        <source>Service</source>
-        <translation type="unfinished">Service</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="340"/>
-        <source>1st Bus</source>
-        <translation type="unfinished">1st Bus</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="341"/>
-        <source>2nd Bus</source>
-        <translation type="unfinished">2nd Bus</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="342"/>
-        <source>3rd Bus</source>
-        <translation type="unfinished">3rd Bus</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="402"/>
-        <source>FPS: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="420"/>
-        <source>Enter bus number:</source>
-        <translation type="unfinished">Enter bus number:</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="420"/>
-        <source>Enter bus stop number:</source>
-        <translation type="unfinished">Enter bus stop number:</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="443"/>
-        <location filename="qml/Main.qml" line="495"/>
-        <source>Cancel</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="447"/>
-        <source>Request</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="456"/>
-        <source>LTA DataMall Account Key</source>
-        <translation type="unfinished">LTA DataMall Account Key</translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="466"/>
-        <source>Get your free access key from the LTA DataMall API request page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="470"/>
-        <source>Open DataMall API page</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="474"/>
-        <source>Enter LTA DataMall Account Key:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="499"/>
-        <source>Save and Continue</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="508"/>
-        <source>Enter an account key to continue.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="qml/Main.qml" line="512"/>
-        <source>Unable to save the account key.</source>
-        <translation type="unfinished"></translation>
+        <source>Shader Toys</source>
+        <translation>Shader Toys</translation>
     </message>
 </context>
 <context>
-    <name>MapFilterWidget</name>
+    <name>StatusBar</name>
     <message>
-        <location filename="mapFilter.ui" line="20"/>
-        <source>Map Filter</source>
-        <translation type="unfinished">Map Filter</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="41"/>
-        <source>Land</source>
-        <translation type="unfinished">Land</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="54"/>
-        <source>Water Area</source>
-        <translation type="unfinished">Water Area</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="67"/>
-        <source>Land Usage</source>
-        <translation type="unfinished">Land Usage</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="80"/>
-        <source>Buildings</source>
-        <translation type="unfinished">Buildings</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="93"/>
-        <source>Places</source>
-        <translation type="unfinished">Places</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="106"/>
-        <source>Motor Ways</source>
-        <translation type="unfinished">Motor Ways</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="119"/>
-        <source>Railways</source>
-        <translation type="unfinished">Railways</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="132"/>
-        <source>Main Roads</source>
-        <translation type="unfinished">Main Roads</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="145"/>
-        <source>Minor Roads</source>
-        <translation type="unfinished">Minor Roads</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="158"/>
-        <source>Aero Ways</source>
-        <translation type="unfinished">Aero Ways</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="171"/>
-        <source>Amenities</source>
-        <translation type="unfinished">Amenities</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="184"/>
-        <source>Man Made</source>
-        <translation type="unfinished">Man Made</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="197"/>
-        <source>Flights</source>
-        <translation type="unfinished">Flights</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="210"/>
-        <source>Bus Routes</source>
-        <translation type="unfinished">Bus Routes</translation>
-    </message>
-    <message>
-        <location filename="mapFilter.ui" line="223"/>
-        <source>Bus Tracks</source>
-        <translation type="unfinished">Bus Arrival Time</translation>
+        <source>FPS: %1</source>
+        <translation>FPS: %1</translation>
     </message>
 </context>
 <context>
@@ -489,198 +396,18 @@
     <message>
         <location filename="hmiios2014.cpp" line="34"/>
         <source>HMIIOS</source>
-        <translation type="unfinished"></translation>
+        <translation>HMIIOS</translation>
     </message>
     <message>
         <location filename="hmiios2014.cpp" line="681"/>
         <source>Enter an account key to continue.</source>
-        <translation type="unfinished"></translation>
+        <translation>Enter an account key to continue.</translation>
     </message>
     <message>
         <location filename="hmiios2014.cpp" line="689"/>
         <location filename="hmiios2014.cpp" line="696"/>
         <source>Unable to save the account key.</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>hmiios2014Class</name>
-    <message>
-        <location filename="hmiios2014.ui" line="14"/>
-        <source>hmiios2014</source>
-        <translation type="unfinished">Hmiios2014</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="46"/>
-        <source>Window</source>
-        <translation type="unfinished">Window</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="54"/>
-        <source>Bus</source>
-        <translation type="unfinished">Bus</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="63"/>
-        <source>Gfx Effect</source>
-        <translation type="unfinished">Gfx Effect</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="71"/>
-        <source>Language</source>
-        <translation type="unfinished">Language</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="79"/>
-        <source>Debug</source>
-        <translation type="unfinished">Debug</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="91"/>
-        <source>Main Toolbar</source>
-        <translation type="unfinished">Main Toolbar</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="94"/>
-        <source>A tool bar... does provide tool buttons</source>
-        <translation type="unfinished">A tool bar... does provide tool buttons</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="125"/>
-        <source>Sub toolbar</source>
-        <translation type="unfinished">Sub toolba</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="153"/>
-        <source>Map Filter</source>
-        <translation type="unfinished">Map Filter</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="189"/>
-        <source>Bus Arrival Times</source>
-        <translation type="unfinished">Bus Arrival Times</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="223"/>
-        <source>Fullscreen</source>
-        <translation type="unfinished">Fullscreen</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="232"/>
-        <location filename="hmiios2014.ui" line="235"/>
-        <source>Normal Screen</source>
-        <translation type="unfinished">Normal Screen</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="247"/>
-        <source>Select</source>
-        <translation type="unfinished">Select</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="250"/>
-        <source>Select Object</source>
-        <translation type="unfinished">Select Object</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="262"/>
-        <source>EBL</source>
-        <translation type="unfinished">EBL</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="265"/>
-        <source>Elastic Bearer Line</source>
-        <translation type="unfinished">Elastic Bearer Line</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="274"/>
-        <source>Exit</source>
-        <translation type="unfinished">Exit</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="283"/>
-        <source>Center Map</source>
-        <translation type="unfinished">Center Map</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="292"/>
-        <source>Map Layer Filter</source>
-        <translation type="unfinished">Map Layer Filter</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="295"/>
-        <source>Declutter map layers</source>
-        <translation type="unfinished">Declutter map layers</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="304"/>
-        <source>Zoom!</source>
-        <translation type="unfinished">Zoom!</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="313"/>
-        <location filename="hmiios2014.ui" line="316"/>
-        <source>Swing!</source>
-        <translation type="unfinished">Swing!</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="325"/>
-        <source>Shader Toys!</source>
-        <translation type="unfinished">Shader Toys!</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="328"/>
-        <source>Toggle Shader Toys</source>
-        <translation type="unfinished">Toggle Shader Toys</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="333"/>
-        <source>Chinese</source>
-        <translation type="unfinished">Chinese</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="338"/>
-        <source>Default</source>
-        <translation type="unfinished">Default</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="349"/>
-        <source>Vsync</source>
-        <translation type="unfinished">Vsync</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="352"/>
-        <source>Toggle vertical sync (off = benchmark mode, unlimited FPS)</source>
-        <translation type="unfinished">Toggle vertical sync (off = benchmark mode, unlimited FPS)</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="357"/>
-        <source>Bus route</source>
-        <translation type="unfinished">Bus route</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="360"/>
-        <source>Get route information of a bus number</source>
-        <translation type="unfinished">Get route information of a bus number</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="365"/>
-        <source>Bus track</source>
-        <translation type="unfinished">Bus Arrival Time</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="368"/>
-        <source>Retrieve arriving buses for a bus stop number</source>
-        <translation type="unfinished">Retrieve arriving buses for a bus stop number</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="373"/>
-        <source>Clear bus info</source>
-        <translation type="unfinished">Clear bus info</translation>
-    </message>
-    <message>
-        <location filename="hmiios2014.ui" line="376"/>
-        <source>Clear all bus routes and tracks from map</source>
-        <translation type="unfinished">Clear all bus routes and tracks from map</translation>
+        <translation>Unable to save the account key.</translation>
     </message>
 </context>
 </TS>

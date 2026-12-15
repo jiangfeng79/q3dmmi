@@ -25,6 +25,14 @@ void onMaximizedChanged(AppConfig::Data& data)
     // </user-code: Maximized>
 }
 
+void onThemeChanged(AppConfig::Data& data)
+{
+    // <user-code: Theme>
+    // Theme.qml observes app.theme through the QML configuration binding.
+    (void)data;
+    // </user-code: Theme>
+}
+
 void onWindowGeometryChanged(AppConfig::Data& data)
 {
     // <user-code: WindowGeometry>

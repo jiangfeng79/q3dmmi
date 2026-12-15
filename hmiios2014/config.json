@@ -3,6 +3,7 @@
         "fullscreen": false,
         "language": "en",
         "maximized": false,
+        "theme": "dark",
         "windowGeometry": [457, 193, 1280, 800]
     },
     "camera": {

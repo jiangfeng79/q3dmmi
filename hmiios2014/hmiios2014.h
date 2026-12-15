@@ -30,6 +30,7 @@ class hmiios2014 : public QMainWindow
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(int fps READ fps NOTIFY fpsChanged)
     Q_PROPERTY(bool fullscreen READ isFullscreen NOTIFY fullscreenChanged)
+    Q_PROPERTY(bool maximized READ isMaximized NOTIFY windowStateChanged)
     Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
 
 public:
@@ -47,6 +48,10 @@ public:
     bool vsyncEnabled() const;
 
     Q_INVOKABLE void setFullscreenRequested(bool fullscreen);
+    Q_INVOKABLE void minimizeWindow();
+    Q_INVOKABLE void toggleMaximized();
+    Q_INVOKABLE void startWindowMove();
+    Q_INVOKABLE void startWindowResize(int edges);
     Q_INVOKABLE void setVsyncEnabled(bool enabled);
     Q_INVOKABLE void exitApplication();
     Q_INVOKABLE void centerMap();
@@ -66,6 +71,7 @@ signals:
     void statusMessageChanged();
     void fpsChanged();
     void fullscreenChanged();
+    void windowStateChanged();
     void settingsChanged();
     void languageChanged();
 

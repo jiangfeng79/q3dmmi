@@ -4,11 +4,12 @@
 #include <QPointer>
 #include <QQuickFramebufferObject>
 
+#include "TSDWindow.h"
+
 class QHoverEvent;
 class QKeyEvent;
 class QMouseEvent;
 class QWheelEvent;
-class TSDWindow;
 
 class TSDMapItem : public QQuickFramebufferObject
 {
