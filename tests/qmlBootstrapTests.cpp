@@ -1,5 +1,7 @@
 #include <QColor>
 #include <QGuiApplication>
+#include <QImageReader>
+#include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -30,16 +32,30 @@ class TestConfigService : public QObject
 public:
     QVariantMap values() const
     {
-        return {
-            {QStringLiteral("app.language"), QStringLiteral("en")},
-            {QStringLiteral("display.vsync"), QStringLiteral("true")},
-        };
+        return m_values;
     }
 
-    Q_INVOKABLE bool setValue(const QString&, const QString&, const QString&) { return true; }
+    Q_INVOKABLE bool setValue(const QString& group, const QString& name, const QString& value)
+    {
+        const QString key = group + QLatin1Char('.') + name;
+        if (!m_values.contains(key))
+        {
+            return false;
+        }
+        m_values.insert(key, value);
+        emit valuesChanged();
+        return true;
+    }
 
 signals:
     void valuesChanged();
+
+private:
+    QVariantMap m_values{
+        {QStringLiteral("app.language"), QStringLiteral("en")},
+        {QStringLiteral("app.theme"), QStringLiteral("dark")},
+        {QStringLiteral("display.vsync"), QStringLiteral("true")},
+    };
 };
 
 class TestBusService : public QObject
@@ -72,15 +88,21 @@ class TestController : public QObject
     Q_PROPERTY(QString statusMessage READ statusMessage CONSTANT)
     Q_PROPERTY(int fps READ fps CONSTANT)
     Q_PROPERTY(bool fullscreen READ fullscreen CONSTANT)
+    Q_PROPERTY(bool maximized READ maximized CONSTANT)
     Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled CONSTANT)
 
 public:
     QString statusMessage() const { return {}; }
     int fps() const { return 0; }
     bool fullscreen() const { return false; }
+    bool maximized() const { return false; }
     bool vsyncEnabled() const { return true; }
 
     Q_INVOKABLE void setFullscreenRequested(bool) {}
+    Q_INVOKABLE void minimizeWindow() {}
+    Q_INVOKABLE void toggleMaximized() {}
+    Q_INVOKABLE void startWindowMove() {}
+    Q_INVOKABLE void startWindowResize(int) {}
     Q_INVOKABLE void setVsyncEnabled(bool) {}
     Q_INVOKABLE void exitApplication() {}
     Q_INVOKABLE void centerMap() {}
@@ -146,10 +168,98 @@ int main(int argc, char* argv[])
     {
         return 3;
     }
+    QObject* themeObject = root->findChild<QObject*>(QStringLiteral("appTheme"));
+    QObject* themeMenu = root->findChild<QObject*>(QStringLiteral("themeMenu"));
+    QObject* darkThemeMenuItem = root->findChild<QObject*>(QStringLiteral("darkThemeMenuItem"));
+    QObject* lightThemeMenuItem = root->findChild<QObject*>(QStringLiteral("lightThemeMenuItem"));
+    QObject* highContrastThemeMenuItem = root->findChild<QObject*>(QStringLiteral("highContrastThemeMenuItem"));
+    QObject* autoZoomToolButton = root->findChild<QObject*>(QStringLiteral("autoZoomToolButton"));
+    if (!themeObject || !themeMenu || !darkThemeMenuItem || !lightThemeMenuItem || !highContrastThemeMenuItem ||
+        !autoZoomToolButton || themeMenu->property("title").toString() != QStringLiteral("主题") ||
+        darkThemeMenuItem->property("text").toString() != QStringLiteral("深色") ||
+        lightThemeMenuItem->property("text").toString() != QStringLiteral("浅色") ||
+        highContrastThemeMenuItem->property("text").toString() != QStringLiteral("高对比度") ||
+        themeObject->property("currentTheme").toString() != QStringLiteral("dark") ||
+        themeObject->property("surfaceColor").value<QColor>() != QColor(QStringLiteral("#202a33")) ||
+        QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>() !=
+            QColor(QStringLiteral("#e6edf3")))
+    {
+        return 24;
+    }
+    if (!config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("light")))
+    {
+        return 25;
+    }
+    QCoreApplication::processEvents();
+    if (themeObject->property("currentTheme").toString() != QStringLiteral("light") ||
+        themeObject->property("surfaceColor").value<QColor>() != QColor(QStringLiteral("#f1f3f5")) ||
+        QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>() !=
+            QColor(QStringLiteral("#1d2730")) ||
+        !lightThemeMenuItem->property("checked").toBool())
+    {
+        return 26;
+    }
+    if (!config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("highContrast")))
+    {
+        return 27;
+    }
+    QCoreApplication::processEvents();
+    if (themeObject->property("currentTheme").toString() != QStringLiteral("highContrast") ||
+        themeObject->property("surfaceColor").value<QColor>() != QColor(Qt::black) ||
+        themeObject->property("highlightColor").value<QColor>() != QColor(Qt::yellow) ||
+        QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>() !=
+            QColor(Qt::white) ||
+        !highContrastThemeMenuItem->property("checked").toBool())
+    {
+        return 28;
+    }
+    if (!config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("dark")))
+    {
+        return 29;
+    }
+    QCoreApplication::processEvents();
     auto* rootItem = qobject_cast<QQuickItem*>(root);
     if (!rootItem)
     {
         return 7;
+    }
+    if (!root->findChild<QObject*>(QStringLiteral("customTitleBar")) ||
+        !root->findChild<QObject*>(QStringLiteral("minimizeWindowButton")) ||
+        !root->findChild<QObject*>(QStringLiteral("maximizeWindowButton")) ||
+        !root->findChild<QObject*>(QStringLiteral("closeWindowButton")) ||
+        !root->findChild<QObject*>(QStringLiteral("bottomRightResizeHandle")))
+    {
+        return 20;
+    }
+    const QStringList iconButtons = {
+        QStringLiteral("fullscreenToolButton"), QStringLiteral("normalScreenToolButton"),
+        QStringLiteral("centerMapToolButton"), QStringLiteral("mapLayerFilterToolButton"),
+        QStringLiteral("selectToolButton"), QStringLiteral("eblToolButton"),
+        QStringLiteral("autoZoomToolButton"), QStringLiteral("autoSwingToolButton"),
+        QStringLiteral("shaderToysToolButton"),
+    };
+    for (const QString& name : iconButtons)
+    {
+        QObject* button = root->findChild<QObject*>(name);
+        const QUrl iconSource = button ? QQmlProperty(button, QStringLiteral("icon.source")).read().toUrl() : QUrl();
+        if (!button || !button->property("text").toString().isEmpty() || iconSource.isEmpty() ||
+            !iconSource.toString().contains(QStringLiteral("/toolbar/")))
+        {
+            return 22;
+        }
+    }
+    const QStringList toolbarIcons = {
+        QStringLiteral("fullscreen.svg"), QStringLiteral("windowed.svg"), QStringLiteral("center-map.svg"),
+        QStringLiteral("layer-filter.svg"), QStringLiteral("select.svg"), QStringLiteral("ebl.svg"),
+        QStringLiteral("auto-zoom.svg"), QStringLiteral("auto-swing.svg"), QStringLiteral("shader-toys.svg"),
+    };
+    for (const QString& icon : toolbarIcons)
+    {
+        QImageReader reader(QStringLiteral(":/hmiios2014/toolbar/") + icon);
+        if (!reader.canRead() || reader.size() != QSize(24, 24))
+        {
+            return 23;
+        }
     }
     QQuickWindow window;
     window.resize(900, 600);
@@ -159,10 +269,45 @@ int main(int argc, char* argv[])
     window.show();
     QCoreApplication::processEvents();
 
+    QQuickItem* sideToolbar = findVisualItem(rootItem, QStringLiteral("sideToolbar"));
+    QQuickItem* mapViewport = findVisualItem(rootItem, QStringLiteral("mapViewport"));
+    QQuickItem* mapFilterPanel = findVisualItem(rootItem, QStringLiteral("mapFilterPanel"));
+    if (!sideToolbar || !mapViewport || !mapFilterPanel || !mapFilterPanel->isVisible() ||
+        sideToolbar->height() <= sideToolbar->width() ||
+        sideToolbar->mapToItem(rootItem, QPointF()).x() >= mapViewport->mapToItem(rootItem, QPointF()).x() ||
+        mapFilterPanel->mapToItem(rootItem, QPointF()).x() <= mapViewport->mapToItem(rootItem, QPointF()).x())
+    {
+        return 21;
+    }
+
     QObject* windowMenu = root->findChild<QObject*>(QStringLiteral("windowMenu"));
     if (!windowMenu || windowMenu->property("title").toString() != QStringLiteral("窗口"))
     {
         return 4;
+    }
+    QObject* gfxEffectMenu = root->findChild<QObject*>(QStringLiteral("gfxEffectMenu"));
+    QObject* autoZoomMenuItem = root->findChild<QObject*>(QStringLiteral("autoZoomMenuItem"));
+    QObject* autoSwingMenuItem = root->findChild<QObject*>(QStringLiteral("autoSwingMenuItem"));
+    QObject* shaderToysMenuItem = root->findChild<QObject*>(QStringLiteral("shaderToysMenuItem"));
+    if (!gfxEffectMenu || !autoZoomMenuItem || !autoSwingMenuItem || !shaderToysMenuItem ||
+        gfxEffectMenu->property("title").toString() != QStringLiteral("显示效果"))
+    {
+        return 17;
+    }
+    QTranslator englishTranslator;
+    if (!englishTranslator.load(QStringLiteral(":/hmiios2014/hmiios2014_en.qm")))
+    {
+        return 18;
+    }
+    application.removeTranslator(&translator);
+    application.installTranslator(&englishTranslator);
+    engine.retranslate();
+    if (gfxEffectMenu->property("title").toString() != QStringLiteral("Gfx Effect") ||
+        autoZoomMenuItem->property("text").toString() != QStringLiteral("Auto Zoom") ||
+        autoSwingMenuItem->property("text").toString() != QStringLiteral("Auto Swing") ||
+        shaderToysMenuItem->property("text").toString() != QStringLiteral("Shader Toys"))
+    {
+        return 19;
     }
     const QColor menuTextColor = QQmlProperty(windowMenu, QStringLiteral("palette.windowText"))
                                      .read().value<QColor>();
@@ -170,6 +315,68 @@ int main(int argc, char* argv[])
     {
         return 6;
     }
+
+    QObject* configurationMenuItem = root->findChild<QObject*>(QStringLiteral("configurationMenuItem"));
+    QObject* configurationDialog = root->findChild<QObject*>(QStringLiteral("configurationDialog"));
+    QObject* debugMenu = root->findChild<QObject*>(QStringLiteral("debugMenu"));
+    bool hasVsyncDebugEntry = false;
+    if (debugMenu)
+    {
+        for (QObject* item : debugMenu->findChildren<QObject*>())
+        {
+            hasVsyncDebugEntry = hasVsyncDebugEntry || item->property("text").toString() == QStringLiteral("Vsync");
+        }
+    }
+    if (!configurationMenuItem || !configurationDialog || !debugMenu || hasVsyncDebugEntry ||
+        !QMetaObject::invokeMethod(configurationDialog, "open"))
+    {
+        return 11;
+    }
+    QCoreApplication::processEvents();
+    if (!configurationDialog->property("visible").toBool())
+    {
+        return 12;
+    }
+    auto* configurationContent =
+        qobject_cast<QQuickItem*>(configurationDialog->property("contentItem").value<QObject*>());
+    QQuickItem* languageConfigField =
+        configurationContent ? findVisualItem(configurationContent, QStringLiteral("configurationField_app_language"))
+                             : nullptr;
+    if (!languageConfigField)
+    {
+        return 13;
+    }
+    if (languageConfigField->property("text").toString() != QStringLiteral("en"))
+    {
+        return 14;
+    }
+    QQuickItem* scrollUpButton =
+        findVisualItem(configurationContent, QStringLiteral("configurationScrollUpButton"));
+    QQuickItem* scrollDownButton =
+        findVisualItem(configurationContent, QStringLiteral("configurationScrollDownButton"));
+    QQuickItem* configurationScrollBar =
+        findVisualItem(configurationContent, QStringLiteral("configurationScrollBar"));
+    QObject* scrollUpGlyph = scrollUpButton ? scrollUpButton->property("contentItem").value<QObject*>() : nullptr;
+    QObject* scrollDownGlyph = scrollDownButton ? scrollDownButton->property("contentItem").value<QObject*>() : nullptr;
+    QObject* scrollBarTrack = configurationScrollBar
+                                  ? configurationScrollBar->property("background").value<QObject*>()
+                                  : nullptr;
+    if (!scrollUpGlyph || !scrollDownGlyph || !scrollBarTrack ||
+        scrollUpGlyph->property("text").toString().isEmpty() ||
+        scrollDownGlyph->property("text").toString().isEmpty() ||
+        scrollUpGlyph->property("color").value<QColor>().lightness() < 150 ||
+        scrollDownGlyph->property("color").value<QColor>().lightness() < 150 ||
+        scrollBarTrack->property("color").value<QColor>().alpha() != 0)
+    {
+        return 16;
+    }
+    languageConfigField->setProperty("text", QStringLiteral("zh"));
+    if (!QMetaObject::invokeMethod(languageConfigField, "editingFinished") ||
+        config.values().value(QStringLiteral("app.language")).toString() != QStringLiteral("zh"))
+    {
+        return 15;
+    }
+    QMetaObject::invokeMethod(configurationDialog, "close");
 
     QObject* busRequestDialog = root->findChild<QObject*>(QStringLiteral("busRequestDialog"));
     QObject* requestSubmitButton = root->findChild<QObject*>(QStringLiteral("requestSubmitButton"));

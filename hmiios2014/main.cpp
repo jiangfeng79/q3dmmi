@@ -1,4 +1,3 @@
-#include <QSplashScreen>
 #include <QStyleFactory>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
