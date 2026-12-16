@@ -95,6 +95,7 @@ Item {
                 MapRenderer {
                     id: mapViewport
                     objectName: "mapViewport"
+                    clip: true
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                 }

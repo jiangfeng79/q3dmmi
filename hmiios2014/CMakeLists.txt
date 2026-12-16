@@ -13,6 +13,13 @@ hmiios_add_app_executable(NAME HMIIOS WIN32
 )
 add_dependencies(HMIIOS generateAppConfig)
 target_include_directories(HMIIOS PRIVATE "${APP_CONFIG_GENERATED_DIR}")
+target_link_libraries(HMIIOS PRIVATE OpenGL::GLU)
+qt_add_shaders(HMIIOS water_shaders
+    PREFIX "/hmiios2014/shaders"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+    BATCHABLE
+    FILES shaders/water.vert shaders/water.frag
+)
 
 # Copy sgMap files to the build output directory
 add_custom_command(TARGET HMIIOS POST_BUILD

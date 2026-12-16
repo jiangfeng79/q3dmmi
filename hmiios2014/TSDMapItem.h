@@ -2,26 +2,26 @@
 #define TSDMAPITEM_H
 
 #include <QPointer>
-#include <QQuickFramebufferObject>
-
-#include "TSDWindow.h"
+#include <QQuickItem>
 
 class QHoverEvent;
 class QKeyEvent;
 class QMouseEvent;
 class QWheelEvent;
+class QSGNode;
+class TSDWindow;
 
-class TSDMapItem : public QQuickFramebufferObject
+class TSDMapItem : public QQuickItem
 {
     Q_OBJECT
 
 public:
     explicit TSDMapItem(QQuickItem* parent = nullptr);
-    Renderer* createRenderer() const override;
     void setRenderer(TSDWindow* renderer);
-    TSDWindow* renderer() const { return m_renderer; }
+    TSDWindow* renderer() const;
 
 protected:
+    QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data) override;
     void hoverMoveEvent(QHoverEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -35,9 +35,6 @@ signals:
 
 private:
     QPointer<TSDWindow> m_renderer;
-    QPointer<QQuickWindow> m_connectedWindow;
-
-    void setQuickWindow(QQuickWindow* window);
 };
 
 #endif

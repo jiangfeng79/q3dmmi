@@ -131,6 +131,20 @@ void OpenglWindow::renderSceneGraph(const QSize& size, qreal devicePixelRatio)
     }
 }
 
+void OpenglWindow::sceneGraphFrameRendered(const QSizeF& size, qreal devicePixelRatio)
+{
+    m_update_pending = false;
+    m_renderSize = size.toSize();
+    m_renderDevicePixelRatio = devicePixelRatio;
+    m_sceneGraphInitialized = true;
+    m_waitingForPresentation = m_bVsyncEnabled;
+
+    if (m_animating && !m_bVsyncEnabled)
+    {
+        renderLater();
+    }
+}
+
 void OpenglWindow::presentationSwapped()
 {
     if (!m_sceneGraphInitialized || !m_bVsyncEnabled || !m_waitingForPresentation)

@@ -297,7 +297,7 @@ static int runBootstrapTests(int argc, char* argv[])
     QQuickItem* sideToolbar = findVisualItem(rootItem, QStringLiteral("sideToolbar"));
     QQuickItem* mapViewport = findVisualItem(rootItem, QStringLiteral("mapViewport"));
     QQuickItem* mapFilterPanel = findVisualItem(rootItem, QStringLiteral("mapFilterPanel"));
-    if (!sideToolbar || !mapViewport || !mapFilterPanel || !mapFilterPanel->isVisible() ||
+    if (!sideToolbar || !mapViewport || !mapViewport->clip() || !mapFilterPanel || !mapFilterPanel->isVisible() ||
         sideToolbar->height() <= sideToolbar->width() ||
         sideToolbar->mapToItem(rootItem, QPointF()).x() >= mapViewport->mapToItem(rootItem, QPointF()).x() ||
         mapFilterPanel->mapToItem(rootItem, QPointF()).x() <= mapViewport->mapToItem(rootItem, QPointF()).x())
