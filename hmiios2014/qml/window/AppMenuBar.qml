@@ -138,6 +138,13 @@ MenuBar {
         theme: menuBar.theme
         title: qsTr("Debug")
         MenuItem {
+            objectName: "vsyncMenuItem"
+            text: qsTr("Vsync")
+            checkable: true
+            checked: controller.vsyncEnabled
+            onTriggered: controller.setVsyncEnabled(checked)
+        }
+        MenuItem {
             objectName: "configurationMenuItem"
             text: qsTr("Configuration Database")
             onTriggered: menuBar.configurationRequested()

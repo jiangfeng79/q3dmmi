@@ -22,7 +22,7 @@ Rectangle {
             elide: Text.ElideRight
         }
         Label {
-            text: qsTr("FPS: %1").arg(controller.fps)
+            text: qsTr("Render FPS: %1").arg(controller.fps)
             color: statusBar.theme.textColor
         }
     }

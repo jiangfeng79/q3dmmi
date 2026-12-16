@@ -66,3 +66,22 @@ target_include_directories(qmlBootstrapTests PRIVATE "${PROJECT_SOURCE_DIR}/hmii
 target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 add_test(NAME qmlBootstrapTests COMMAND qmlBootstrapTests)
 set_tests_properties(qmlBootstrapTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(presentationWindowTests
+    presentationWindowTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/PresentationWindow.cpp"
+)
+target_include_directories(presentationWindowTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(presentationWindowTests PRIVATE Qt6::Widgets Qt6::QuickWidgets Qt6::Qml Qt6::Quick)
+add_test(NAME presentationWindowTests COMMAND presentationWindowTests)
+set_tests_properties(presentationWindowTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
+add_executable(renderFpsTests
+    renderFpsTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/OpenglWindow.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/OpenglWindow.h"
+)
+target_include_directories(renderFpsTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(renderFpsTests PRIVATE Qt6::Gui Qt6::OpenGL)
+add_test(NAME renderFpsTests COMMAND renderFpsTests)
+set_tests_properties(renderFpsTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

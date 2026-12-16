@@ -52,14 +52,12 @@ public:
 
     void setMapOpMask(MapOpMaskBits layer);
 
-    // Vsync (benchmark) toggle for the legacy standalone-window renderer.
-    // Qt Quick owns the context in scene-graph mode, so its swap interval
-    // cannot be changed through this renderer.
+    // The standalone renderer manages its own context. In scene-graph mode the
+    // presentation surface is managed by the main window.
     void toggleVsync();
     bool vsyncEnabled() const { return m_bVsyncEnabled; }
-    // Set vsync directly (used to restore persisted state at startup). The
-    // swap interval is applied when the GL context is (re)created.
-    void setVsyncEnabled(bool enabled) { m_bVsyncEnabled = enabled; }
+    // Record the requested state; the owner applies it to its surface.
+    void setVsyncEnabled(bool enabled);
 
     // Accessors for the camera / view state, exposed so the application can
     // persist it to a config file and restore it on the next launch.
@@ -102,6 +100,7 @@ public:
 public slots:
     void renderLater();
     void renderNow();
+    void presentationSwapped();
     void calculateFPS();
     void resetGeometry(QRect a_rect);
 
@@ -115,6 +114,7 @@ protected:
     void exposeEvent(QExposeEvent* event);
     QTimer* timer;
     int m_fpsCounter, m_fps;
+    QElapsedTimer m_fpsTimer;
     int m_iMousePosX, m_iMousePosY;
     int m_iMouseInitX, m_iMouseInitY;
     int m_iMouseDeltaX, m_iMouseDeltaY;
@@ -129,8 +129,7 @@ protected:
     float m_fScaleFactor;
     bool m_windowMaximized;
     QOpenGLContext* m_context;
-    // Runtime vsync state. true = swap interval 1 (vsync on, ~60 Hz cap),
-    // false = swap interval 0 (benchmark mode, unlimited FPS).
+    // Requested swap interval: 1 when enabled, 0 when disabled.
     bool m_bVsyncEnabled;
     QOpenGLPaintDevice* m_device;
     unsigned int m_uiMapOpMask;
@@ -168,6 +167,8 @@ private:
     bool m_update_pending;
     bool m_animating;
     bool m_sceneGraphInitialized = false;
+    bool m_waitingForPresentation = false;
+    bool m_renderDeferred = false;
     QSize m_renderSize;
     qreal m_renderDevicePixelRatio = 1.0;
 

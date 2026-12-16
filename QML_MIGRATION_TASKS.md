@@ -44,7 +44,7 @@ Estimated effort: **8–14 weeks** for one full-time developer, assuming functio
 - [ ] Check rendering performance and visual parity with large map datasets and live overlays.
 - [ ] Rewrite the layer drawing pipeline to use native Qt Quick scene-graph geometry/material nodes instead of the legacy OpenGL renderer.
 
-> The framebuffer integration removes the separate native GL window, but still invokes the existing OpenGL drawing code. It is an intermediate scene-graph integration, not completion of the native scene-graph renderer rewrite. Runtime vsync changes also remain unsupported while Qt Quick owns the GL context.
+> The framebuffer integration removes the separate map GL window, but still invokes the existing OpenGL drawing code. It is an intermediate scene-graph integration, not completion of the native scene-graph renderer rewrite. Vsync changes request a swap interval on the native Qt Quick view, recreating its surface at runtime; the graphics backend, driver, or compositor may override the request. When Vsync is enabled, map updates wait for the view's swap signal. The displayed render FPS measures map renders, not frames physically displayed.
 
 > If the renderer must be rewritten to use Qt Quick's scene graph rather than integrated as a C++ component, budget **an additional 3–6 weeks**.
 

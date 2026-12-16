@@ -123,6 +123,10 @@
         <translation type="unfinished">Debug</translation>
     </message>
     <message>
+        <source>Vsync</source>
+        <translation>Vsync</translation>
+    </message>
+    <message>
         <source>Configuration Database</source>
         <translation>Configuration Database</translation>
     </message>
@@ -336,8 +340,8 @@
 <context>
     <name>StatusBar</name>
     <message>
-        <source>FPS: %1</source>
-        <translation>FPS: %1</translation>
+        <source>Render FPS: %1</source>
+        <translation>Render FPS: %1</translation>
     </message>
 </context>
 <context>
@@ -349,6 +353,10 @@
 </context>
 <context>
     <name>hmiios2014</name>
+    <message>
+        <source>Unable to apply the Vsync setting.</source>
+        <translation>Unable to apply the Vsync setting.</translation>
+    </message>
     <message>
         <source>Configuration Database</source>
         <translation type="obsolete">Configuration Database</translation>

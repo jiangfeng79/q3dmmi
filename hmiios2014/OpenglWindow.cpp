@@ -43,8 +43,7 @@ OpenglWindow::OpenglWindow(QWindow* parent)
       m_fScaleFactor(1),
       m_bMouseIsPressing(false),
       m_windowMaximized(false)
-      // Start with vsync ON (~60 Hz cap). The user can flip this at runtime via
-      // the Debug > Vsync toggle menu item to enter benchmark mode (unlimited FPS).
+      // Start with a vsync request until the persisted configuration is loaded.
       ,
       m_bVsyncEnabled(true)
 
@@ -92,6 +91,11 @@ void OpenglWindow::render()
 //! [3]
 void OpenglWindow::renderLater()
 {
+    if (m_sceneGraphInitialized && m_bVsyncEnabled && m_waitingForPresentation)
+    {
+        m_renderDeferred = true;
+        return;
+    }
     if (!m_update_pending)
     {
         m_update_pending = true;
@@ -121,8 +125,25 @@ void OpenglWindow::renderSceneGraph(const QSize& size, qreal devicePixelRatio)
     }
 
     glViewport(0, 0, qRound(size.width() * devicePixelRatio), qRound(size.height() * devicePixelRatio));
+    m_waitingForPresentation = m_bVsyncEnabled;
     render();
-    if (m_animating)
+    if (m_animating && !m_bVsyncEnabled)
+    {
+        renderLater();
+    }
+}
+
+void OpenglWindow::presentationSwapped()
+{
+    if (!m_sceneGraphInitialized || !m_bVsyncEnabled || !m_waitingForPresentation)
+    {
+        return;
+    }
+
+    m_waitingForPresentation = false;
+    const bool deferred = m_renderDeferred;
+    m_renderDeferred = false;
+    if (m_animating || deferred)
     {
         renderLater();
     }
@@ -130,6 +151,8 @@ void OpenglWindow::renderSceneGraph(const QSize& size, qreal devicePixelRatio)
 
 void OpenglWindow::releaseSceneGraphResources()
 {
+    m_waitingForPresentation = false;
+    m_renderDeferred = false;
     if (m_sceneGraphInitialized)
     {
         resetGpuResources();
@@ -322,13 +345,7 @@ void OpenglWindow::renderNow()
         // Use the window's requested format directly; it is already configured
         // before the window is created and avoids redundant overrides.
 
-        // The swap interval is a GLX *context-creation* attribute, so it must
-        // be set here, before the context is created; it cannot be changed on
-        // an existing context. SwapInterval(0) removes the per-frame wait for
-        // the monitor's vertical refresh (~60 Hz), letting the render loop in
-        // renderNow() run as fast as the GPU/CPU allow (benchmark mode).
-        // m_bVsyncEnabled is toggled at runtime via Debug > Vsync toggle,
-        // which destroys this context so it gets recreated with the new value.
+        // Request the interval before creating the standalone context.
         format.setSwapInterval(m_bVsyncEnabled ? 1 : 0);
 
         m_context->setFormat(format);
@@ -396,23 +413,39 @@ void OpenglWindow::setAnimating(bool animating)
 }
 //! [5]
 
-void OpenglWindow::toggleVsync()
+void OpenglWindow::setVsyncEnabled(bool enabled)
 {
-    m_bVsyncEnabled = !m_bVsyncEnabled;
-    qDebug() << "Vsync" << (m_bVsyncEnabled ? "ON (~60 Hz)" : "OFF (benchmark, unlimited FPS)");
-
-    if (m_sceneGraphInitialized)
+    if (m_bVsyncEnabled == enabled)
     {
-        qWarning() << "Runtime vsync changes are not supported by the Qt Quick scene-graph context";
-        renderLater();
         return;
     }
 
-    // The swap interval is fixed at GLX context-creation time, so the only way
-    // to apply it at runtime is to drop the current context. renderNow() will
-    // lazily recreate it with the new swap interval on the next frame; all
-    // shader programs / VBOs live in that context and are rebuilt by the
-    // subclass's initialize().
+    m_bVsyncEnabled = enabled;
+
+    if (!enabled)
+    {
+        m_waitingForPresentation = false;
+        const bool deferred = m_renderDeferred;
+        m_renderDeferred = false;
+        if (m_sceneGraphInitialized && (m_animating || deferred))
+        {
+            renderLater();
+        }
+    }
+}
+
+void OpenglWindow::toggleVsync()
+{
+    if (m_sceneGraphInitialized)
+    {
+        qWarning() << "The presentation window controls vsync in Qt Quick mode";
+        return;
+    }
+
+    setVsyncEnabled(!m_bVsyncEnabled);
+    qDebug() << "Requested vsync" << (m_bVsyncEnabled ? "on" : "off");
+
+    // Recreate the standalone context so it uses the requested interval.
     if (m_context)
     {
         // Let the subclass release its GL resources (programs, VAOs, VBOs) and

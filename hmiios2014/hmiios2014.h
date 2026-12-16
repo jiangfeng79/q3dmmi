@@ -1,7 +1,6 @@
 #ifndef HMIIOS2014_H
 #define HMIIOS2014_H
 
-#include <QMainWindow>
 #include <QTranslator>
 
 #include <cstdint>
@@ -11,6 +10,7 @@
 #include "BusInfoService.h"
 #include "FlightTrackingService.h"
 #include "MapViewModel.h"
+#include "PresentationWindow.h"
 #include "appConfig.h"
 
 class QCloseEvent;
@@ -18,13 +18,13 @@ class QEvent;
 class QMoveEvent;
 class QQmlEngine;
 class QQuickItem;
-class QQuickWidget;
+class QQuickView;
 class QResizeEvent;
 class QTimer;
 class TSDMapItem;
 class TSDWindow;
 
-class hmiios2014 : public QMainWindow
+class hmiios2014 : public PresentationWindow
 {
     Q_OBJECT
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
@@ -81,7 +81,7 @@ private:
     FlightTrackingService* m_flightTrackingService = nullptr;
     std::shared_ptr<MapViewModel> m_mapViewModel;
     TSDWindow* m_tsd = nullptr;
-    QQuickWidget* m_qmlWidget = nullptr;
+    QQuickView* m_qmlView = nullptr;
     TSDMapItem* m_mapRendererItem = nullptr;
     QQmlEngine* m_qmlEngine = nullptr;
     QTimer* m_statusTimer = nullptr;
@@ -90,6 +90,7 @@ private:
     AppConfig::Database::ObserverId m_configObserverId = 0;
     bool m_configReady = false;
     bool m_syncingWindowConfig = false;
+    bool m_vsyncChangePending = false;
     bool m_fullscreenRequested = false;
     bool m_uiReady = false;
     int m_fps = 0;
@@ -100,6 +101,7 @@ private:
     void saveConfig();
     AppConfig::Data currentConfig() const;
     void applyConfigChange(AppConfig::Field field, const AppConfig::Data& config);
+    void applyPresentationVsync();
     QString configValue(const QString& group, const QString& name) const;
     void updateConfigValue(const QString& group, const QString& name, const QString& value);
     void syncCameraConfig();
