@@ -79,7 +79,7 @@ public:
     QString m_fileName;
     QString m_layerName;
     LayerParser* m_parser;
-    GLuint m_VBO_ID[2];
+    GLuint m_VBO_ID[3];
 
 protected:
     void uploadGeometry(GLenum usage);

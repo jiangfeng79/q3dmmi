@@ -10,7 +10,7 @@ MapLayer::MapLayer(std::uint64_t id, std::uint64_t textId, LayerParser* parser, 
                    TSDWindow& window, FillMode fillMode)
     : m_parser(parser), m_id(id), m_textId(textId), m_displayMask(displayMask), m_window(window), m_fillMode(fillMode)
 {
-    m_VBO_ID[0] = m_VBO_ID[1] = 0;
+    m_VBO_ID[0] = m_VBO_ID[1] = m_VBO_ID[2] = 0;
     m_property.scale = 0.1f;
 }
 
@@ -24,7 +24,7 @@ MapLayer::MapLayer(const char* fileName, std::uint64_t id, std::uint64_t textId,
       m_window(window),
       m_fillMode(fillMode)
 {
-    m_VBO_ID[0] = m_VBO_ID[1] = 0;
+    m_VBO_ID[0] = m_VBO_ID[1] = m_VBO_ID[2] = 0;
     m_property.scale = 0.1f;
 }
 
@@ -104,10 +104,10 @@ void MapLayer::uploadGeometry(GLenum usage)
     const LayerGeometry& geo = *geoPtr;
     if (geo.vertices.empty())
     {
-        if (m_VBO_ID[0] || m_VBO_ID[1])
+        if (m_VBO_ID[0] || m_VBO_ID[1] || m_VBO_ID[2])
         {
-            m_window.glDeleteBuffers(2, m_VBO_ID);
-            m_VBO_ID[0] = m_VBO_ID[1] = 0;
+            m_window.glDeleteBuffers(3, m_VBO_ID);
+            m_VBO_ID[0] = m_VBO_ID[1] = m_VBO_ID[2] = 0;
         }
         return;
     }
@@ -115,6 +115,15 @@ void MapLayer::uploadGeometry(GLenum usage)
         m_window.glGenBuffers(1, &m_VBO_ID[0]);
     m_window.glBindBuffer(GL_ARRAY_BUFFER, m_VBO_ID[0]);
     m_window.glBufferData(GL_ARRAY_BUFFER, geo.vertices.size() * sizeof(Vertex), geo.vertices.data(), usage);
+    if (!geo.vertexOpacity.empty())
+    {
+        Q_ASSERT(geo.vertexOpacity.size() == geo.vertices.size());
+        if (!m_VBO_ID[2])
+            m_window.glGenBuffers(1, &m_VBO_ID[2]);
+        m_window.glBindBuffer(GL_ARRAY_BUFFER, m_VBO_ID[2]);
+        m_window.glBufferData(GL_ARRAY_BUFFER, geo.vertexOpacity.size() * sizeof(float), geo.vertexOpacity.data(),
+                              usage);
+    }
     m_window.glBindBuffer(GL_ARRAY_BUFFER, 0);
     if (!geo.lineIndices.empty())
     {
@@ -140,9 +149,9 @@ void MapLayer::uploadPendingGeometry()
 void MapLayer::releaseGpuResources()
 {
     ++m_resourceGeneration;
-    if (m_VBO_ID[0] || m_VBO_ID[1])
-        m_window.glDeleteBuffers(2, m_VBO_ID);
-    m_VBO_ID[0] = m_VBO_ID[1] = 0;
+    if (m_VBO_ID[0] || m_VBO_ID[1] || m_VBO_ID[2])
+        m_window.glDeleteBuffers(3, m_VBO_ID);
+    m_VBO_ID[0] = m_VBO_ID[1] = m_VBO_ID[2] = 0;
     if (m_parser)
         m_parser->freeMemory();
     publishGeometry(LayerGeometry());
@@ -225,12 +234,20 @@ void MapLayer::drawLines(const MapLayerRenderContext& context) const
     m_window.glBindBuffer(GL_ARRAY_BUFFER, m_VBO_ID[0]);
     m_window.glVertexAttribPointer(context.positionAttribute, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
     m_window.glEnableVertexAttribArray(context.positionAttribute);
+    if (!geo.vertexOpacity.empty())
+    {
+        m_window.glBindBuffer(GL_ARRAY_BUFFER, m_VBO_ID[2]);
+        m_window.glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 0, nullptr);
+        m_window.glEnableVertexAttribArray(1);
+    }
     m_window.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_VBO_ID[1]);
     m_window.glEnable(GL_PRIMITIVE_RESTART);
     m_window.glPrimitiveRestartIndex(0xFFFFFFFF);
     m_window.glDrawElements(GL_LINE_STRIP, geo.lineIndices.size(), GL_UNSIGNED_INT, nullptr);
     m_window.glDisable(GL_PRIMITIVE_RESTART);
     m_window.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    if (!geo.vertexOpacity.empty())
+        m_window.glDisableVertexAttribArray(1);
     m_window.glDisableVertexAttribArray(context.positionAttribute);
     m_window.glBindBuffer(GL_ARRAY_BUFFER, 0);
 }

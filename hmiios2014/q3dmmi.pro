@@ -20,6 +20,7 @@ SOURCES += \
     AppConfigService.cpp \
     BusInfoService.cpp \
     FlightTrackingService.cpp \
+    PresentationWindow.cpp \
     TSDMapItem.cpp \
     OpenglWindow.cpp \
     TSDWindow.cpp \
@@ -41,6 +42,7 @@ HEADERS += \
     BusInfoService.h \
     FlightTrackingService.h \
     MapViewModel.h \
+    PresentationWindow.h \
     TSDMapItem.h \
     compass.h \
     ebl.h \

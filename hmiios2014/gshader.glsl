@@ -10,11 +10,11 @@
 layout(lines) in;
 layout(triangle_strip, max_vertices = 4) out;
 
-// No custom `in` is needed: the geometry stage reads gl_in[i].gl_Position
-// (a built-in). The vertex shader's `pos` output is simply not consumed here.
 uniform int color_id;
 uniform vec2 resolution; // viewport size in pixels
 uniform float time;
+in float vertexOpacity[];
+out float fade;
 
 void main() {
 	// Thicken MRT, flight trails, and both bus route directions.
@@ -50,12 +50,16 @@ void main() {
     // pixels; hence 2*width/resolution NDC units == width pixels.
     vec2 offset = n * (2.0 * width / resolution);
 
+    fade = color_id == 28 ? vertexOpacity[0] : 1.0;
     gl_Position = vec4((a + offset) * gl_in[0].gl_Position.w, gl_in[0].gl_Position.z, gl_in[0].gl_Position.w);
     EmitVertex();
+    fade = color_id == 28 ? vertexOpacity[0] : 1.0;
     gl_Position = vec4((a - offset) * gl_in[0].gl_Position.w, gl_in[0].gl_Position.z, gl_in[0].gl_Position.w);
     EmitVertex();
+    fade = color_id == 28 ? vertexOpacity[1] : 1.0;
     gl_Position = vec4((b + offset) * gl_in[1].gl_Position.w, gl_in[1].gl_Position.z, gl_in[1].gl_Position.w);
     EmitVertex();
+    fade = color_id == 28 ? vertexOpacity[1] : 1.0;
     gl_Position = vec4((b - offset) * gl_in[1].gl_Position.w, gl_in[1].gl_Position.z, gl_in[1].gl_Position.w);
     EmitVertex();
     EndPrimitive();
