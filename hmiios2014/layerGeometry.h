@@ -21,15 +21,6 @@ struct Vertex
     float z;
 };
 
-// One contiguous run of vertices that is drawn as a single primitive.
-// For polygons this is a ring (drawn as a triangle fan / line strip); for
-// lines it is a polyline; for points each vertex is a point.
-struct GeometryRing
-{
-    std::vector<Vertex> vertices;
-    int type;  // source shape type (SHPT_*), used to pick the draw primitive
-};
-
 // A text label positioned in WGS84 (longitude, latitude) space.
 struct Label
 {

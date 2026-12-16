@@ -85,3 +85,15 @@ target_include_directories(renderFpsTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2
 target_link_libraries(renderFpsTests PRIVATE Qt6::Gui Qt6::OpenGL)
 add_test(NAME renderFpsTests COMMAND renderFpsTests)
 set_tests_properties(renderFpsTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+if(SHAPELIB_FOUND)
+    add_executable(roadGraphTests
+        roadGraphTests.cpp
+        "${PROJECT_SOURCE_DIR}/hmiios2014/roadGraph.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/dbfReader.cpp"
+    )
+    target_include_directories(roadGraphTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014" "${SHAPELIB_INCLUDE_DIR}")
+    target_link_libraries(roadGraphTests PRIVATE Qt6::Core Qt6::Gui "${SHAPELIB_LIBRARY}")
+    add_test(NAME roadGraphTests COMMAND roadGraphTests)
+endif()

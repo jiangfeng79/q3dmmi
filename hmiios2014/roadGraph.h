@@ -1,12 +1,9 @@
 #ifndef ROADGRAPH_H
 #define ROADGRAPH_H
 
-#include <QHash>
-#include <QList>
 #include <QPointF>
-#include <QVector>
+#include <QString>
 
-#include <cstdint>
 #include <vector>
 
 // ---------------------------------------------------------------------------
@@ -26,14 +23,6 @@
 class RoadGraph
 {
 public:
-    // A single road segment (a shapefile arc) in Web Mercator metres.
-    struct Segment
-    {
-        int a = -1;  // endpoint node index
-        int b = -1;  // endpoint node index
-        double length = 0.0;
-    };
-
     // A routed path between two snapped points, as a polyline in Web Mercator
     // metres. Empty when no route could be found.
     using Polyline = std::vector<QPointF>;
@@ -42,7 +31,7 @@ public:
     // leaves the graph empty) if the files cannot be read.
     bool build(const QString& mainRoads, const QString& minorRoads, const QString& motorWays);
 
-    bool isValid() const { return !m_segments.empty(); }
+    bool isValid() const { return !m_adjacency.empty(); }
 
     // Snap a Web Mercator point to the nearest road vertex. Returns the node
     // index, or -1 if the graph is empty.
@@ -63,12 +52,6 @@ public:
     // Returns the node index, or -1 if no node is that close (or the graph is
     // empty). A degenerate direction falls back to the plain nearest node.
     int snapToward(double x, double y, double dirX, double dirY, double maxRadius) const;
-
-    // Route between two Web Mercator points along the road network. The
-    // returned polyline starts at (x0, y0) and ends at (x1, y1); intermediate
-    // points follow the road. Falls back to a straight segment when no route
-    // exists.
-    Polyline route(double x0, double y0, double x1, double y1) const;
 
     // Route between two already-snapped road nodes. The returned polyline
     // starts at the start node and ends at the goal node, following the road
@@ -116,7 +99,6 @@ private:
     };
 
     std::vector<Node> m_nodes;
-    std::vector<Segment> m_segments;
     std::vector<std::vector<Edge>> m_adjacency;
 
     // Spatial hash for nearest-node lookups.

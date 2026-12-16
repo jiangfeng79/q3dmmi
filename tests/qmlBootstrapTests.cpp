@@ -571,19 +571,35 @@ static int runBootstrapTests(int argc, char* argv[])
         return 30;
     }
 
+    const qreal initialArrivalWidth = arrivalList->width();
     rootItem->setWidth(1400);
-    QCoreApplication::processEvents();
-    if (arrivalList->property("contentWidth").toReal() > arrivalList->width() ||
-        horizontalScrollBar->isVisible() || scrollLeft->isVisible() || scrollRight->isVisible())
+    if (!QTest::qWaitFor([&] {
+            return arrivalList->width() > initialArrivalWidth &&
+                   arrivalList->property("contentWidth").toReal() <= arrivalList->width() &&
+                   !horizontalScrollBar->isVisible() && !scrollLeft->isVisible() && !scrollRight->isVisible();
+        }, 2000))
     {
+        qCritical() << "Arrival table did not fit the wide layout:"
+                    << "content width" << arrivalList->property("contentWidth")
+                    << "viewport width" << arrivalList->width()
+                    << "scrollbar visible" << horizontalScrollBar->isVisible();
         return 31;
     }
 
+    const qreal wideArrivalWidth = arrivalList->width();
     rootItem->setWidth(600);
-    QCoreApplication::processEvents();
-    if (arrivalList->property("contentWidth").toReal() <= arrivalList->width() ||
-        !horizontalScrollBar->isVisible() || !scrollLeft->isVisible() || !scrollRight->isVisible())
+    if (!QTest::qWaitFor([&] {
+            return arrivalList->width() < wideArrivalWidth &&
+                   arrivalList->property("contentWidth").toReal() > arrivalList->width() &&
+                   horizontalScrollBar->isVisible() && scrollLeft->isVisible() && scrollRight->isVisible();
+        }, 2000))
     {
+        qCritical() << "Arrival table did not overflow the narrow layout:"
+                    << "content width" << arrivalList->property("contentWidth")
+                    << "viewport width" << arrivalList->width()
+                    << "scrollbar visible" << horizontalScrollBar->isVisible()
+                    << "left arrow visible" << scrollLeft->isVisible()
+                    << "right arrow visible" << scrollRight->isVisible();
         return 32;
     }
 
@@ -608,10 +624,18 @@ static int runBootstrapTests(int argc, char* argv[])
         return 36;
     }
 
+    const qreal narrowArrivalWidth = arrivalList->width();
     rootItem->setWidth(1400);
-    QCoreApplication::processEvents();
-    if (horizontalScrollBar->isVisible() || scrollLeft->isVisible() || scrollRight->isVisible())
+    if (!QTest::qWaitFor([&] {
+            return arrivalList->width() > narrowArrivalWidth &&
+                   arrivalList->property("contentWidth").toReal() <= arrivalList->width() &&
+                   !horizontalScrollBar->isVisible() && !scrollLeft->isVisible() && !scrollRight->isVisible();
+        }, 2000))
     {
+        qCritical() << "Arrival scrollbar remained visible after widening:"
+                    << "content width" << arrivalList->property("contentWidth")
+                    << "viewport width" << arrivalList->width()
+                    << "scrollbar visible" << horizontalScrollBar->isVisible();
         return 33;
     }
 

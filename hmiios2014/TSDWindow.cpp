@@ -184,14 +184,6 @@ static bool checkGL(const char* stage)
     return true;
 }
 
-GLuint TSDWindow::loadShader(GLenum type, const char* source)
-{
-    GLuint shader = glCreateShader(type);
-    glShaderSource(shader, 1, &source, 0);
-    glCompileShader(shader);
-    return shader;
-}
-
 void TSDWindow::initialize()
 {
     m_program = new QOpenGLShaderProgram(this);
@@ -212,7 +204,6 @@ void TSDWindow::initialize()
     }
 
     m_posAttr = m_program->attributeLocation("posAttr");
-    m_colAttr = m_program->attributeLocation("colAttr");
     m_matrixUniform = m_program->uniformLocation("matrix");
     m_colorId = m_program->uniformLocation("color_id");
 

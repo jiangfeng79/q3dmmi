@@ -60,7 +60,6 @@ public:
 
     LayerParser* parser() const { return m_parser; }
     std::uint64_t id() const { return m_id; }
-    std::uint64_t textId() const { return m_textId; }
     bool isVisible() const { return m_id & m_displayMask; }
 
     // The current geometry, published atomically (see the note below). The
@@ -138,8 +137,6 @@ class StaticMapLayer : public MapLayer
 {
 public:
     using MapLayer::MapLayer;
-
-    void setGeometry(LayerGeometry geometry);
 };
 
 class LiveMapLayer : public MapLayer
@@ -163,7 +160,6 @@ public:
     bool isDirty() const { return m_dirty; }
 
 private:
-    void drawFilled(const MapLayerRenderContext& context) const;
     bool m_dirty = false;
     // True while a worker-thread parse is running. Atomic because the worker
     // thread clears it and the render thread reads it in rebuild().

@@ -95,14 +95,11 @@ public:
         m_dPrevRotationAngle = value;  // keep the "prev" value in sync.
         emit cameraChanged();
     }
-    unsigned int mapOpMask() const { return m_uiMapOpMask; }
-
 public slots:
     void renderLater();
     void renderNow();
     void presentationSwapped();
     void calculateFPS();
-    void resetGeometry(QRect a_rect);
 
 protected:
     bool event(QEvent* event);
@@ -114,7 +111,6 @@ protected:
     void exposeEvent(QExposeEvent* event);
     QTimer* timer;
     int m_fpsCounter, m_fps;
-    QElapsedTimer m_fpsTimer;
     int m_iMousePosX, m_iMousePosY;
     int m_iMouseInitX, m_iMouseInitY;
     int m_iMouseDeltaX, m_iMouseDeltaY;
@@ -131,10 +127,8 @@ protected:
     QOpenGLContext* m_context;
     // Requested swap interval: 1 when enabled, 0 when disabled.
     bool m_bVsyncEnabled;
-    QOpenGLPaintDevice* m_device;
     unsigned int m_uiMapOpMask;
 
-    QFont m_font;
     bool m_inTextFrame;
 
     // Batched 2D text pass. The device is reused across a whole frame so we
