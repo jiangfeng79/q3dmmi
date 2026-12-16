@@ -8,11 +8,12 @@
 #include <QQmlEngine>
 #include <QQmlContext>
 #include <QQuickItem>
-#include <QQuickWidget>
+#include <QQuickView>
 #include <qqml.h>
 #include <QRegularExpression>
 #include <QResizeEvent>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QTimer>
 #include <QUrl>
 #include <QWindow>
@@ -23,7 +24,7 @@
 #include "TSDWindow.h"
 
 hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
-    : QMainWindow(parent),
+    : PresentationWindow(parent),
       m_busInfoService(new BusInfoService(this)),
       m_flightTrackingService(new FlightTrackingService(this)),
       m_mapViewModel(std::make_shared<MapViewModel>()),
@@ -40,26 +41,29 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     }
 
     qmlRegisterType<TSDMapItem>("HMIIOS", 1, 0, "MapRenderer");
-    m_qmlWidget = new QQuickWidget(m_qmlEngine, this);
-    m_qmlWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    m_qmlWidget->setClearColor(QColor(Qt::transparent));
-    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("appConfig"), m_configService);
-    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("busInfo"), m_busInfoService);
-    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("flightTracking"), m_flightTrackingService);
-    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("mapViewModel"), m_mapViewModel.get());
-    m_qmlWidget->rootContext()->setContextProperty(QStringLiteral("controller"), this);
-    m_qmlWidget->setSource(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
-    if (m_qmlWidget->status() == QQuickWidget::Error || !m_qmlWidget->rootObject())
+    m_qmlView = new QQuickView(m_qmlEngine, nullptr);
+    setPresentationView(m_qmlView);
+    m_qmlView->setResizeMode(QQuickView::SizeRootObjectToView);
+    m_qmlView->setColor(QColor(Qt::transparent));
+    m_qmlView->rootContext()->setContextProperty(QStringLiteral("appConfig"), m_configService);
+    m_qmlView->rootContext()->setContextProperty(QStringLiteral("busInfo"), m_busInfoService);
+    m_qmlView->rootContext()->setContextProperty(QStringLiteral("flightTracking"), m_flightTrackingService);
+    m_qmlView->rootContext()->setContextProperty(QStringLiteral("mapViewModel"), m_mapViewModel.get());
+    m_qmlView->rootContext()->setContextProperty(QStringLiteral("controller"), this);
+    m_qmlView->setSource(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+    if (m_qmlView->status() == QQuickView::Error || !m_qmlView->rootObject())
     {
-        for (const QQmlError& error : m_qmlWidget->errors())
+        for (const QQmlError& error : m_qmlView->errors())
         {
             qCritical().noquote() << error.toString();
         }
         return;
     }
 
-    setCentralWidget(m_qmlWidget);
-    m_mapRendererItem = m_qmlWidget->rootObject()->findChild<TSDMapItem*>(QStringLiteral("mapViewport"));
+    QWidget* viewContainer = QWidget::createWindowContainer(m_qmlView, this);
+    viewContainer->setFocusPolicy(Qt::StrongFocus);
+    setCentralWidget(viewContainer);
+    m_mapRendererItem = m_qmlView->rootObject()->findChild<TSDMapItem*>(QStringLiteral("mapViewport"));
     if (!m_mapRendererItem)
     {
         qCritical() << "QML main view is missing the map renderer";
@@ -68,6 +72,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
 
     m_tsd = new TSDWindow(m_busInfoService, m_flightTrackingService, m_mapViewModel);
     m_mapRendererItem->setRenderer(m_tsd);
+    connect(m_qmlView, &QQuickWindow::frameSwapped, m_tsd, &OpenglWindow::presentationSwapped, Qt::QueuedConnection);
     connect(m_mapRendererItem, &TSDMapItem::fullscreenToggleRequested, this,
             [this] { setFullscreenRequested(!isFullScreen()); });
     connect(m_mapRendererItem, &TSDMapItem::closeRequested, this, &hmiios2014::exitApplication);
@@ -86,6 +91,11 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     m_configObserverId = m_configService->database().addObserver(
         [this](AppConfig::Field field, const AppConfig::Data& config) { applyConfigChange(field, config); });
     loadConfig();
+    if (!requestPresentationVsync(m_tsd->vsyncEnabled()))
+    {
+        qCritical() << "Unable to request the configured presentation swap interval";
+        return;
+    }
     emit settingsChanged();
     emit fullscreenChanged();
     QTimer::singleShot(0, this, [this] {
@@ -102,8 +112,15 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
 hmiios2014::~hmiios2014()
 {
     m_configService->database().removeObserver(m_configObserverId);
-    delete m_qmlWidget;
-    m_qmlWidget = nullptr;
+    if (centralWidget())
+    {
+        delete takeCentralWidget();
+    }
+    else
+    {
+        delete m_qmlView;
+    }
+    m_qmlView = nullptr;
     delete m_tsd;
     m_tsd = nullptr;
     if (m_qmlEngine)
@@ -148,7 +165,6 @@ AppConfig::Data hmiios2014::currentConfig() const
              m_mapViewModel->autoSwing() ? QStringLiteral("true") : QStringLiteral("false"));
     setValue(QStringLiteral("display"), QStringLiteral("shaderToys"),
              m_mapViewModel->shaderToys() ? QStringLiteral("true") : QStringLiteral("false"));
-    setValue(QStringLiteral("display"), QStringLiteral("vsync"), m_tsd->vsyncEnabled() ? QStringLiteral("true") : QStringLiteral("false"));
     setValue(QStringLiteral("display"), QStringLiteral("mapOpMode"),
              QString::number(m_mapViewModel->mapOperationMode()));
     setValue(QStringLiteral("app"), QStringLiteral("language"), m_language);
@@ -302,12 +318,33 @@ void hmiios2014::setVsyncEnabled(bool enabled)
         return;
     }
 
-    if (m_tsd->vsyncEnabled() != enabled)
-    {
-        m_tsd->toggleVsync();
-    }
     updateConfigValue(QStringLiteral("display"), QStringLiteral("vsync"),
                       enabled ? QStringLiteral("true") : QStringLiteral("false"));
+}
+
+void hmiios2014::applyPresentationVsync()
+{
+    m_vsyncChangePending = false;
+    const bool enabled = configValue(QStringLiteral("display"), QStringLiteral("vsync")) == QStringLiteral("true");
+    if (m_tsd->vsyncEnabled() != enabled)
+    {
+        bool requested;
+        {
+            QScopedValueRollback<bool> syncingWindowConfig(m_syncingWindowConfig, true);
+            requested = requestPresentationVsync(enabled);
+        }
+        if (!requested)
+        {
+            qWarning() << "Unable to recreate the presentation surface for the requested vsync setting";
+            setStatusMessage(tr("Unable to apply the Vsync setting."));
+            updateConfigValue(QStringLiteral("display"), QStringLiteral("vsync"),
+                              m_tsd->vsyncEnabled() ? QStringLiteral("true") : QStringLiteral("false"));
+            emit settingsChanged();
+            return;
+        }
+        m_tsd->setVsyncEnabled(enabled);
+    }
+    emit settingsChanged();
 }
 
 void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data& config)
@@ -346,8 +383,16 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
     case AppConfig::Field::Vsync:
     {
         const bool enabled = value == QStringLiteral("true");
-        m_tsd->setVsyncEnabled(enabled);
-        emit settingsChanged();
+        if (!m_uiReady)
+        {
+            m_tsd->setVsyncEnabled(enabled);
+            emit settingsChanged();
+        }
+        else if (!m_vsyncChangePending)
+        {
+            m_vsyncChangePending = true;
+            QTimer::singleShot(0, this, &hmiios2014::applyPresentationVsync);
+        }
         break;
     }
     case AppConfig::Field::MapOpMode:

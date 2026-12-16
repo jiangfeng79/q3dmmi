@@ -1,4 +1,5 @@
 #include <QColor>
+#include <QDebug>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QMetaObject>
@@ -12,6 +13,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QUrl>
+#include <QtCore/qtestsupport_core.h>
 #include <qqml.h>
 
 #include "MapViewModel.h"
@@ -94,28 +96,46 @@ class TestController : public QObject
     Q_PROPERTY(int fps READ fps CONSTANT)
     Q_PROPERTY(bool fullscreen READ fullscreen CONSTANT)
     Q_PROPERTY(bool maximized READ maximized CONSTANT)
-    Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled CONSTANT)
+    Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
 
 public:
     QString statusMessage() const { return {}; }
     int fps() const { return 0; }
     bool fullscreen() const { return false; }
     bool maximized() const { return false; }
-    bool vsyncEnabled() const { return true; }
+    bool vsyncEnabled() const { return m_vsyncEnabled; }
+    QString lastDisplayGroup() const { return m_lastDisplayGroup; }
+    int lastDisplayGroupState() const { return m_lastDisplayGroupState; }
 
     Q_INVOKABLE void setFullscreenRequested(bool) {}
     Q_INVOKABLE void minimizeWindow() {}
     Q_INVOKABLE void toggleMaximized() {}
     Q_INVOKABLE void startWindowMove() {}
     Q_INVOKABLE void startWindowResize(int) {}
-    Q_INVOKABLE void setVsyncEnabled(bool) {}
+    Q_INVOKABLE void setVsyncEnabled(bool enabled)
+    {
+        m_vsyncEnabled = enabled;
+        emit settingsChanged();
+    }
     Q_INVOKABLE void exitApplication() {}
     Q_INVOKABLE void centerMap() {}
     Q_INVOKABLE int displayGroupState(const QString&) const { return Qt::Checked; }
-    Q_INVOKABLE void setDisplayGroup(const QString&, int) {}
+    Q_INVOKABLE void setDisplayGroup(const QString& group, int state)
+    {
+        m_lastDisplayGroup = group;
+        m_lastDisplayGroupState = state;
+    }
     Q_INVOKABLE void setStatusMessage(const QString&) {}
     Q_INVOKABLE QString savedAccountKey() const { return {}; }
     Q_INVOKABLE bool saveAccountKey(const QString&) { return true; }
+
+signals:
+    void settingsChanged();
+
+private:
+    bool m_vsyncEnabled = true;
+    QString m_lastDisplayGroup;
+    int m_lastDisplayGroupState = -1;
 };
 
 static QQuickItem* findVisualItem(QQuickItem* parent, const QString& objectName)
@@ -135,7 +155,7 @@ static QQuickItem* findVisualItem(QQuickItem* parent, const QString& objectName)
     return nullptr;
 }
 
-int main(int argc, char* argv[])
+static int runBootstrapTests(int argc, char* argv[])
 {
     QGuiApplication application(argc, argv);
     TestConfigService config;
@@ -285,6 +305,112 @@ int main(int argc, char* argv[])
         return 21;
     }
 
+    rootItem->setHeight(300);
+    QCoreApplication::processEvents();
+    QQuickItem* filterScrollView = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterScrollView"));
+    QQuickItem* filterList = filterScrollView
+                                 ? qobject_cast<QQuickItem*>(filterScrollView->property("contentItem").value<QObject*>())
+                                 : nullptr;
+    QQuickItem* filterScrollBar = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterScrollBar"));
+    QQuickItem* filterUp = filterScrollBar
+                               ? findVisualItem(filterScrollBar, QStringLiteral("scrollBarDecreaseButton"))
+                               : nullptr;
+    QQuickItem* filterDown = filterScrollBar
+                                 ? findVisualItem(filterScrollBar, QStringLiteral("scrollBarIncreaseButton"))
+                                 : nullptr;
+    QObject* filterThumb = filterScrollBar ? filterScrollBar->property("contentItem").value<QObject*>() : nullptr;
+    QObject* filterTrack = filterScrollBar ? filterScrollBar->property("background").value<QObject*>() : nullptr;
+    QQuickItem* landFilter = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterCheckBox_land"));
+    if (!filterList || !filterScrollBar || !filterScrollBar->isVisible() || !filterUp || !filterDown ||
+        !filterThumb || !filterTrack || !landFilter ||
+        filterThumb->property("color").value<QColor>() != themeObject->property("scrollbarThumbColor").value<QColor>() ||
+        filterTrack->property("color").value<QColor>().alpha() != 0 ||
+        landFilter->width() > filterScrollBar->mapToItem(filterList, QPointF()).x() + 0.5 ||
+        filterUp->isEnabled() || !filterDown->isEnabled())
+    {
+        return 40;
+    }
+    if (!QMetaObject::invokeMethod(landFilter, "click") ||
+        controller.lastDisplayGroup() != QStringLiteral("land") ||
+        controller.lastDisplayGroupState() != landFilter->property("checkState").toInt() ||
+        !QMetaObject::invokeMethod(filterDown, "clicked"))
+    {
+        return 41;
+    }
+    QCoreApplication::processEvents();
+    if (filterList->property("contentY").toReal() <= 0 || !filterUp->isEnabled() ||
+        !QMetaObject::invokeMethod(filterUp, "clicked"))
+    {
+        return 42;
+    }
+    QCoreApplication::processEvents();
+    if (filterList->property("contentY").toReal() != 0 ||
+        !config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("light")))
+    {
+        return 43;
+    }
+    QCoreApplication::processEvents();
+    if (filterThumb->property("color").value<QColor>() != themeObject->property("scrollbarThumbColor").value<QColor>() ||
+        !config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("dark")))
+    {
+        return 44;
+    }
+    rootItem->setHeight(900);
+    QCoreApplication::processEvents();
+    if (filterScrollBar->isVisible() || filterUp->isVisible() || filterDown->isVisible())
+    {
+        return 45;
+    }
+    const QVariant originalFilters = mapFilterPanel->property("filters");
+    QVariantList wideFilters;
+    for (int i = 0; i < 15; ++i)
+    {
+        wideFilters.append(QVariantMap{{QStringLiteral("key"), QString::number(i)},
+                                       {QStringLiteral("label"), QString(100, QLatin1Char('W'))}});
+    }
+    if (!mapFilterPanel->setProperty("filters", wideFilters))
+    {
+        qCritical() << "Unable to set wide map filters";
+        return 46;
+    }
+    rootItem->setHeight(300);
+    QQuickItem* filterHorizontalBar = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterHorizontalScrollBar"));
+    QQuickItem* filterLeft = filterHorizontalBar
+                                ? findVisualItem(filterHorizontalBar, QStringLiteral("scrollBarDecreaseButton"))
+                                : nullptr;
+    QQuickItem* filterRight = filterHorizontalBar
+                                 ? findVisualItem(filterHorizontalBar, QStringLiteral("scrollBarIncreaseButton"))
+                                 : nullptr;
+    const bool wideLayoutReady = QTest::qWaitFor([&] {
+        return filterHorizontalBar && filterHorizontalBar->isVisible() && filterScrollBar->isVisible() &&
+               filterList->property("contentWidth").toReal() > filterList->width();
+    }, 2000);
+    if (!wideLayoutReady ||
+        !filterLeft || !filterRight || filterLeft->isEnabled() || !filterRight->isEnabled() ||
+        filterHorizontalBar->mapToItem(filterScrollBar, QPointF()).x() + filterHorizontalBar->width() > 0.5 ||
+        !QMetaObject::invokeMethod(filterRight, "clicked") || filterList->property("contentX").toReal() <= 0 ||
+        !QMetaObject::invokeMethod(filterLeft, "clicked") || filterList->property("contentX").toReal() != 0)
+    {
+        qCritical() << "Map filter horizontal scrolling:"
+                    << "horizontal bar" << filterHorizontalBar
+                    << "vertical visible" << filterScrollBar->isVisible()
+                    << "left" << filterLeft << "right" << filterRight
+                    << "content width" << filterList->property("contentWidth")
+                    << "viewport width" << filterList->width()
+                    << "content x" << filterList->property("contentX");
+        return 46;
+    }
+    if (!mapFilterPanel->setProperty("filters", originalFilters))
+    {
+        qCritical() << "Unable to restore map filters";
+        return 47;
+    }
+    rootItem->setHeight(600);
+    if (!QTest::qWaitFor([&] { return !filterHorizontalBar->isVisible(); }, 2000))
+    {
+        return 47;
+    }
+
     QObject* windowMenu = root->findChild<QObject*>(QStringLiteral("windowMenu"));
     if (!windowMenu || windowMenu->property("title").toString() != QStringLiteral("窗口"))
     {
@@ -324,15 +450,18 @@ int main(int argc, char* argv[])
     QObject* configurationMenuItem = root->findChild<QObject*>(QStringLiteral("configurationMenuItem"));
     QObject* configurationDialog = root->findChild<QObject*>(QStringLiteral("configurationDialog"));
     QObject* debugMenu = root->findChild<QObject*>(QStringLiteral("debugMenu"));
-    bool hasVsyncDebugEntry = false;
-    if (debugMenu)
+    QObject* vsyncMenuItem = root->findChild<QObject*>(QStringLiteral("vsyncMenuItem"));
+    if (!vsyncMenuItem || !vsyncMenuItem->property("checked").toBool() ||
+        !QMetaObject::invokeMethod(vsyncMenuItem, "click") || controller.vsyncEnabled())
     {
-        for (QObject* item : debugMenu->findChildren<QObject*>())
-        {
-            hasVsyncDebugEntry = hasVsyncDebugEntry || item->property("text").toString() == QStringLiteral("Vsync");
-        }
+        return 24;
     }
-    if (!configurationMenuItem || !configurationDialog || !debugMenu || hasVsyncDebugEntry ||
+    controller.setVsyncEnabled(true);
+    if (!vsyncMenuItem->property("checked").toBool())
+    {
+        return 25;
+    }
+    if (!configurationMenuItem || !configurationDialog || !debugMenu ||
         !QMetaObject::invokeMethod(configurationDialog, "open"))
     {
         return 11;
@@ -487,6 +616,16 @@ int main(int argc, char* argv[])
     }
 
     return 0;
+}
+
+int main(int argc, char* argv[])
+{
+    const int result = runBootstrapTests(argc, argv);
+    if (result != 0)
+    {
+        qCritical() << "qmlBootstrapTests failed with code" << result;
+    }
+    return result;
 }
 
 #include "qmlBootstrapTests.moc"

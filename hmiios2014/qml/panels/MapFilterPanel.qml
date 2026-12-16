@@ -39,12 +39,16 @@ ThemedFrame {
         }
 
         ScrollView {
+            id: filterScrollView
+            objectName: "mapFilterScrollView"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            rightPadding: filterVerticalScrollBar.visible ? filterVerticalScrollBar.width : 0
+            bottomPadding: filterHorizontalScrollBar.visible ? filterHorizontalScrollBar.height : 0
 
             ColumnLayout {
-                width: parent.width
+                width: Math.max(parent.width, filterScrollView.availableWidth)
                 spacing: 2
 
                 Repeater {
@@ -52,6 +56,7 @@ ThemedFrame {
 
                     delegate: CheckBox {
                         required property var modelData
+                        objectName: "mapFilterCheckBox_" + modelData.key
                         Layout.fillWidth: true
                         leftPadding: 4
                         implicitHeight: 24
@@ -66,6 +71,34 @@ ThemedFrame {
                         onClicked: controller.setDisplayGroup(modelData.key, checkState)
                     }
                 }
+            }
+
+            ScrollBar.vertical: ThemedScrollBar {
+                id: filterVerticalScrollBar
+                objectName: "mapFilterScrollBar"
+                theme: panel.theme
+                flickable: filterScrollView.contentItem
+                scrollStep: 26
+                policy: flickable.contentHeight > flickable.height
+                        ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                anchors.bottomMargin: filterScrollView.bottomPadding
+            }
+
+            ScrollBar.horizontal: ThemedScrollBar {
+                id: filterHorizontalScrollBar
+                objectName: "mapFilterHorizontalScrollBar"
+                theme: panel.theme
+                flickable: filterScrollView.contentItem
+                scrollStep: 26
+                policy: flickable.contentWidth > flickable.width
+                        ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: filterScrollView.rightPadding
             }
         }
     }

@@ -123,6 +123,10 @@
         <translation type="unfinished">调试</translation>
     </message>
     <message>
+        <source>Vsync</source>
+        <translation>垂直同步</translation>
+    </message>
+    <message>
         <source>Configuration Database</source>
         <translation>配置数据库</translation>
     </message>
@@ -336,8 +340,8 @@
 <context>
     <name>StatusBar</name>
     <message>
-        <source>FPS: %1</source>
-        <translation type="unfinished">帧率：%1</translation>
+        <source>Render FPS: %1</source>
+        <translation>渲染帧率：%1</translation>
     </message>
 </context>
 <context>
@@ -349,6 +353,10 @@
 </context>
 <context>
     <name>hmiios2014</name>
+    <message>
+        <source>Unable to apply the Vsync setting.</source>
+        <translation>无法应用垂直同步设置。</translation>
+    </message>
     <message>
         <source>Configuration Database</source>
         <translation type="obsolete">配置数据库</translation>

@@ -18,4 +18,26 @@ Binary Builds:
 ## Howto
 Check [wiki](https://github.com/jiangfeng79/q3dmmi/wiki) for building guide
 
+### Uncapped rendering performance
+
+With Vsync disabled, Qt's window-update scheduling can limit render FPS. To
+reduce the update idle time, set `QT_QPA_UPDATE_IDLE_TIME` to `0` before
+launching HMIIOS from the same shell:
+
+PowerShell:
+
+```powershell
+$env:QT_QPA_UPDATE_IDLE_TIME = "0"
+```
+
+POSIX shell:
+
+```sh
+export QT_QPA_UPDATE_IDLE_TIME=0
+```
+
+This opt-in setting affects Qt window updates in both Vsync modes, may increase
+CPU usage or reduce input responsiveness, and depends on the platform backend.
+Restart the application after changing it. The default remains unchanged.
+
 I wish the project could help people who are doing GIS systems and demands fluent performance with PC hardware. 

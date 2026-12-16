@@ -15,6 +15,8 @@
 hmiios2014* G_P_MAINWINDOW;
 int main(int argc, char* argv[])
 {
+    // The map renderer shares mutable state with the GUI thread.
+    qputenv("QSG_RENDER_LOOP", "basic");
     QSurfaceFormat format;
     format.setRenderableType(QSurfaceFormat::OpenGL);
     format.setProfile(QSurfaceFormat::CoreProfile);
