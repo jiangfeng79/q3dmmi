@@ -81,31 +81,8 @@ ThemedDialog {
             ScrollBar.vertical: ThemedScrollBar {
                 objectName: "configurationScrollBar"
                 theme: dialog.theme
-            }
-
-            ScrollArrowButton {
-                objectName: "configurationScrollUpButton"
-                parent: configurationListView
-                anchors.top: parent.top
-                anchors.right: parent.right
-                theme: dialog.theme
-                glyph: "\u25B2"
-                enabled: configurationListView.contentY > 0
-                onClicked: configurationListView.contentY =
-                               Math.max(0, configurationListView.contentY - configurationListView.rowHeight)
-            }
-
-            ScrollArrowButton {
-                objectName: "configurationScrollDownButton"
-                parent: configurationListView
-                anchors.bottom: parent.bottom
-                anchors.right: parent.right
-                theme: dialog.theme
-                glyph: "\u25BC"
-                enabled: configurationListView.contentY < configurationListView.contentHeight - configurationListView.height
-                onClicked: configurationListView.contentY =
-                               Math.min(configurationListView.contentHeight - configurationListView.height,
-                                        configurationListView.contentY + configurationListView.rowHeight)
+                flickable: configurationListView
+                scrollStep: configurationListView.rowHeight
             }
         }
 

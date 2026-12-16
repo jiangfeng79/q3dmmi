@@ -68,12 +68,17 @@ public:
     QVariantList arrivals() const
     {
         const QVariantMap nextBus{{QStringLiteral("estimatedArrival"), QString()}};
-        return {QVariantMap{
-            {QStringLiteral("serviceNo"), QStringLiteral("10")},
-            {QStringLiteral("nextBus"), nextBus},
-            {QStringLiteral("nextBus2"), nextBus},
-            {QStringLiteral("nextBus3"), nextBus},
-        }};
+        QVariantList result;
+        for (int i = 0; i < 20; ++i)
+        {
+            result.append(QVariantMap{
+                {QStringLiteral("serviceNo"), QString::number(10 + i)},
+                {QStringLiteral("nextBus"), nextBus},
+                {QStringLiteral("nextBus2"), nextBus},
+                {QStringLiteral("nextBus3"), nextBus},
+            });
+        }
+        return result;
     }
     QString currentStopCode() const { return QStringLiteral("12345"); }
 
@@ -350,12 +355,14 @@ int main(int argc, char* argv[])
     {
         return 14;
     }
-    QQuickItem* scrollUpButton =
-        findVisualItem(configurationContent, QStringLiteral("configurationScrollUpButton"));
-    QQuickItem* scrollDownButton =
-        findVisualItem(configurationContent, QStringLiteral("configurationScrollDownButton"));
     QQuickItem* configurationScrollBar =
         findVisualItem(configurationContent, QStringLiteral("configurationScrollBar"));
+    QQuickItem* scrollUpButton = configurationScrollBar
+                                    ? findVisualItem(configurationScrollBar, QStringLiteral("scrollBarDecreaseButton"))
+                                    : nullptr;
+    QQuickItem* scrollDownButton = configurationScrollBar
+                                      ? findVisualItem(configurationScrollBar, QStringLiteral("scrollBarIncreaseButton"))
+                                      : nullptr;
     QObject* scrollUpGlyph = scrollUpButton ? scrollUpButton->property("contentItem").value<QObject*>() : nullptr;
     QObject* scrollDownGlyph = scrollDownButton ? scrollDownButton->property("contentItem").value<QObject*>() : nullptr;
     QObject* scrollBarTrack = configurationScrollBar
@@ -417,6 +424,66 @@ int main(int argc, char* argv[])
         {
             return 9;
         }
+    }
+
+    QQuickItem* arrivalList = findVisualItem(rootItem, QStringLiteral("arrivalListView"));
+    QQuickItem* horizontalScrollBar = findVisualItem(rootItem, QStringLiteral("arrivalHorizontalScrollBar"));
+    QQuickItem* verticalScrollBar = findVisualItem(rootItem, QStringLiteral("arrivalVerticalScrollBar"));
+    if (!arrivalList || !horizontalScrollBar || !verticalScrollBar)
+    {
+        return 30;
+    }
+    QQuickItem* scrollUp = findVisualItem(verticalScrollBar, QStringLiteral("scrollBarDecreaseButton"));
+    QQuickItem* scrollDown = findVisualItem(verticalScrollBar, QStringLiteral("scrollBarIncreaseButton"));
+    QQuickItem* scrollLeft = findVisualItem(horizontalScrollBar, QStringLiteral("scrollBarDecreaseButton"));
+    QQuickItem* scrollRight = findVisualItem(horizontalScrollBar, QStringLiteral("scrollBarIncreaseButton"));
+    if (!scrollUp || !scrollDown || !scrollLeft || !scrollRight)
+    {
+        return 30;
+    }
+
+    rootItem->setWidth(1400);
+    QCoreApplication::processEvents();
+    if (arrivalList->property("contentWidth").toReal() > arrivalList->width() ||
+        horizontalScrollBar->isVisible() || scrollLeft->isVisible() || scrollRight->isVisible())
+    {
+        return 31;
+    }
+
+    rootItem->setWidth(600);
+    QCoreApplication::processEvents();
+    if (arrivalList->property("contentWidth").toReal() <= arrivalList->width() ||
+        !horizontalScrollBar->isVisible() || !scrollLeft->isVisible() || !scrollRight->isVisible())
+    {
+        return 32;
+    }
+
+    if (scrollUp->isEnabled() || !scrollDown->isEnabled() || scrollLeft->isEnabled() ||
+        !scrollRight->isEnabled() || !QMetaObject::invokeMethod(scrollDown, "clicked") ||
+        !QMetaObject::invokeMethod(scrollRight, "clicked"))
+    {
+        return 34;
+    }
+    QCoreApplication::processEvents();
+    if (arrivalList->property("contentY").toReal() <= 0 ||
+        arrivalList->property("contentX").toReal() <= 0 || !scrollUp->isEnabled() ||
+        !scrollLeft->isEnabled() || !QMetaObject::invokeMethod(scrollUp, "clicked") ||
+        !QMetaObject::invokeMethod(scrollLeft, "clicked"))
+    {
+        return 35;
+    }
+    QCoreApplication::processEvents();
+    if (arrivalList->property("contentY").toReal() != 0 ||
+        arrivalList->property("contentX").toReal() != 0)
+    {
+        return 36;
+    }
+
+    rootItem->setWidth(1400);
+    QCoreApplication::processEvents();
+    if (horizontalScrollBar->isVisible() || scrollLeft->isVisible() || scrollRight->isVisible())
+    {
+        return 33;
     }
 
     return 0;
