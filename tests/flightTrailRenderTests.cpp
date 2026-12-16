@@ -89,7 +89,7 @@ int main(int argc, char* argv[])
     gl->glEnable(GL_BLEND);
     gl->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     program.setUniformValue("matrix", QMatrix4x4());
-    program.setUniformValue("resolution", 128.0f, 8.0f);
+    program.setUniformValue("resolution", 128.0f, 32.0f);
     program.setUniformValue("time", 0.0f);
 
     const auto sampleLine = [&](int colorId, unsigned char* left, unsigned char* right) {
@@ -104,14 +104,21 @@ int main(int argc, char* argv[])
     unsigned char right[4] = {};
     sampleLine(28, left, right);
     const bool fades = right[0] > left[0] + 30 && left[0] > 0;
+    unsigned char lower[4] = {};
+    unsigned char upper[4] = {};
+    unsigned char outside[4] = {};
+    gl->glReadPixels(64, 15, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, lower);
+    gl->glReadPixels(64, 16, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, upper);
+    gl->glReadPixels(64, 14, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, outside);
+    const bool wider = lower[0] > 0 && upper[0] > 0 && outside[0] == 0;
     sampleLine(30, left, right);
     const bool otherLinesUnchanged = left[1] > 100 && std::abs(int(left[1]) - int(right[1])) <= 2;
     gl->glDeleteBuffers(2, buffers);
     gl->glDeleteVertexArrays(1, &vao);
 
-    if (!fades || !otherLinesUnchanged)
+    if (!fades || !wider || !otherLinesUnchanged)
     {
-        qCritical() << "Flight trail gradient or other line opacity is incorrect";
+        qCritical() << "Flight trail gradient or width, or other line opacity, is incorrect";
         return 4;
     }
     return 0;

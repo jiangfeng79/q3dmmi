@@ -19,7 +19,7 @@ out float fade;
 void main() {
 	// Thicken MRT, flight trails, and both bus route directions.
    
-    float width = (color_id == 20) ? 1.2 : (color_id == 28) ? 0.3 : (color_id == 30 || color_id == 32) ? 1.0 : 0.6;
+    float width = (color_id == 20) ? 1.2 : (color_id == 28 || color_id == 30 || color_id == 32) ? 1.0 : 0.6;
 
     // Segment endpoints in NDC.
     vec2 a = gl_in[0].gl_Position.xy / gl_in[0].gl_Position.w;
