@@ -59,6 +59,9 @@ struct LayerGeometry
     // Flat vertex buffer (x, y, z) for all geometry, in draw order.
     std::vector<Vertex> vertices;
 
+    // Optional per-vertex opacity for line geometry.
+    std::vector<float> vertexOpacity;
+
     // Ring boundaries: ring i spans vertices [rings[i], rings[i + 1]).
     std::vector<int> rings;
     std::vector<int> renderType;  // SHPT_* type per ring
@@ -71,6 +74,7 @@ struct LayerGeometry
     void clear()
     {
         vertices.clear();
+        vertexOpacity.clear();
         rings.clear();
         renderType.clear();
         labels.clear();

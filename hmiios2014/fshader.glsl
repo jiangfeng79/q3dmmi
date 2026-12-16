@@ -1,5 +1,6 @@
 #version 330 core
 out vec4 fragColor;
+in float fade;
 uniform int color_id;
 
 // Radius (in gl_PointCoord units, 0..1) used when rendering a point sprite
@@ -63,6 +64,7 @@ const vec4 kColorTable[41] = vec4[41](
 
 void main() {
 	fragColor = kColorTable[clamp(color_id, 0, 40)];
+	fragColor.a *= fade;
 
 	// For color_id 5 (EW MRT line / Expo & Changi stations) the points are
 	// drawn as GL_POINTS sprites, which are square by default. Discard every

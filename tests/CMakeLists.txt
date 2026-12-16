@@ -87,6 +87,25 @@ add_test(NAME renderFpsTests COMMAND renderFpsTests)
 set_tests_properties(renderFpsTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 if(SHAPELIB_FOUND)
+    add_executable(flightTrailTests
+        flightTrailTests.cpp
+        "${PROJECT_SOURCE_DIR}/hmiios2014/flightLayerParser.cpp"
+    )
+    target_include_directories(flightTrailTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014" "${SHAPELIB_INCLUDE_DIR}")
+    target_link_libraries(flightTrailTests PRIVATE Qt6::Core Qt6::Gui Qt6::Network)
+    add_test(NAME flightTrailTests COMMAND flightTrailTests)
+
+    add_executable(flightTrailRenderTests
+        flightTrailRenderTests.cpp
+        "${PROJECT_SOURCE_DIR}/hmiios2014/hmiios2014.qrc"
+    )
+    target_link_libraries(flightTrailRenderTests PRIVATE Qt6::Gui Qt6::OpenGL)
+    add_test(NAME flightTrailRenderTests COMMAND flightTrailRenderTests)
+    set_tests_properties(flightTrailRenderTests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        SKIP_RETURN_CODE 77
+    )
+
     add_executable(roadGraphTests
         roadGraphTests.cpp
         "${PROJECT_SOURCE_DIR}/hmiios2014/roadGraph.cpp"

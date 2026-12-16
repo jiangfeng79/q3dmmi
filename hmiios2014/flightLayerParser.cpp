@@ -38,6 +38,7 @@ LayerGeometry FlightLayerParser::parse(const Options& a_options)
 
         geo.property.totalNumberOfVertex = totalVerts;
         geo.vertices.resize(totalVerts);
+        geo.vertexOpacity.resize(totalVerts);
         geo.rings.push_back(0);
         geo.lineIndices.reserve(totalVerts + m_table.size());
 
@@ -63,6 +64,7 @@ LayerGeometry FlightLayerParser::parse(const Options& a_options)
                 v.y = Y_WGS84_BUILD_COORD_TO_MAP_COORD(hist[start + i].lat, geo.property);
                 v.z = (float)a_options.layerDepth;
                 geo.vertices[idx] = v;
+                geo.vertexOpacity[idx] = 0.1f + 0.9f * static_cast<float>(i) / (count - 1);
                 geo.lineIndices.push_back(static_cast<unsigned int>(idx));
                 ++idx;
             }

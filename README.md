@@ -18,6 +18,8 @@ Binary Builds:
 ## Howto
 Check [wiki](https://github.com/jiangfeng79/q3dmmi/wiki) for building guide
 
+Flight trails fade from the oldest recorded position toward the aircraft.
+
 ### Uncapped rendering performance
 
 With Vsync disabled, Qt's window-update scheduling can limit render FPS. To
