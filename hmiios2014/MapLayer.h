@@ -2,7 +2,6 @@
 #define MAPLAYER_H
 
 #include <QPointF>
-#include <QOpenGLBuffer>
 #include <QList>
 #include <QMutex>
 #include <QString>
@@ -21,14 +20,14 @@ class QThread;
 
 struct MapLayerRenderContext
 {
-    GLuint positionAttribute;
     qreal retinaScale;
     int width;
     int height;
     std::function<QPointF(double, double)> wgs84ToScreen;
     std::function<void(int, int, const QString&)> renderText;
     std::function<void(int, int, const QString&, float)> renderTextWithAngle;
-    std::function<qreal(const QString&)> textWidth;
+    qreal textAscent;
+    qreal textDescent;
 };
 
 class MapLayer : public QObject
@@ -53,19 +52,15 @@ public:
     MapLayer& operator=(const MapLayer&) = delete;
 
     virtual void buildLayer(const MapProperty& baseProperty, int layerDepth = 0);
-    virtual void draw(const MapLayerRenderContext& context, bool linePass = false) const;
     virtual void drawText(const MapLayerRenderContext& context) const;
-    void releaseGpuResources();
-    void uploadPendingGeometry();
 
     LayerParser* parser() const { return m_parser; }
     std::uint64_t id() const { return m_id; }
+    FillMode fillMode() const { return m_fillMode; }
     bool isVisible() const { return m_id & m_displayMask; }
 
-    // The current geometry, published atomically (see the note below). The
-    // draw path reads this on the render thread while a worker thread may be
-    // publishing a new one, so it is an immutable heap object behind a
-    // std::atomic pointer rather than a mutable member.
+    // The scene-graph update reads this while a worker may publish a new
+    // geometry, so it is an immutable heap object behind an atomic pointer.
     //
     // Returns the shared_ptr by value so the caller holds a reference for as
     // long as it uses the geometry; this keeps the object alive even if a
@@ -79,18 +74,8 @@ public:
     QString m_fileName;
     QString m_layerName;
     LayerParser* m_parser;
-    GLuint m_VBO_ID[3];
 
 protected:
-    void uploadGeometry(GLenum usage);
-    void drawPrimitive(const MapLayerRenderContext& context) const;
-    void drawLines(const MapLayerRenderContext& context) const;
-
-    void drawPolygonRing(const MapLayerRenderContext& context, int index) const;
-    void drawRingsToStencil(const MapLayerRenderContext& context) const;
-    void drawRingsToColor(const MapLayerRenderContext& context) const;
-    void drawRingFilled(const MapLayerRenderContext& context) const;
-
     // ------------------------------------------------------------------
     // Geometry double-buffering (thread-safety)
     //
@@ -111,9 +96,6 @@ protected:
     const std::uint64_t& m_displayMask;
     TSDWindow& m_window;
     FillMode m_fillMode;
-    std::atomic<std::uint64_t> m_resourceGeneration{0};
-    std::atomic<bool> m_gpuDirty{false};
-    std::atomic<GLenum> m_gpuUsage{GL_STATIC_DRAW};
     QMutex m_workerMutex;
     QList<QThread*> m_workerThreads;
 
@@ -127,10 +109,6 @@ public:
     BaseMapLayer(const char* fileName, std::uint64_t id, std::uint64_t textId,
              LayerParser* parser, const std::uint64_t& displayMask, TSDWindow& window, FillMode fillMode = FillMode::Fill);
     void buildLayer(const MapProperty& baseProperty, int layerDepth = 0) override;
-    void draw(const MapLayerRenderContext& context, bool linePass = false) const override;
-
-private:
-    void drawFilled(const MapLayerRenderContext& context) const;
 };
 
 class StaticMapLayer : public MapLayer

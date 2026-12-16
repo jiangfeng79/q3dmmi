@@ -32,7 +32,11 @@ set(PROJECT_YEAR 2026)
 set(PROJECT_BIN_PATH ${CMAKE_BINARY_DIR}/bin)
 set(PROJECT_LIB_PATH ${CMAKE_BINARY_DIR}/lib)
 
-find_package(Qt6 COMPONENTS Widgets Quick Qml QuickWidgets REQUIRED)
+find_package(Qt6 COMPONENTS Widgets Quick Qml QuickWidgets ShaderTools REQUIRED)
+find_package(OpenGL REQUIRED)
+if(NOT TARGET OpenGL::GLU)
+    message(FATAL_ERROR "GLU is required for polygon tessellation.")
+endif()
 execute_process(
     COMMAND ${QT_QMAKE_EXECUTABLE} -query QT_INSTALL_BINS
     OUTPUT_VARIABLE QT_INSTALL_BINS

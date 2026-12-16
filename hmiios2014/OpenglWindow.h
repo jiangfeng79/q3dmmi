@@ -37,6 +37,7 @@ public:
     virtual void initialize();
 
     void renderSceneGraph(const QSize& size, qreal devicePixelRatio);
+    void sceneGraphFrameRendered(const QSizeF& size, qreal devicePixelRatio);
     void releaseSceneGraphResources();
     int width() const { return m_renderSize.isValid() ? m_renderSize.width() : QWindow::width(); }
     int height() const { return m_renderSize.isValid() ? m_renderSize.height() : QWindow::height(); }

@@ -1,69 +1,19 @@
-#include <QtMath>
 #include "TSDWindow.h"
 
-#include <QCoreApplication>
-#include <QDir>
+#include <QtMath>
+
+#include <QColor>
+#include <QFontMetricsF>
 #include <QPointF>
-#include <QPolygonF>
+#include <QQuickWindow>
+#include <QSGSimpleRectNode>
 #include <QVector>
 
-#include <cstdlib>
-#include <ctime>
-#include <random>
-#include <stdlib.h>  //or #include<cstdlib> for srand function.
-#include <time.h>    //or #include<ctime> for time function
+#include <cmath>
 
-#include "ebl.h"
-#include "compass.h"
 #include "geoTransform.h"
-#include "hmiios2014.h"
 #include "mrt.h"
-
-// screen position to map position
-// #define X_SCREEN_COORD_TO_MAP_COORD(X)
-// -m_fMapCenterDeltaX/m_property.scale+((X)-width()/2)/(m_property.scale*m_fScaleFactor) #define
-// Y_SCREEN_COORD_TO_MAP_COORD(Y) m_fMapCenterDeltaY/m_property.scale-((Y)-height()/2)/(m_property.scale*m_fScaleFactor)
-#define X_SCREEN_COORD_TO_MAP_COORD(X)                 \
-    -m_fMapCenterDeltaX / m_sgCoastal.m_property.scale \
-        + ((X) - width() / 2) / (m_sgCoastal.m_property.scale * m_fScaleFactor)
-#define Y_SCREEN_COORD_TO_MAP_COORD(Y)                \
-    m_fMapCenterDeltaY / m_sgCoastal.m_property.scale \
-        - ((Y) - height() / 2) / (m_sgCoastal.m_property.scale * m_fScaleFactor)
-
-// Note: the WGS84<->Mercator and metre/build map-space transforms now live in
-// geoTransform.h (shared with the layer parsers).
-
-// screen position to lat-long position
-#define X_SCREEN_COORD_TO_WGS84(X)                                                                   \
-    m_sgCoastal.m_property.centerX                                                                   \
-        - m_fMapCenterDeltaX / (m_sgCoastal.m_property.mapBuildScale * m_sgCoastal.m_property.scale) \
-        + ((X) - width() * devicePixelRatio() / 2)                                                   \
-              / (m_sgCoastal.m_property.mapBuildScale * m_sgCoastal.m_property.scale * m_fScaleFactor)
-#define Y_SCREEN_COORD_TO_WGS84(Y)                                                                   \
-    WGS84WEBMERCATOR_TO_WGS84(                                                                       \
-        m_sgCoastal.m_property.centerY                                                               \
-        + m_fMapCenterDeltaY / (m_sgCoastal.m_property.mapBuildScale * m_sgCoastal.m_property.scale) \
-        - ((Y) - height() * devicePixelRatio() / 2)                                                  \
-              / (m_sgCoastal.m_property.mapBuildScale * m_sgCoastal.m_property.scale * m_fScaleFactor))
-
-// lat-long position to screen position, for drawing text
-#define X_WGS84_COORD_TO_SCREEN_COORD(X)                                                                 \
-    width() * devicePixelRatio() / 2                                                                     \
-        + ((X) - m_sgCoastal.m_property.centerX                                                          \
-           + m_fMapCenterDeltaX / (m_sgCoastal.m_property.mapBuildScale * m_sgCoastal.m_property.scale)) \
-              * m_sgCoastal.m_property.scale * m_fScaleFactor * m_sgCoastal.m_property.mapBuildScale
-#define Y_WGS84_COORD_TO_SCREEN_COORD(Y)                                                                 \
-    height() * devicePixelRatio() / 2                                                                    \
-        - (WGS84_TO_WGS84WEBMERCATOR(Y) - m_sgCoastal.m_property.centerY                                 \
-           - m_fMapCenterDeltaY / (m_sgCoastal.m_property.mapBuildScale * m_sgCoastal.m_property.scale)) \
-              * m_sgCoastal.m_property.scale * m_fScaleFactor * m_sgCoastal.m_property.mapBuildScale
-
-#define X_WGS84_COORD_TO_MAP_COORD(X) ((X) - m_sgCoastal.m_property.centerX) * m_sgCoastal.m_property.mapBuildScale
-#define Y_WGS84_COORD_TO_MAP_COORD(Y) \
-    (WGS84_TO_WGS84WEBMERCATOR(Y) - m_sgCoastal.m_property.centerY) * m_sgCoastal.m_property.mapBuildScale
-
-// scale
-#define SCALE (m_sgCoastal.m_property.scale * m_fScaleFactor)
+#include "SceneGraphMapRenderer.h"
 
 static const std::uint64_t& mapDisplayMask(const std::shared_ptr<MapViewModel>& viewModel)
 {
@@ -73,16 +23,7 @@ static const std::uint64_t& mapDisplayMask(const std::shared_ptr<MapViewModel>& 
 
 TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flightTrackingService,
                      std::shared_ptr<MapViewModel> mapViewModel)
-        : m_vao(0),
-            m_program(0),
-      m_bgProgram(0),
-      m_lineProgram(0),
-      m_bgMouse(0),
-      m_bgMouseDelta(0),
-      m_bgResolution(0),
-      m_bgTime(0),
-      m_bgShaderId(1),
-      m_mapViewModel(mapViewModel),
+      : m_mapViewModel(mapViewModel),
       m_displayMask(mapDisplayMask(mapViewModel)),
       m_sgCoastal("./sgMap/singapore", COASTAL, COASTAL_TEXT, new ShapefileLayerParser("./sgMap/singapore"),
                   m_displayMask, *this),
@@ -122,16 +63,12 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
                       LiveMapLayer::LabelStyle::Bus, MapLayer::FillMode::Fill),
       m_sgBusWindshields(BUS_TRACKS_WINDSHIELD, BUS_TRACKS_TEXT, new BusLayerParser(BusLayerParser::VehicleWindshields),
                          m_displayMask, *this, LiveMapLayer::LabelStyle::Bus, MapLayer::FillMode::Fill),
-      m_mrt(nullptr),
-      m_mrtVBO(0),
-      m_eblVBO(0),
       m_shader(0),
       m_busInfoService(busInfoService),
       m_flightTrackingService(flightTrackingService)
 {
     Q_ASSERT(m_busInfoService);
     Q_ASSERT(m_flightTrackingService);
-    m_programSlots = {&m_program, &m_bgProgram, &m_lineProgram};
 
     m_baseLayers = {&m_sgCoastal, &m_sgManMade};
     m_staticLayers = {&m_sgMRT,       &m_sgAmenities, &m_sgLandUsages, &m_sgPlaces,  &m_sgBuilding,
@@ -168,379 +105,198 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
     // assert(bOK);
 }
 
-TSDWindow::~TSDWindow()
+TSDWindow::~TSDWindow() = default;
+
+QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuickWindow* quickWindow)
 {
-    free(m_mrt);
-}
-
-static bool checkGL(const char* stage)
-{
-    GLenum err = glGetError();
-    if (err != GL_NO_ERROR)
+    if (size.isEmpty() || !quickWindow)
     {
-        qWarning() << "GL error at" << stage << ":" << err;
-        return false;
-    }
-    return true;
-}
-
-void TSDWindow::initialize()
-{
-    m_program = new QOpenGLShaderProgram(this);
-
-    if (!m_program->addShaderFromSourceFile(QOpenGLShader::Vertex, QString(":/hmiios2014/vshader.glsl")))
-    {
-        qWarning() << "Vertex shader compile error:" << m_program->log();
-    }
-    if (!m_program->addShaderFromSourceFile(QOpenGLShader::Fragment, QString(":/hmiios2014/fshader.glsl")))
-    {
-        qWarning() << "Fragment shader compile error:" << m_program->log();
+        delete oldNode;
+        return nullptr;
     }
 
-    if (!m_program->link())
+    if (!m_sceneGraphPrepared)
     {
-        qWarning() << "Shader program link error:" << m_program->log();
-        return;
+        m_sgCoastal.buildLayer(m_sgCoastal.m_property, 0);
+        m_sgManMade.buildLayer(m_sgCoastal.m_property, 0);
+        for (StaticMapLayer* layer : m_staticLayers)
+        {
+            layer->buildLayer(m_sgCoastal.m_property, 0);
+        }
+        m_sceneGraphPrepared = true;
     }
-
-    m_posAttr = m_program->attributeLocation("posAttr");
-    m_matrixUniform = m_program->uniformLocation("matrix");
-    m_colorId = m_program->uniformLocation("color_id");
-
-    // Background (ShaderToy) shader: separate program, fullscreen triangle.
-    m_bgProgram = new QOpenGLShaderProgram(this);
-    if (!m_bgProgram->addShaderFromSourceFile(QOpenGLShader::Vertex, QString(":/hmiios2014/vshader.glsl")))
-    {
-        qWarning() << "Background vertex shader compile error:" << m_bgProgram->log();
-    }
-    if (!m_bgProgram->addShaderFromSourceFile(QOpenGLShader::Fragment, QString(":/hmiios2014/bgfshader.glsl")))
-    {
-        qWarning() << "Background fragment shader compile error:" << m_bgProgram->log();
-    }
-    if (!m_bgProgram->link())
-    {
-        qWarning() << "Background shader program link error:" << m_bgProgram->log();
-    }
-
-    m_bgMatrixUniform = m_bgProgram->uniformLocation("matrix");
-    m_bgMouse = m_bgProgram->uniformLocation("mouse");
-    m_bgMouseDelta = m_bgProgram->uniformLocation("mouseDelta");
-    m_bgResolution = m_bgProgram->uniformLocation("resolution");
-    m_bgTime = m_bgProgram->uniformLocation("time");
-    m_bgShaderId = m_bgProgram->uniformLocation("shader_id");
-
-    // Line shader: same three stages as m_program (vshader + gshader +
-    // fshader). The geometry shader expands each line segment into a filled
-    // quad so the line (SHPT_ARC) rings can be thickened beyond the driver's
-    // 1px glLineWidth limit. Only the uniforms the line pass actually uses are
-    // cached (matrix, color_id, resolution).
-    m_lineProgram = new QOpenGLShaderProgram(this);
-    if (!m_lineProgram->addShaderFromSourceFile(QOpenGLShader::Vertex, QString(":/hmiios2014/vshader.glsl")))
-    {
-        qWarning() << "Line vertex shader compile error:" << m_lineProgram->log();
-    }
-    if (!m_lineProgram->addShaderFromSourceFile(QOpenGLShader::Geometry, QString(":/hmiios2014/gshader.glsl")))
-    {
-        qWarning() << "Line geometry shader compile error:" << m_lineProgram->log();
-    }
-    if (!m_lineProgram->addShaderFromSourceFile(QOpenGLShader::Fragment, QString(":/hmiios2014/fshader.glsl")))
-    {
-        qWarning() << "Line fragment shader compile error:" << m_lineProgram->log();
-    }
-    if (!m_lineProgram->link())
-    {
-        qWarning() << "Line shader program link error:" << m_lineProgram->log();
-    }
-
-    m_lineMatrixUniform = m_lineProgram->uniformLocation("matrix");
-    m_lineColorId = m_lineProgram->uniformLocation("color_id");
-    m_lineResolution = m_lineProgram->uniformLocation("resolution");
-    m_lineTime = m_lineProgram->uniformLocation("time");
-
-    m_program->bind();
-    this->initializeOpenGLFunctions();
-    // Guard against re-initialization without an intervening resetGpuResources():
-    // orphaning the previous GL objects would leak them.
-    if (!m_vao)
-        this->glGenVertexArrays(1, &m_vao);
-    this->glBindVertexArray(m_vao);
-    if (!m_mrtVBO)
-        glGenBuffers(1, &m_mrtVBO);
-    if (!m_eblVBO)
-        glGenBuffers(1, &m_eblVBO);
-
-    for (BaseMapLayer* layer : m_baseLayers)
-    {
-        layer->buildLayer(m_sgCoastal.m_property, 0);
-    }
-    for (StaticMapLayer* layer : m_staticLayers)
-    {
-        layer->buildLayer(m_sgCoastal.m_property, 0);
-    }
-    if (!m_mrt)
-        m_mrt = (GLfloat*)malloc(sizeof(mrt));
-    for (int i = 0; i < sizeof(mrt) / sizeof(GLfloat) / 2; ++i)
-    {
-        m_mrt[i * 2] = X_WGS84_COORD_TO_MAP_COORD(mrt[i * 2]);
-        m_mrt[i * 2 + 1] = Y_WGS84_COORD_TO_MAP_COORD(mrt[i * 2 + 1]);
-    }
-
-    if (m_mrt && m_mrtVBO)
-    {
-        glBindBuffer(GL_ARRAY_BUFFER, m_mrtVBO);
-        glBufferData(GL_ARRAY_BUFFER, sizeof(mrt), m_mrt, GL_STATIC_DRAW);
-        glBindBuffer(GL_ARRAY_BUFFER, 0);
-    }
-}
-
-//! [5]
-void TSDWindow::render()
-{
-    const qreal retinaScale = devicePixelRatio();
-    glViewport(0, 0, width() * retinaScale, height() * retinaScale);
-    int w = width(), h = height();
-
-    glClearColor(0.05, 0.12, 0.25, 1.0);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glEnable(GL_BLEND);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-    glEnable(GL_MULTISAMPLE);
 
     rebuildLiveLayers();
+
+    QVector<MapLayer*> layers;
+    layers.reserve(m_baseLayers.size() + m_staticLayers.size() + m_liveLayers.size());
     for (MapLayer* layer : m_baseLayers)
-    {
-        layer->uploadPendingGeometry();
-    }
+        layers.append(layer);
     for (MapLayer* layer : m_staticLayers)
-    {
-        layer->uploadPendingGeometry();
-    }
+        layers.append(layer);
     for (MapLayer* layer : m_liveLayers)
-    {
-        layer->uploadPendingGeometry();
-    }
+        layers.append(layer);
 
-    GLfloat time = (GLfloat)clock() / (GLfloat)CLOCKS_PER_SEC;
-    GLfloat mouse[] = {(GLfloat)m_iMousePosX, (GLfloat)m_iMousePosY};
-    GLfloat mouseDelta[] = {(GLfloat)m_fMapCenterDeltaX * m_fScaleFactor, (GLfloat)m_fMapCenterDeltaY * m_fScaleFactor};
-    GLfloat resolution[] = {(GLfloat)w, (GLfloat)h};
-
-    QMatrix4x4 matrix;
-    matrix.ortho(-w / 2, w / 2, -h / 2, h / 2, -500.0, 500.0);
-    matrix.translate((m_fMapCenterDeltaX * m_fScaleFactor), -(m_fMapCenterDeltaY * m_fScaleFactor), 0);
-
+    const qreal now = static_cast<qreal>(clock()) / CLOCKS_PER_SEC;
+    qreal effectiveScale = m_sgCoastal.m_property.scale * m_fScaleFactor;
     if (m_mapViewModel->autoZoom())
     {
-        matrix.scale((abs(sin(time * 0.1))) * m_sgCoastal.m_property.scale * m_fScaleFactor);
+        effectiveScale *= qAbs(qSin(now * 0.1));
     }
-    else
-    {
-        matrix.scale(m_sgCoastal.m_property.scale * m_fScaleFactor);
-    }
+    const qreal rotationDegrees = qRadiansToDegrees(m_dRotationAngle)
+                                  + (m_mapViewModel->autoSwing() ? qSin(now) * 10.0 : 0.0);
 
-    matrix.rotate(qRadiansToDegrees(m_dRotationAngle), 0, 0, 1);
+    QMatrix4x4 mapMatrix;
+    mapMatrix.translate(size.width() / 2.0 + m_fMapCenterDeltaX * m_fScaleFactor,
+                        size.height() / 2.0 + m_fMapCenterDeltaY * m_fScaleFactor);
+    mapMatrix.scale(effectiveScale, -effectiveScale, 1.0);
+    mapMatrix.rotate(rotationDegrees, 0.0, 0.0, 1.0);
 
-    if (m_mapViewModel->autoSwing())
-    {
-        matrix.rotate(sin(time) * 10, 0, 0, 1);
-    }
+    QSGNode* root = SceneGraphMapRenderer::update(oldNode, layers, &m_sgWaterArea, size, mapMatrix, effectiveScale,
+                                                 m_mapViewModel->shaderToys(), quickWindow->effectiveDevicePixelRatio());
+    QSGNode* overlay = SceneGraphMapRenderer::overlayNode(root);
+    SceneGraphMapRenderer::clearOverlay(overlay);
+    overlay->appendChildNode(new QSGSimpleRectNode(QRectF(0, 0, 300, 80), QColor(5, 12, 25, 180)));
 
-    const qreal mapRotationDegrees = qRadiansToDegrees(m_dRotationAngle)
-                                     + (m_mapViewModel->autoSwing() ? qSin(time) * 10.0 : 0.0);
-    const qreal mapRotationRadians = qDegreesToRadians(mapRotationDegrees);
-    const qreal cosMapRotation = qCos(mapRotationRadians);
-    const qreal sinMapRotation = qSin(mapRotationRadians);
-    const QPointF viewportCenter(w * retinaScale / 2.0, h * retinaScale / 2.0);
-    const qreal mapScale = m_sgCoastal.m_property.scale * m_fScaleFactor * retinaScale;
-    const QPointF mapTranslation(m_fMapCenterDeltaX * m_fScaleFactor * retinaScale,
-                                 m_fMapCenterDeltaY * m_fScaleFactor * retinaScale);
-    const auto mapPointToScreen = [this, viewportCenter, mapScale, mapTranslation, cosMapRotation,
-                                   sinMapRotation](double longitude, double latitude) {
-        const qreal mapX = X_WGS84_COORD_TO_MAP_COORD(longitude);
-        const qreal mapY = Y_WGS84_COORD_TO_MAP_COORD(latitude);
-        const qreal rotatedMapX = mapX * cosMapRotation - mapY * sinMapRotation;
-        const qreal rotatedMapY = mapX * sinMapRotation + mapY * cosMapRotation;
-        return viewportCenter + mapTranslation + QPointF(rotatedMapX * mapScale, -rotatedMapY * mapScale);
+    const MapProperty& property = m_sgCoastal.m_property;
+    const auto mapPointToScreen = [&mapMatrix, &property](double longitude, double latitude) {
+        const qreal x = (longitude - property.centerX) * property.mapBuildScale;
+        const qreal mercatorY = WGS84_TO_WGS84WEBMERCATOR(latitude);
+        const qreal y = (mercatorY - property.centerY) * property.mapBuildScale;
+        const QVector3D screen = mapMatrix.map(QVector3D(x, y, 0.0f));
+        return QPointF(screen.x(), screen.y());
     };
 
+    QFont labelFont(QStringLiteral("Tahoma"));
+    labelFont.setPixelSize(12);
+    const QColor labelColor(255, 255, 255, 127);
+    const QFontMetricsF labelMetrics(labelFont);
     const MapLayerRenderContext layerContext = {
-        m_posAttr,
-        retinaScale,
-        w,
-        h,
+        1.0,
+        qCeil(size.width()),
+        qCeil(size.height()),
         mapPointToScreen,
-        [this](int x, int y, const QString& text) { renderText(x, y, text, QStringLiteral("Tahoma")); },
-        [this, mapRotationDegrees](int x, int y, const QString& text, float angle) {
-            renderText(x, y, text, QStringLiteral("Tahoma"), angle - mapRotationDegrees);
+        [overlay, quickWindow, labelFont, labelColor](int x, int y, const QString& text) {
+            SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, labelFont, labelColor);
         },
-        [this, retinaScale](const QString& text) {
-            return getCachedFont(QStringLiteral("Tahoma"), 12 * retinaScale, false)->metrics.horizontalAdvance(text);
-        }};
+        [overlay, quickWindow, labelFont, labelColor, rotationDegrees](int x, int y, const QString& text,
+                                                                       float angle) {
+            SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, labelFont, labelColor,
+                                           angle - rotationDegrees);
+        },
+        labelMetrics.ascent(),
+        labelMetrics.descent()};
 
-    // PASS 0: coastal and man-made shader layers, drawn before all other layers.
-    if (m_mapViewModel->shaderToys() && m_bgProgram && m_bgProgram->isLinked())
+    const auto renderLayerText = [&layerContext](MapLayer& layer) { layer.drawText(layerContext); };
+    if (effectiveScale > 0.6)
     {
-        m_bgProgram->bind();
-        m_bgProgram->setUniformValue(m_bgMatrixUniform, matrix);
-        m_bgProgram->setUniformValue(m_bgMouse, mouse[0] * retinaScale, -mouse[1] * retinaScale + resolution[1] / 2);
-        m_bgProgram->setUniformValue(m_bgMouseDelta, mouseDelta[0] * retinaScale, -mouseDelta[1] * retinaScale);
-        m_bgProgram->setUniformValue(m_bgResolution, resolution[0], resolution[1]);
-        m_bgProgram->setUniformValue(m_bgTime, time);
-        m_bgProgram->setUniformValue(m_bgShaderId, m_shader);
-        this->glBindVertexArray(m_vao);
-
-        for (MapLayer* layer : m_baseLayers)
-        {
-            layer->draw(layerContext);
-        }
-
-        m_bgProgram->release();
+        renderLayerText(m_sgBuilding);
+        renderLayerText(m_sgLandUsages);
+        renderLayerText(m_sgMotorWays);
+        renderLayerText(m_sgMainRoads);
+        renderLayerText(m_sgMinorRoads);
+        renderLayerText(m_sgMRT);
+    }
+    if (effectiveScale > 0.1)
+    {
+        renderLayerText(m_sgWaterArea);
+        renderLayerText(m_sgAmenities);
+        renderLayerText(m_sgPlaces);
+        renderLayerText(m_sgManMade);
+    }
+    renderLayerText(m_sgFlightMarkers);
+    renderLayerText(m_sgBusVehicles);
+    if (effectiveScale > 0.5)
+    {
+        renderLayerText(m_sgBusRouteLines);
+        renderLayerText(m_sgBusRouteLines2);
     }
 
-    m_program->bind();
-    m_program->setUniformValue(m_matrixUniform, matrix);
-
-    // Draw layers directly, without legacy display lists.
-    this->glBindVertexArray(m_vao);
-
-    const auto drawLayers = [this, &layerContext](const auto& layers) {
-        for (MapLayer* layer : layers)
-        {
-            m_program->setUniformValue(m_colorId, myLog2(layer->id()));
-            layer->draw(layerContext);
-        }
-    };
-    const auto drawBaseLayers = [this, &layerContext](const auto& layers) {
-        for (MapLayer* layer : layers)
-        {
-            if (!m_mapViewModel->shaderToys())
-            {
-                m_program->setUniformValue(m_colorId, myLog2(layer->id()));
-                layer->draw(layerContext);
-            }
-        }
-    };
-
-    drawBaseLayers(m_baseLayers);
-    drawLayers(m_staticLayers);
-    drawLayers(m_liveLayers);
-
-    // LINE PASS: draw all line (SHPT_ARC) rings with the dedicated line shader
-    // (m_lineProgram). The geometry shader expands each segment into a filled
-    // quad so lines are thickened beyond the driver's 1px glLineWidth limit.
-    // Drawn after the main polygon/point pass so roads and MRT lines sit on top
-    // of the polygon fills.
-    if (m_lineProgram && m_lineProgram->isLinked())
+    if (m_displayMask & MRT_POINT)
     {
-        m_lineProgram->bind();
-        m_lineProgram->setUniformValue(m_lineMatrixUniform, matrix);
-        m_lineProgram->setUniformValue(m_lineResolution, resolution[0], resolution[1]);
-        m_lineProgram->setUniformValue(m_lineTime, time);
-        this->glBindVertexArray(m_vao);
-
-        const auto drawLines = [this, &layerContext](const auto& layers) {
-            for (MapLayer* layer : layers)
-            {
-                m_lineProgram->setUniformValue(m_lineColorId, myLog2(layer->id()));
-                layer->draw(layerContext, true);
-            }
+        struct MrtPointGroup
+        {
+            int colorIndex;
+            int first;
+            int count;
         };
-        drawLines(m_baseLayers);
-        drawLines(m_staticLayers);
-        drawLines(m_liveLayers);
-
-        m_lineProgram->release();
-    }
-
-    m_program->bind();
-
-    // checkGL("before drawMRTStation");
-    drawMrtStations(*this, m_program, m_posAttr, m_colorId, m_mrtVBO, m_displayMask);
-    // checkGL("after drawMRTStation");
-
-    // The EBL is drawn in map space through `matrix`, which also carries the
-    // camera rotation (matrix.rotate() above). The screen->map macros ignore
-    // rotation, so without compensation the bearing origin/ring/line drift away
-    // from the cursor whenever the map is rotated or the view is transformed.
-    // Invert the rotation here so the EBL stays anchored to the mouse at any
-    // scale, pan or rotation. cosMapRotation/sinMapRotation already include the
-    // manual rotation angle plus any auto-swing.
-    const auto screenToMapCoord = [this, cosMapRotation, sinMapRotation](int sx, int sy) -> QPointF {
-        const qreal u = X_SCREEN_COORD_TO_MAP_COORD(sx);
-        const qreal v = Y_SCREEN_COORD_TO_MAP_COORD(sy);
-        return QPointF(u * cosMapRotation + v * sinMapRotation, -u * sinMapRotation + v * cosMapRotation);
-    };
-    const QPointF eblCenter = screenToMapCoord(m_iMouseInitX, m_iMouseInitY);
-    const QPointF eblMouse = screenToMapCoord(m_iMousePosX, m_iMousePosY);
-
-    EblRenderContext ctx{
-        this,
-        m_program,
-        m_colorId,
-        m_posAttr,
-        m_eblVBO,
-        m_uiMapOpMask == EBL,
-        m_iMousePosX,
-        m_iMousePosY,
-        m_iMouseInitX,
-        m_iMouseInitY,
-        float(eblMouse.x()),
-        float(eblMouse.y()),
-        m_bMouseIsPressing,
-        devicePixelRatio(),
-        [this](int px, int py, const QString& text, const QString& font) { renderText(px, py, text, font); },
-    };
-
-    drawEbl(ctx, float(eblCenter.x()), float(eblCenter.y()),
-            sqrt(m_iMouseDeltaX * m_iMouseDeltaX + m_iMouseDeltaY * m_iMouseDeltaY) / SCALE);
-    // checkGL("after drawEBL");
-
-    m_program->release();
-
-    // get mouse pos coord in map
-    float mapX = X_SCREEN_COORD_TO_WGS84(m_iMousePosX);
-    float mapY = Y_SCREEN_COORD_TO_WGS84(m_iMousePosY);
-
-    QString X = QString("%1").arg((mapX), 6, 'f', 6, QChar('0'));
-    QString Y = QString("%1").arg((mapY), 6, 'f', 6, QChar('0'));
-    QString qScale = QString("%1").arg((SCALE), 6, 'f', 6, QChar('0'));
-
-    m_inTextFrame = true;
-
-    {
-        bool shared = false;
-        QPainter* painter = activeTextPainter(shared);
-        if (painter)
+        static constexpr MrtPointGroup groups[] = {
+            {5, 0, 29}, {3, 29, 25}, {5, 54, 3}, {9, 57, 16}, {7, 73, 31}, {7, 104, 3}, {19, 107, 35}, {21, 142, 31},
+        };
+        for (const MrtPointGroup& group : groups)
         {
-            drawCompass(*painter, width(), devicePixelRatio(), mapRotationDegrees);
-            if (!shared)
+            QVector<QPointF> points;
+            points.reserve(group.count);
+            for (int i = group.first; i < group.first + group.count; ++i)
             {
-                painter->end();
+                points.append(mapPointToScreen(mrt[i * 2], mrt[i * 2 + 1]));
             }
+            SceneGraphMapRenderer::addPoints(overlay, points, SceneGraphMapRenderer::layerColor(group.colorIndex), 12.0);
         }
     }
 
-    renderShape(QRect(0, 0, 300 * retinaScale, 80 * retinaScale));
-    renderText(10, 18 * retinaScale, QString("Coord: [%1,%2]").arg(X).arg(Y));
-    renderText(10, 36 * retinaScale, QString("Scale: [%1]").arg(qScale));
-    renderText(10, 54 * retinaScale, QString("1 NM:  "));
-    QVector<QPointF> scaleLine;
-    scaleLine.append(QPointF(84 * retinaScale, 54 * retinaScale));
-    scaleLine.append(QPointF(84 * retinaScale + 1852 * SCALE * retinaScale, 54 * retinaScale));
-    drawLines(scaleLine);
-
-    renderText(10, 72 * retinaScale, QString("Refresh Rate: %1").arg(m_fps, 4, 10, QChar(' ')));
-
-    if ((m_displayMask & MRT_POINT_TEXT) && SCALE > 0.5)
+    const qreal compassRadius = 46.0;
+    const QPointF compassCenter(size.width() - 60.0, 60.0);
+    QVector<QPointF> compassCircle;
+    for (int i = 0; i <= 48; ++i)
     {
-        for (int i = 0; i < sizeof(mrt) / sizeof(GLfloat) / 2; ++i)
+        const qreal angle = qreal(i) * 6.28318530717958647692 / 48.0;
+        compassCircle.append(compassCenter + QPointF(qCos(angle) * compassRadius, qSin(angle) * compassRadius));
+    }
+    SceneGraphMapRenderer::addPolyline(overlay, compassCircle, QColor(235, 235, 235, 210), 2.0);
+    auto rotateCompassPoint = [compassCenter, rotationDegrees](const QPointF& point) {
+        const qreal radians = qDegreesToRadians(-rotationDegrees);
+        const QPointF relative = point - compassCenter;
+        return compassCenter + QPointF(relative.x() * qCos(radians) - relative.y() * qSin(radians),
+                                       relative.x() * qSin(radians) + relative.y() * qCos(radians));
+    };
+    QVector<QPointF> compassArrow = {
+        compassCenter + QPointF(0, -compassRadius + 8), compassCenter + QPointF(-6, 8),
+        compassCenter + QPointF(0, 4), compassCenter + QPointF(6, 8)};
+    for (QPointF& point : compassArrow)
+        point = rotateCompassPoint(point);
+    SceneGraphMapRenderer::addPolygon(overlay, compassArrow, QColor(235, 75, 75, 230));
+    SceneGraphMapRenderer::addText(overlay, quickWindow, compassCenter + QPointF(0, -compassRadius + 20),
+                                   QStringLiteral("N"), labelFont, QColor(255, 255, 255, 230));
+    SceneGraphMapRenderer::addText(overlay, quickWindow, compassCenter + QPointF(0, compassRadius - 5),
+                                   QStringLiteral("S"), labelFont, QColor(255, 255, 255, 230));
+    QFont headingFont(QStringLiteral("Tahoma"));
+    headingFont.setPixelSize(10);
+    SceneGraphMapRenderer::addText(
+        overlay, quickWindow, compassCenter + QPointF(0, compassRadius + 16),
+        QStringLiteral("%1°").arg(std::fmod(rotationDegrees + 360.0, 360.0), 0, 'f', 0), headingFont,
+        QColor(255, 255, 255, 230));
+
+    QFont hudFont(QStringLiteral("Courier New"));
+    hudFont.setPixelSize(16);
+    hudFont.setBold(true);
+    auto addHudText = [overlay, quickWindow, &hudFont](int x, int y, const QString& text) {
+        SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, hudFont,
+                                       QColor(255, 255, 255, 127));
+    };
+
+    const QMatrix4x4 inverseMap = mapMatrix.inverted();
+    const QVector3D cursorMap = inverseMap.map(QVector3D(m_iMousePosX, m_iMousePosY, 0.0f));
+    const qreal mapLongitude = property.centerX + cursorMap.x() / property.mapBuildScale;
+    const qreal mapLatitude = WGS84WEBMERCATOR_TO_WGS84(property.centerY + cursorMap.y() / property.mapBuildScale);
+    addHudText(10, 18, QString("Coord: [%1,%2]").arg(mapLongitude, 6, 'f', 6, QChar('0'))
+                                                 .arg(mapLatitude, 6, 'f', 6, QChar('0')));
+    addHudText(10, 36, QString("Scale: [%1]").arg(effectiveScale, 6, 'f', 6, QChar('0')));
+    addHudText(10, 54, QStringLiteral("1 NM:"));
+    SceneGraphMapRenderer::addPolyline(
+        overlay, {QPointF(84, 54), QPointF(84 + 1852 * effectiveScale, 54)}, QColor(255, 255, 255, 127), 1.0);
+    addHudText(10, 72, QString("Refresh Rate: %1").arg(m_fps, 4, 10, QChar(' ')));
+
+    if ((m_displayMask & MRT_POINT_TEXT) && effectiveScale > 0.5)
+    {
+        constexpr int stationCount = sizeof(mrt) / sizeof(float) / 2;
+        for (int i = 0; i < stationCount; ++i)
         {
             const QPointF point = mapPointToScreen(mrt[i * 2], mrt[i * 2 + 1]);
-            int x = point.x();
-            int y = point.y();
-            if (x > 0 && x < width() * retinaScale && y > 0 && y < height() * retinaScale)
+            if (QRectF(QPointF(0, 0), size).contains(point))
             {
-                renderText(x + 7, y + 5, QString(mrt_name[i]), QString("Tahoma"));
+                SceneGraphMapRenderer::addText(overlay, quickWindow, point + QPointF(7, 5),
+                                               QString::fromLatin1(mrt_name[i]), labelFont, labelColor);
             }
         }
     }
@@ -553,67 +309,52 @@ void TSDWindow::render()
         int pointCount = 0;
         for (const BusRoute& route : activeRoutes)
         {
-            for (const RouteStop& rstop : route.stops)
+            for (const RouteStop& stop : route.stops)
             {
-                if (rstop.stop.latitude != 0.0 || rstop.stop.longitude != 0.0)
-                {
+                if (stop.stop.latitude != 0.0 || stop.stop.longitude != 0.0)
                     ++pointCount;
-                }
             }
         }
-
-        renderText(10, 100 * retinaScale, QString("Bus Route: %1 (%2 stops)").arg(currentBusNo).arg(pointCount));
+        addHudText(10, 100, QString("Bus Route: %1 (%2 stops)").arg(currentBusNo).arg(pointCount));
     }
-
     if ((m_displayMask & BUS_TRACKS) && !currentSnapshot.busStopCode.isEmpty())
     {
-        renderText(10, 120 * retinaScale,
+        addHudText(10, 120,
                    QString("Bus Track Stop: %1 (%2 services, Updated %3)")
                        .arg(currentSnapshot.busStopCode)
                        .arg(currentSnapshot.services.size())
-                       .arg(currentSnapshot.lastUpdated.toString("hh:mm:ss")));
+                       .arg(currentSnapshot.lastUpdated.toString(QStringLiteral("hh:mm:ss"))));
     }
 
-    if (SCALE > 0.6)
+    if (m_uiMapOpMask == EBL)
     {
-        m_sgBuilding.drawText(layerContext);
-        m_sgLandUsages.drawText(layerContext);
-        m_sgMotorWays.drawText(layerContext);
-        m_sgMainRoads.drawText(layerContext);
-        m_sgMinorRoads.drawText(layerContext);
-        m_sgMRT.drawText(layerContext);
+        const QPointF center(m_iMouseInitX, m_iMouseInitY);
+        const qreal radius = std::hypot(qreal(m_iMouseDeltaX), qreal(m_iMouseDeltaY));
+        QVector<QPointF> circle{center};
+        QVector<QPointF> outline;
+        for (int i = 0; i <= 64; ++i)
+        {
+            const qreal angle = qreal(i) * 6.28318530717958647692 / 64.0;
+            const QPointF point = center + QPointF(qCos(angle) * radius, qSin(angle) * radius);
+            circle.append(point);
+            outline.append(point);
+        }
+        SceneGraphMapRenderer::addPolygon(overlay, circle, SceneGraphMapRenderer::layerColor(16));
+        SceneGraphMapRenderer::addPolyline(overlay, outline, SceneGraphMapRenderer::layerColor(3), 1.0);
+        if (m_bMouseIsPressing)
+        {
+            SceneGraphMapRenderer::addPolyline(overlay, {center, QPointF(m_iMousePosX, m_iMousePosY)},
+                                               SceneGraphMapRenderer::layerColor(3), 1.0);
+            const qreal angle = std::atan2(qreal(m_iMousePosY - m_iMouseInitY),
+                                           qreal(m_iMousePosX - m_iMouseInitX)) * 180.0
+                                / 3.14159265358979323846 + 90.0;
+            addHudText(m_iMousePosX + 15, m_iMousePosY + 20,
+                       QString("Angle: %1, Dist: %2").arg(angle, 5, 'f', 1, QChar('0'))
+                                                     .arg(radius, 6, 'f', 1, QChar('0')));
+        }
     }
-
-    if (SCALE > 0.1)
-    {
-        m_sgWaterArea.drawText(layerContext);
-        m_sgAmenities.drawText(layerContext);
-        m_sgPlaces.drawText(layerContext);
-        m_sgManMade.drawText(layerContext);
-    }
-
-    // Live airflight callsign labels (callsign + altitude on two lines, to
-    // the right of each marker). The trails and markers are drawn in the
-    // polygon/line passes above.
-    m_sgFlightMarkers.drawText(layerContext);
-
-    // Live bus arrival labels (service, ETA, load, type) generated by the
-    // vehicle parser and drawn through the normal map-layer text pass.
-    m_sgBusVehicles.drawText(layerContext);
-
-    // Bus route labels (direction, description, stop code) generated by the
-    // route-stop parser. Only shown when zoomed in, to avoid clutter.
-    if (SCALE > 0.5)
-    {
-        m_sgBusRouteLines.drawText(layerContext);
-        m_sgBusRouteLines2.drawText(layerContext);
-    }
-
-    m_inTextFrame = false;
 
     ++m_fpsCounter;
-
-    // smooth speed
     if (m_fMotionSpeed > 0)
     {
         m_fMapCenterDeltaX += m_fMotionSpeed / 50 * cos(m_fMotionDir);
@@ -623,8 +364,10 @@ void TSDWindow::render()
         m_fMotionSpeed -= 50 / m_fScaleFactor;
         emit cameraChanged();
     }
+
+    sceneGraphFrameRendered(size, quickWindow->effectiveDevicePixelRatio());
+    return root;
 }
-//! [5]
 
 void TSDWindow::updateFlightLayers()
 {
@@ -641,11 +384,8 @@ void TSDWindow::updateFlightLayers()
     m_sgFlightMarkers.markDirty();
 }
 
-// Rebuild the live flight layers (trails + markers) from the latest tracking
-// table and upload them to the GPU. Called from render() (where the GL context
-// is current) whenever the tracking table has changed. The base property is the
-// coastal layer's, so the flight geometry lands in the same map space as the
-// rest of the map.
+// Rebuild the live flight layers from the latest tracking table. The base
+// property is the coastal layer's, so live geometry shares the same map space.
 void TSDWindow::rebuildLiveLayers()
 {
     for (LiveMapLayer* layer : m_liveLayers)
@@ -664,53 +404,6 @@ void TSDWindow::selectShader(uint shaderId)
 {
     m_shader = shaderId;
     qDebug() << "set shader to " << shaderId;
-}
-
-void TSDWindow::resetGpuResources()
-{
-    qDebug() << "resetGpuResources ";
-
-    // Called while Qt Quick's scene-graph context is current, before it is
-    // invalidated. GL objects must be released before that context goes away.
-
-    // Shader programs are parented to this window, but released here while
-    // their GL context is still current.
-    for (QOpenGLShaderProgram** programSlot : m_programSlots)
-    {
-        delete *programSlot;
-        *programSlot = nullptr;
-    }
-
-    // Raw GL objects.
-    if (m_vao)
-    {
-        this->glDeleteVertexArrays(1, &m_vao);
-        m_vao = 0;
-    }
-    if (m_mrtVBO)
-    {
-        glDeleteBuffers(1, &m_mrtVBO);
-        m_mrtVBO = 0;
-    }
-    if (m_eblVBO)
-    {
-        glDeleteBuffers(1, &m_eblVBO);
-        m_eblVBO = 0;
-    }
-
-    // MRT station data (reallocated by initialize()).
-    free(m_mrt);
-    m_mrt = nullptr;
-
-    for (BaseMapLayer* layer : m_baseLayers)
-        layer->releaseGpuResources();
-    for (StaticMapLayer* layer : m_staticLayers)
-        layer->releaseGpuResources();
-    for (LiveMapLayer* layer : m_liveLayers)
-    {
-        layer->releaseGpuResources();
-        layer->markDirty();
-    }
 }
 
 void TSDWindow::rebuildBusRouteLayers()

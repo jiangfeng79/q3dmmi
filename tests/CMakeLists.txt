@@ -41,6 +41,60 @@ target_include_directories(mapViewModelTests PRIVATE "${PROJECT_SOURCE_DIR}/hmii
 target_link_libraries(mapViewModelTests PRIVATE Qt6::Core)
 add_test(NAME mapViewModelTests COMMAND mapViewModelTests)
 
+add_executable(polygonTessellationTests
+    polygonTessellationTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/polygonTessellator.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/SceneGraphGeometry.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/SceneGraphMapRenderer.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/WaterMaterial.cpp"
+)
+target_include_directories(polygonTessellationTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(polygonTessellationTests PRIVATE OpenGL::GLU Qt6::Quick)
+qt_add_shaders(polygonTessellationTests water_test_shaders
+    PREFIX "/hmiios2014/shaders"
+    BASE "${PROJECT_SOURCE_DIR}/hmiios2014/shaders"
+    BATCHABLE
+    FILES "${PROJECT_SOURCE_DIR}/hmiios2014/shaders/water.vert"
+          "${PROJECT_SOURCE_DIR}/hmiios2014/shaders/water.frag"
+)
+if(SHAPELIB_FOUND)
+    target_sources(polygonTessellationTests PRIVATE
+        "${PROJECT_SOURCE_DIR}/hmiios2014/layerParser.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/dbfReader.cpp"
+    )
+    target_include_directories(polygonTessellationTests PRIVATE "${SHAPELIB_INCLUDE_DIR}")
+    target_link_libraries(polygonTessellationTests PRIVATE Qt6::Core Qt6::Gui Qt6::Quick "${SHAPELIB_LIBRARY}")
+    target_compile_definitions(polygonTessellationTests PRIVATE POLYGON_TESSELLATION_MAP_TEST)
+endif()
+add_test(NAME polygonTessellationTests COMMAND polygonTessellationTests)
+set_tests_properties(polygonTessellationTests PROPERTIES TIMEOUT 90)
+if(SHAPELIB_FOUND)
+    set_tests_properties(polygonTessellationTests PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    add_test(NAME sceneGraphWaterRenderTests COMMAND polygonTessellationTests --scene-graph)
+    set_tests_properties(sceneGraphWaterRenderTests PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        ENVIRONMENT "QSG_RHI_BACKEND=opengl"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90)
+    if(NOT WIN32)
+        set_tests_properties(sceneGraphWaterRenderTests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=opengl")
+    endif()
+    add_test(NAME waterEffectRenderTests COMMAND polygonTessellationTests --water-effect)
+    set_tests_properties(waterEffectRenderTests PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        ENVIRONMENT "QSG_RHI_BACKEND=opengl"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90)
+    if(NOT WIN32)
+        set_tests_properties(waterEffectRenderTests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=opengl")
+    endif()
+endif()
+
 add_executable(appConfigServiceTests
     appConfigServiceTests.cpp
     "${PROJECT_SOURCE_DIR}/hmiios2014/AppConfigService.cpp"
@@ -97,15 +151,43 @@ if(SHAPELIB_FOUND)
 
     add_executable(flightTrailRenderTests
         flightTrailRenderTests.cpp
-        "${PROJECT_SOURCE_DIR}/hmiios2014/hmiios2014.qrc"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/BusInfoService.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/FlightTrackingService.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/MapLayer.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/MapViewModel.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/OpenglWindow.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/SceneGraphGeometry.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/SceneGraphMapRenderer.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TSDWindow.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/WaterMaterial.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/busLayerParser.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/busRoute.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/busTracker.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/dbfReader.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/flightLayerParser.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/flightTracker.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/layerParser.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/polygonTessellator.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/roadGraph.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
     )
-    target_link_libraries(flightTrailRenderTests PRIVATE Qt6::Gui Qt6::OpenGL)
+    target_include_directories(flightTrailRenderTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014" "${SHAPELIB_INCLUDE_DIR}")
+    target_link_libraries(flightTrailRenderTests PRIVATE Qt6::Widgets Qt6::Quick Qt6::Network Qt6::OpenGL
+        OpenGL::GLU "${SHAPELIB_LIBRARY}")
+    qt_add_shaders(flightTrailRenderTests water_trail_test_shaders
+        PREFIX "/hmiios2014/shaders"
+        BASE "${PROJECT_SOURCE_DIR}/hmiios2014/shaders"
+        BATCHABLE
+        FILES "${PROJECT_SOURCE_DIR}/hmiios2014/shaders/water.vert"
+              "${PROJECT_SOURCE_DIR}/hmiios2014/shaders/water.frag"
+    )
     add_test(NAME flightTrailRenderTests COMMAND flightTrailRenderTests)
     set_tests_properties(flightTrailRenderTests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hmiios2014"
+        ENVIRONMENT "QSG_RHI_BACKEND=opengl"
         SKIP_RETURN_CODE 77
+        TIMEOUT 90
     )
-
     add_executable(roadGraphTests
         roadGraphTests.cpp
         "${PROJECT_SOURCE_DIR}/hmiios2014/roadGraph.cpp"

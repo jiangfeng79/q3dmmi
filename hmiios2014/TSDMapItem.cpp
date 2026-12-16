@@ -4,67 +4,24 @@
 #include <QHoverEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QOpenGLFramebufferObject>
-#include <QOpenGLFramebufferObjectFormat>
-#include <QQuickOpenGLUtils>
+#include <QSGNode>
 #include <QQuickWindow>
-#include <QSurfaceFormat>
 #include <QWheelEvent>
 
-#include "OpenglWindow.h"
 #include "TSDWindow.h"
 
-namespace
-{
-class TSDFramebufferRenderer final : public QQuickFramebufferObject::Renderer
-{
-public:
-    void synchronize(QQuickFramebufferObject* item) override
-    {
-        auto* mapItem = static_cast<TSDMapItem*>(item);
-        m_renderer = mapItem->renderer();
-        m_size = QSize(qRound(mapItem->width()), qRound(mapItem->height()));
-        m_devicePixelRatio = mapItem->window() ? mapItem->window()->effectiveDevicePixelRatio() : 1.0;
-    }
-
-    void render() override
-    {
-        if (m_renderer)
-        {
-            m_renderer->renderSceneGraph(m_size, m_devicePixelRatio);
-        }
-        QQuickOpenGLUtils::resetOpenGLState();
-    }
-
-protected:
-    QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override
-    {
-        QOpenGLFramebufferObjectFormat format;
-        format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-        format.setSamples(QSurfaceFormat::defaultFormat().samples());
-        return new QOpenGLFramebufferObject(size, format);
-    }
-
-private:
-    QPointer<TSDWindow> m_renderer;
-    QSize m_size;
-    qreal m_devicePixelRatio = 1.0;
-};
-}
-
 TSDMapItem::TSDMapItem(QQuickItem* parent)
-    : QQuickFramebufferObject(parent)
+    : QQuickItem(parent)
 {
-    setMirrorVertically(true);
+    setFlag(ItemHasContents, true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setFlag(ItemIsFocusScope, true);
-    connect(this, &QQuickItem::windowChanged, this, &TSDMapItem::setQuickWindow);
 }
 
-QQuickFramebufferObject::Renderer* TSDMapItem::createRenderer() const
+TSDWindow* TSDMapItem::renderer() const
 {
-    return new TSDFramebufferRenderer;
+    return m_renderer;
 }
 
 void TSDMapItem::setRenderer(TSDWindow* renderer)
@@ -86,22 +43,14 @@ void TSDMapItem::setRenderer(TSDWindow* renderer)
     update();
 }
 
-void TSDMapItem::setQuickWindow(QQuickWindow* window)
+QSGNode* TSDMapItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
 {
-    if (m_connectedWindow)
+    if (!m_renderer || !window())
     {
-        disconnect(m_connectedWindow, &QQuickWindow::sceneGraphInvalidated, this, nullptr);
+        delete oldNode;
+        return nullptr;
     }
-    m_connectedWindow = window;
-    if (m_connectedWindow)
-    {
-        connect(m_connectedWindow, &QQuickWindow::sceneGraphInvalidated, this, [this] {
-            if (m_renderer)
-            {
-                m_renderer->releaseSceneGraphResources();
-            }
-        }, Qt::DirectConnection);
-    }
+    return m_renderer->updateSceneGraph(oldNode, QSizeF(width(), height()), window());
 }
 
 void TSDMapItem::hoverMoveEvent(QHoverEvent* event)

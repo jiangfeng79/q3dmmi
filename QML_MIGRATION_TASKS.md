@@ -37,14 +37,14 @@ Estimated effort: **8–14 weeks** for one full-time developer, assuming functio
 
 ## 4. Integrate the C++ map renderer — 2–4 weeks
 
-- [x] Replace the native `QWindow` container with a `QQuickFramebufferObject` item so the map is composited in the Qt Quick scene.
+- [x] Replace the standalone map surface with a `QQuickItem` that contributes map geometry to the Qt Quick scene graph.
 - [x] Connect the QML host to the renderer, services, and view-model camera/layer/rendering controls.
 - [x] Forward mouse, wheel, and numeric-key input to the renderer and use the Quick item size for rendering.
-- [ ] Verify OpenGL context creation, resource cleanup/recreation, and vsync behavior with Qt Quick.
+- [ ] Verify scene-graph resource lifecycle, resizing/high-DPI behavior, and vsync behavior with Qt Quick.
 - [ ] Check rendering performance and visual parity with large map datasets and live overlays.
-- [ ] Rewrite the layer drawing pipeline to use native Qt Quick scene-graph geometry/material nodes instead of the legacy OpenGL renderer.
+- [x] Rewrite map-layer geometry drawing to use Qt Quick scene-graph geometry/material nodes instead of OpenGL VBO drawing.
 
-> The framebuffer integration removes the separate map GL window, but still invokes the existing OpenGL drawing code. It is an intermediate scene-graph integration, not completion of the native scene-graph renderer rewrite. Vsync changes request a swap interval on the native Qt Quick view, recreating its surface at runtime; the graphics backend, driver, or compositor may override the request. When Vsync is enabled, map updates wait for the view's swap signal. The displayed render FPS measures map renders, not frames physically displayed.
+> The map item now builds cached per-layer scene-graph geometry nodes. GLU tessellates polygon contours with odd-even winding (equivalent to fan-triangle parity away from rasterization boundaries); `Substract` layers combine all rings before fill, while `Fill` layers accumulate per-ring fills. Large meshes are split at primitive boundaries to fit Qt's 16-bit batch indices. The Shader Toys toggle enables animated ocean and inland-water shading. Exact legacy stencil and translucent overlap behavior, performance, and full visual parity are not yet certified. Vsync changes request a swap interval on the Qt Quick view, but the graphics backend, driver, or compositor may override the request. When enabled, map updates wait for the view's swap signal. The displayed render FPS measures map renders, not frames physically displayed.
 
 > If the renderer must be rewritten to use Qt Quick's scene graph rather than integrated as a C++ component, budget **an additional 3–6 weeks**.
 

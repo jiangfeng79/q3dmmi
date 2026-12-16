@@ -7,10 +7,6 @@
 #include <QLabel>
 #include <QMatrix4x4>
 #include <QMouseEvent>
-#include <QOpenGLBuffer>
-#include <QOpenGLPaintDevice>
-#include <QOpenGLShaderProgram>
-#include <QOpenGLVertexArrayObject>
 #include <QPainter>
 #include <QScreen>
 #include <qmath.h>
@@ -30,6 +26,9 @@
 #include "busTracker.h"
 #include "flightLayerParser.h"
 #include "roadGraph.h"
+
+class QQuickWindow;
+class QSGNode;
 
 class TSDWindow : public OpenglWindow
 {
@@ -99,49 +98,18 @@ public:
     TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flightTrackingService,
               std::shared_ptr<MapViewModel> mapViewModel);
     ~TSDWindow();
-    void initialize();
-    void render();
+    QSGNode* updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuickWindow* quickWindow);
 
     void centerMap();
 
 protected:
-    // Release all GL resources + CPU-side layer data so initialize() can run
-    // again after the context is recreated (e.g. vsync toggle).
-    void resetGpuResources() override;
     virtual void selectShader(uint shaderId);
 
 private:
-    GLuint m_vao;
-    GLuint m_shader;
-    GLuint m_mrtVBO;
-    GLuint m_eblVBO;
-
-    QOpenGLShaderProgram* m_program;
-    std::array<QOpenGLShaderProgram**, 3> m_programSlots;
-    GLuint m_posAttr;
-    GLuint m_matrixUniform;
-    GLuint m_colorId;
-
-    // Background (ShaderToy) shader, drawn as a fullscreen pass before the map.
-    QOpenGLShaderProgram* m_bgProgram;
-    GLuint m_bgMatrixUniform;
-    GLuint m_bgMouse;
-    GLuint m_bgMouseDelta;
-    GLuint m_bgResolution;
-    GLuint m_bgTime;
-    GLuint m_bgShaderId;
-
-    // Line shader: separate program (vshader + gshader + fshader) used to draw
-    // the line (SHPT_ARC) rings. The geometry shader expands each segment into
-    // a filled quad so lines can be thickened beyond the driver's 1px limit.
-    QOpenGLShaderProgram* m_lineProgram;
-    GLuint m_lineMatrixUniform;
-    GLuint m_lineColorId;
-    GLuint m_lineResolution;
-    GLuint m_lineTime;
-
+    uint m_shader = 0;
     std::shared_ptr<MapViewModel> m_mapViewModel;
     const std::uint64_t& m_displayMask;
+    bool m_sceneGraphPrepared = false;
 
     BaseMapLayer m_sgCoastal;
     BaseMapLayer m_sgManMade;
@@ -176,8 +144,6 @@ private:
     QVector<LiveMapLayer*> m_liveLayers;
     QVector<LiveMapLayer*> m_busRouteLayers;
     QVector<LiveMapLayer*> m_busArrivalTimeLayers;
-
-    GLfloat* m_mrt;
 
     BusInfoService* m_busInfoService;
     FlightTrackingService* m_flightTrackingService;

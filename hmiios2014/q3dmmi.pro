@@ -21,9 +21,12 @@ SOURCES += \
     BusInfoService.cpp \
     FlightTrackingService.cpp \
     PresentationWindow.cpp \
+    SceneGraphGeometry.cpp \
+    SceneGraphMapRenderer.cpp \
     TSDMapItem.cpp \
     OpenglWindow.cpp \
     TSDWindow.cpp \
+    WaterMaterial.cpp \
     busLayerParser.cpp \
     dbfReader.cpp \
     flightLayerParser.cpp \
@@ -33,6 +36,7 @@ SOURCES += \
     main.cpp \
     shpReader.cpp \
     MapLayer.cpp \
+    polygonTessellator.cpp \
     roadGraph.cpp \
     ../build/generated/appConfig/appConfig.cpp \
     ../build/generated/appConfig/appConfigView.cpp
@@ -43,9 +47,10 @@ HEADERS += \
     FlightTrackingService.h \
     MapViewModel.h \
     PresentationWindow.h \
+    SceneGraphGeometry.h \
+    SceneGraphMapRenderer.h \
     TSDMapItem.h \
-    compass.h \
-    ebl.h \
+    WaterMaterial.h \
     OpenglWindow.h \
     TSDWindow.h \
     busLayerParser.h \
@@ -61,6 +66,7 @@ HEADERS += \
     mrt.h \
     shpReader.h \
     MapLayer.h \
+    polygonTessellator.h \
     WorkerEntry.h \
     roadGraph.h \
     ../build/generated/appConfig/appConfig.h \
@@ -97,18 +103,49 @@ win32 {
         exists($$SHAPELIB_DIR/libshp.a): LIBS += -L$$SHAPELIB_DIR -lshp
         else:exists($$SHAPELIB_DIR/shapelib.lib): LIBS += -L$$SHAPELIB_DIR -lshapelib
         else:exists($$SHAPELIB_DIR/shp.lib): LIBS += -L$$SHAPELIB_DIR -lshp
+        else: LIBS += -lshp
     }
-    LIBS += -lopengl32
+    else: LIBS += -lshp
+    LIBS += -lopengl32 -lglu32
 }
 else:unix {
     exists(/usr/local/include/shapelib/shapefil.h) {
         INCLUDEPATH += /usr/local/include/shapelib
     }
-    exists(/usr/local/lib/libshp.so): LIBS += -L/usr/local/lib -lshp
+    exists(/usr/local/lib/libshp.so): LIBS += -L/usr/local/lib
+    LIBS += -lshp
+    macx: LIBS += -framework OpenGL
+    else: LIBS += -lGLU
 }
 
+# Compile and embed the same batchable shaders and resource paths as CMake.
+WATER_SHADER_BUILD = release
+CONFIG(debug, debug|release): WATER_SHADER_BUILD = debug
+WATER_SHADER_QRC = $$OUT_PWD/water_shaders_$${WATER_SHADER_BUILD}.qrc
+WATER_SHADER_VERT_QSB = water_$${WATER_SHADER_BUILD}.vert.qsb
+WATER_SHADER_FRAG_QSB = water_$${WATER_SHADER_BUILD}.frag.qsb
+WATER_SHADER_VERT = $$PWD/shaders/water.vert
+WATER_SHADER_FRAG = $$PWD/shaders/water.frag
+WATER_SHADER_QRC_CONTENT = \
+    "<RCC>" \
+    "  <qresource prefix=\"/hmiios2014/shaders\">" \
+    "    <file alias=\"water.vert.qsb\">$${WATER_SHADER_VERT_QSB}</file>" \
+    "    <file alias=\"water.frag.qsb\">$${WATER_SHADER_FRAG_QSB}</file>" \
+    "  </qresource>" \
+    "</RCC>"
+!write_file($$WATER_SHADER_QRC, WATER_SHADER_QRC_CONTENT): error(Cannot write water shader resource file)
+WATER_SHADER_RESOURCES = $$WATER_SHADER_QRC
+water_shaders.input = WATER_SHADER_RESOURCES
+water_shaders.output = $$OUT_PWD/qrc_water_shaders_$${WATER_SHADER_BUILD}.cpp
+water_shaders.variable_out = SOURCES
+water_shaders.depends = $$WATER_SHADER_VERT $$WATER_SHADER_FRAG
+water_shaders.commands = $$shell_quote($$[QT_HOST_BINS]/qsb) --qt6 -b -o $$shell_quote($$OUT_PWD/$$WATER_SHADER_VERT_QSB) $$shell_quote($$WATER_SHADER_VERT) && \
+    $$shell_quote($$[QT_HOST_BINS]/qsb) --qt6 -b -o $$shell_quote($$OUT_PWD/$$WATER_SHADER_FRAG_QSB) $$shell_quote($$WATER_SHADER_FRAG) && \
+    $$shell_quote($$[QT_HOST_LIBEXECS]/rcc) -name water_shaders ${QMAKE_FILE_IN} -o ${QMAKE_FILE_OUT}
+QMAKE_EXTRA_COMPILERS += water_shaders
+QMAKE_CLEAN += $$OUT_PWD/$$WATER_SHADER_VERT_QSB $$OUT_PWD/$$WATER_SHADER_FRAG_QSB
+
 DISTFILES += \
-    fshader.glsl \
     hmiios2014.aps \
     hmiios2014.exe \
     hmiios2014.ico \
@@ -118,9 +155,8 @@ DISTFILES += \
     hmiios2014_zh.qm \
     hmiios2014_zh.ts \
     q3dmmi.pro.user \
-    vshader.glsl \
-    bgfshader.glsl \
-    gshader.glsl
+    shaders/water.vert \
+    shaders/water.frag
 
 RESOURCES += \
     hmiios2014.qrc
