@@ -96,19 +96,11 @@ public:
         return targetlevel;
     }
 
-    // template<int N> void printMrtStringToScreen();
-    // template<> void printMrtStringToScreen<0>();
-
-    // template<int N> void printStringToScreen(MapLayer & a_layer);
-    // template<> void printStringToScreen<0>(MapLayer & a_layer);
-
     TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flightTrackingService,
               std::shared_ptr<MapViewModel> mapViewModel);
     ~TSDWindow();
     void initialize();
     void render();
-
-    inline int getFps() { return m_fps; }
 
     void centerMap();
 
@@ -119,8 +111,6 @@ protected:
     virtual void selectShader(uint shaderId);
 
 private:
-    GLuint loadShader(GLenum type, const char* source);
-
     GLuint m_vao;
     GLuint m_shader;
     GLuint m_mrtVBO;
@@ -129,8 +119,6 @@ private:
     QOpenGLShaderProgram* m_program;
     std::array<QOpenGLShaderProgram**, 3> m_programSlots;
     GLuint m_posAttr;
-    GLuint m_colAttr;
-    GLuint m_colorIdAttr;
     GLuint m_matrixUniform;
     GLuint m_colorId;
 

@@ -48,7 +48,6 @@ constexpr double kBridgeDistance = 50.0;
 bool RoadGraph::build(const QString& mainRoads, const QString& minorRoads, const QString& motorWays)
 {
     m_nodes.clear();
-    m_segments.clear();
     m_adjacency.clear();
     m_grid.clear();
     m_gridNext.clear();
@@ -57,7 +56,7 @@ bool RoadGraph::build(const QString& mainRoads, const QString& minorRoads, const
     addShapefile(minorRoads, 1);
     addShapefile(motorWays, 2);
 
-    if (m_segments.empty())
+    if (m_adjacency.empty())
     {
         return false;
     }
@@ -143,12 +142,6 @@ void RoadGraph::addShapefile(const QString& fileName, int roadClass)
 
     // Add a single graph edge between two nodes.
     auto addEdge = [&](int a, int b, double length) {
-        Segment seg;
-        seg.a = a;
-        seg.b = b;
-        seg.length = length;
-        m_segments.push_back(seg);
-
         // Grow the adjacency lists to cover both endpoints. `a` may have a
         // larger index than `b` (when `b` is an already existing node), so
         // size to the maximum of the two.
@@ -276,7 +269,6 @@ void RoadGraph::connectNearbyNodes(double maxDistance)
                     {
                         m_adjacency.resize(j + 1);
                     }
-                    m_segments.push_back(Segment{i, j, dist});
                     m_adjacency[i].push_back(Edge{j, dist});
                     m_adjacency[j].push_back(Edge{i, dist});
                 }
@@ -471,32 +463,6 @@ int RoadGraph::snapToward(double x, double y, double dirX, double dirY, double m
     }
 
     return bestNode;
-}
-
-RoadGraph::Polyline RoadGraph::route(double x0, double y0, double x1, double y1) const
-{
-    Polyline result;
-    if (m_nodes.empty())
-    {
-        return result;
-    }
-
-    const int start = nearestNode(x0, y0);
-    const int goal = nearestNode(x1, y1);
-    if (start < 0 || goal < 0)
-    {
-        return result;
-    }
-
-    // Route between the snapped nodes, then pin the exact endpoints so the
-    // polyline starts/ends precisely at the requested points.
-    Polyline path = routeBetween(start, goal);
-    if (!path.empty())
-    {
-        path.front() = QPointF(x0, y0);
-        path.back() = QPointF(x1, y1);
-    }
-    return path;
 }
 
 RoadGraph::Polyline RoadGraph::routeBetween(int startNode, int goalNode) const

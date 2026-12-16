@@ -17,7 +17,6 @@ OpenglWindow::OpenglWindow(QWindow* parent)
       m_update_pending(false),
       m_animating(false),
       m_context(0),
-      m_device(0),
       m_batchDevice(nullptr),
       m_batchPainter(nullptr),
       m_inTextFrame(false),
@@ -59,7 +58,6 @@ OpenglWindow::~OpenglWindow()
 {
     delete timer;
     delete m_context;
-    delete m_device;
     if (m_batchPainter)
     {
         m_batchPainter->end();
@@ -549,13 +547,6 @@ void OpenglWindow::drawLines(const QVector<QPointF>& pointPairs)
     }
 }
 //! [8]
-//! [9]
-void OpenglWindow::resetGeometry(QRect a_rect)
-{
-    setGeometry(a_rect);
-}
-//! [9]
-
 //! [10]
 void OpenglWindow::setMapOpMask(MapOpMaskBits a_layer /*, bool a_b*/)
 {

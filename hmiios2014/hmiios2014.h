@@ -37,10 +37,6 @@ public:
     explicit hmiios2014(QQmlEngine* qmlEngine, QWidget* parent = nullptr);
     ~hmiios2014() override;
 
-    AppConfigService* appConfigService() const { return m_configService; }
-    BusInfoService* busInfoService() const { return m_busInfoService; }
-    FlightTrackingService* flightTrackingService() const { return m_flightTrackingService; }
-    MapViewModel* mapViewModel() const { return m_mapViewModel.get(); }
     bool uiReady() const { return m_uiReady; }
     QString statusMessage() const { return m_statusMessage; }
     int fps() const { return m_fps; }

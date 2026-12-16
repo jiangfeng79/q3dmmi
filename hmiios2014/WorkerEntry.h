@@ -4,7 +4,6 @@
 #include <QThread>
 
 #include <memory>
-#include <vector>
 
 class WorkerEntry
 {
@@ -13,7 +12,6 @@ public:
     virtual ~WorkerEntry() = default;
 
     QThread* thread() const { return m_thread; }
-    virtual QObject* worker() const = 0;
     virtual void stop() = 0;
 
 private:
@@ -32,22 +30,10 @@ public:
     ~WorkerEntryImpl() override { delete m_worker; }
 
     Worker* typedWorker() const { return m_worker; }
-    QObject* worker() const override { return m_worker; }
     void stop() override { QMetaObject::invokeMethod(m_worker, &Worker::stop, Qt::QueuedConnection); }
 
 private:
     Worker* m_worker;
 };
-
-enum WorkerIndex
-{
-    FlightWorkerIndex
-};
-
-template <typename Worker>
-Worker* workerAt(const std::vector<std::unique_ptr<WorkerEntry>>& workers, WorkerIndex index)
-{
-    return static_cast<WorkerEntryImpl<Worker>*>(workers[index].get())->typedWorker();
-}
 
 #endif  // WORKERENTRY_H

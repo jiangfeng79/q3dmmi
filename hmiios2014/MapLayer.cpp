@@ -374,33 +374,11 @@ void BaseMapLayer::draw(const MapLayerRenderContext& context, bool linePass) con
     }
 }
 
-void StaticMapLayer::setGeometry(LayerGeometry newGeometry)
-{
-    publishGeometry(std::move(newGeometry));
-    m_property = geometry()->property;
-    m_gpuUsage.store(GL_STATIC_DRAW, std::memory_order_relaxed);
-    m_gpuDirty.store(true, std::memory_order_release);
-}
-
 LiveMapLayer::LiveMapLayer(std::uint64_t id, std::uint64_t textId, LayerParser* parser,
                            const std::uint64_t& displayMask, TSDWindow& window, LabelStyle labelStyle,
                            FillMode fillMode)
     : MapLayer(id, textId, parser, displayMask, window, fillMode), m_labelStyle(labelStyle)
 {
-}
-
-void LiveMapLayer::drawFilled(const MapLayerRenderContext& context) const
-{
-    const auto geoPtr = geometry();
-    const LayerGeometry& geo = *geoPtr;
-    if (!m_VBO_ID[0] || geo.rings.size() < 2 || geo.renderType.empty())
-        return;
-
-    m_window.glClear(GL_STENCIL_BUFFER_BIT);
-    m_window.glClearStencil(0);
-    m_window.glEnable(GL_STENCIL_TEST);
-    drawRingFilled(context);
-    m_window.glDisable(GL_STENCIL_TEST);
 }
 
 void LiveMapLayer::rebuild(const MapProperty& baseProperty, float scale)
