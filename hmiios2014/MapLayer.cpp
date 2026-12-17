@@ -102,11 +102,7 @@ void MapLayer::drawText(const MapLayerRenderContext& context) const
             && point.y() < context.height * context.retinaScale && !label.text.empty())
         {
             const QString text = QString::fromStdString(label.text);
-            if (label.angle == 0.0f)
-                context.renderText(static_cast<int>(point.x()), static_cast<int>(point.y()), text);
-            else
-                context.renderTextWithAngle(static_cast<int>(point.x()), static_cast<int>(point.y()), text,
-                                            label.angle);
+            context.renderMapLabel(point, text, label.angle, label.followsMapRotation || label.angle != 0.0f);
         }
     }
 }

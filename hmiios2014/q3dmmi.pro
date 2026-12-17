@@ -136,8 +136,10 @@ WATER_SHADER_QRC_CONTENT = \
 !write_file($$WATER_SHADER_QRC, WATER_SHADER_QRC_CONTENT): error(Cannot write water shader resource file)
 WATER_SHADER_RESOURCES = $$WATER_SHADER_QRC
 water_shaders.input = WATER_SHADER_RESOURCES
-water_shaders.output = $$OUT_PWD/qrc_water_shaders_$${WATER_SHADER_BUILD}.cpp
+# Match Qt's RCC output directories for MSVC's batched source compilation.
+water_shaders.output = $${WATER_SHADER_BUILD}/qrc_water_shaders_$${WATER_SHADER_BUILD}.cpp
 water_shaders.variable_out = SOURCES
+water_shaders.CONFIG += target_predeps
 water_shaders.depends = $$WATER_SHADER_VERT $$WATER_SHADER_FRAG
 water_shaders.commands = $$shell_quote($$[QT_HOST_BINS]/qsb) --qt6 -b -o $$shell_quote($$OUT_PWD/$$WATER_SHADER_VERT_QSB) $$shell_quote($$WATER_SHADER_VERT) && \
     $$shell_quote($$[QT_HOST_BINS]/qsb) --qt6 -b -o $$shell_quote($$OUT_PWD/$$WATER_SHADER_FRAG_QSB) $$shell_quote($$WATER_SHADER_FRAG) && \

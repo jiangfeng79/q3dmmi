@@ -25,7 +25,7 @@ struct MapLayerRenderContext
     int height;
     std::function<QPointF(double, double)> wgs84ToScreen;
     std::function<void(int, int, const QString&)> renderText;
-    std::function<void(int, int, const QString&, float)> renderTextWithAngle;
+    std::function<void(const QPointF&, const QString&, qreal, bool)> renderMapLabel;
     qreal textAscent;
     qreal textDescent;
 };
