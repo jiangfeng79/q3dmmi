@@ -502,6 +502,7 @@ bool testWaterEffectRendering()
     QQuickWindow window;
     window.setPosition(-30000, -30000);
     window.resize(200, 140);
+    window.setColor(Qt::black);
     auto* item = new WaterEffectItem;
     item->setParentItem(window.contentItem());
     item->setSize(QSizeF(200, 140));
@@ -520,8 +521,69 @@ bool testWaterEffectRendering()
     }
     item->setEffect(true, 0);
     const QImage first = capture();
+    item->setEffect(true, 0.25f);
+    const QImage advancing = capture();
+    const auto motionError = [&first, &advancing](int dx, int dy) {
+        int error = 0;
+        // Track wavefronts across full-width ocean bands, with no overlapping land.
+        for (int band : {6, 126})
+        {
+            for (int y = band; y < band + 8; ++y)
+            {
+                for (int x = 10; x < 190; ++x)
+                {
+                    const QRgb before = first.pixel(x, y);
+                    const QRgb after = advancing.pixel(x + dx, y + dy);
+                    error += std::abs(qGreen(before) - qGreen(after))
+                             + std::abs(qBlue(before) - qBlue(after));
+                }
+            }
+        }
+        return error;
+    };
+    const int stationaryError = motionError(0, 0);
+    int bestError = stationaryError;
+    int bestDx = 0;
+    int bestDy = 0;
+    for (int dx = 0; dx <= 8; ++dx)
+    {
+        for (int dy = -4; dy <= 4; ++dy)
+        {
+            const int error = motionError(dx, dy);
+            if (error < bestError)
+            {
+                bestError = error;
+                bestDx = dx;
+                bestDy = dy;
+            }
+        }
+    }
+    std::printf("Water wave motion: (%d, %d) pixels over 0.25 s, error %d vs stationary %d\n",
+                bestDx, bestDy, bestError, stationaryError);
+    require(bestDx > 0 && bestError < stationaryError * 9 / 10,
+            "Water waves must propagate coherently rather than wobble in place");
     item->setEffect(true, 3);
     const QImage second = capture();
+    item->setEffect(true, 0);
+    require(capture() == first, "Random water must remain deterministic at a fixed simulation time");
+    item->setOpacity(0.5);
+    const QImage translucent = capture();
+    for (int y = 0; y < first.height(); ++y)
+    {
+        for (int x = 0; x < first.width(); ++x)
+        {
+            // Compare only ocean pixels: inherited opacity blends overlapping nodes separately.
+            if (x >= 30 && x < 170 && y >= 20 && y < 120)
+                continue;
+            const QRgb full = first.pixel(x, y);
+            const QRgb half = translucent.pixel(x, y);
+            require(std::abs(qRed(half) * 2 - qRed(full)) <= 2
+                        && std::abs(qGreen(half) * 2 - qGreen(full)) <= 2
+                        && std::abs(qBlue(half) * 2 - qBlue(full)) <= 2,
+                    "Bright water caustics must blend correctly at half opacity");
+        }
+    }
+    item->setOpacity(1.0);
     item->setEffect(false, 3);
     const QImage restored = capture();
     for (const QPoint point : {QPoint(10, 10), QPoint(100, 70)})
@@ -540,6 +602,26 @@ bool testWaterEffectRendering()
     const QImage originalBackground = capture();
     background->setEffect(true);
     const QImage animatedBackground = capture();
+    int mutedHighlights = 0;
+    int navyBody = 0;
+    int blueDominant = 0;
+    for (int y = 0; y < animatedBackground.height(); ++y)
+    {
+        for (int x = 0; x < animatedBackground.width(); ++x)
+        {
+            const QColor color = animatedBackground.pixelColor(x, y);
+            mutedHighlights += color.green() > 36 && color.blue() > 80;
+            navyBody += color.red() < 32 && color.green() < 60
+                        && color.blue() > 25 && color.blue() < 110
+                        && color.blue() > color.green() + 15;
+            blueDominant += color.blue() > color.green() && color.green() > color.red();
+        }
+    }
+    const int pixels = animatedBackground.width() * animatedBackground.height();
+    require(mutedHighlights > pixels / 100 && mutedHighlights < pixels / 3,
+            "Navy water must retain sparse, muted highlights rather than a uniform glow");
+    require(navyBody > pixels * 7 / 10 && blueDominant > pixels * 9 / 10,
+            "Water must remain predominantly dark navy rather than turquoise");
     background->setEffect(false);
     const QImage restoredBackground = capture();
     require(originalBackground.pixel(100, 70) != animatedBackground.pixel(100, 70),

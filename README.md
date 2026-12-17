@@ -29,6 +29,10 @@ tool failures.
 
 Flight trails fade from the oldest recorded position toward the aircraft and retain their width when zooming.
 Enable **Shader Toys** in the toolbar or Graphics Effects menu for animated ocean and inland water.
+The water effect uses dark navy shading, subtle moving blue caustics with feathered edges, and
+sparse sun glints, generated in one shader pass without textures or simulation buffers.
+Smooth, non-repeating noise layers at different scales and drift speeds drive surface
+lighting, wave-curvature caustic focusing, and sun glints, without frame-to-frame random flicker.
 Inland water follows the Water Area layer visibility setting.
 
 ### Frame scheduling and render performance
