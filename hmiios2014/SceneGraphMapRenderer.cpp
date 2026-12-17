@@ -3,11 +3,13 @@
 #include <QColor>
 #include <QElapsedTimer>
 #include <QFontMetricsF>
+#include <QSet>
 #include <QTextLayout>
 #include <QtMath>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -27,6 +29,50 @@ namespace
 {
 class LayerGeometryNode;
 constexpr int kFlightTrailColorIndex = 28;
+constexpr int kBuildingColorIndex = 10;
+constexpr int kMinorRoadColorIndex = 14;
+
+class OverlayNode final : public QSGNode
+{
+public:
+    struct TextSlot
+    {
+        QSGTextNode* node = nullptr;
+        QString text;
+        QFont font;
+        QColor color;
+        QPointF labelOffset;
+    };
+    std::vector<TextSlot> textSlots;
+    QSet<QSGNode*> textNodes;
+    size_t nextText = 0;
+    QSGNode* cursor = nullptr;
+
+    void place(QSGNode* node)
+    {
+        if (node->parent() != this || node->previousSibling() != cursor)
+        {
+            if (node->parent() == this)
+                removeChildNode(node);
+            if (cursor)
+                insertChildNodeAfter(node, cursor);
+            else
+                prependChildNode(node);
+        }
+        cursor = node;
+    }
+
+    void deleteText(TextSlot& slot)
+    {
+        if (!slot.node)
+            return;
+        if (slot.node->parent() == this)
+            removeChildNode(slot.node);
+        textNodes.remove(slot.node);
+        delete slot.node;
+        slot.node = nullptr;
+    }
+};
 
 struct SceneGraphRoot final : QSGNode
 {
@@ -47,13 +93,13 @@ struct SceneGraphRoot final : QSGNode
 const std::array<QColor, 41> kLayerColors = {
     QColor::fromRgbF(0.0, 0.6, 0.0, 1.0),       QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),
     QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),       QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),
-    QColor::fromRgbF(0.9, 0.1, 0.2, 0.6),       QColor::fromRgbF(0.0, 0.4, 0.0, 0.7),
+    QColor::fromRgbF(0.9, 0.1, 0.2, 0.6),       QColor::fromRgbF(0.0, 0.7, 0.0, 0.7),
     QColor::fromRgbF(0.35, 0.35, 0.35, 0.5),    QColor::fromRgbF(0.8, 0.4, 0.2, 0.7),
     QColor::fromRgbF(0.05, 0.12, 0.25, 1.0),    QColor::fromRgbF(0.8, 0.1, 0.4, 0.7),
     QColor::fromRgbF(0.1, 0.1, 0.1, 0.5),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.7, 0.0, 0.4, 0.4),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.9, 0.9, 0.1, 0.1),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.7, 0.7, 0.7, 0.3),       QColor::fromRgbF(0.2, 0.6, 0.1, 1.0),
+    QColor::fromRgbF(0.7, 0.7, 0.7, 0.5),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.9, 0.9, 0.1, 0.3),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.7, 0.7, 0.7, 0.7),       QColor::fromRgbF(0.2, 0.6, 0.1, 1.0),
     QColor::fromRgbF(0.1, 0.1, 0.2, 0.1),       QColor::fromRgbF(0.1, 0.1, 0.9, 0.7),
     QColor::fromRgbF(0.0, 1.0, 0.0, 0.6),       QColor::fromRgbF(0.24, 0.14, 0.08, 0.7),
     QColor::fromRgbF(0.0, 0.6, 0.0, 1.0),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
@@ -80,18 +126,11 @@ int layerColorIndex(std::uint64_t id)
 
 QSGGeometry::ColoredPoint2D coloredVertex(const Vertex& vertex, const QColor& color, float opacity = 1.0f)
 {
-    QSGGeometry::ColoredPoint2D result;
-    result.set(vertex.x, vertex.y, color.red(), color.green(), color.blue(),
-               static_cast<uchar>(qBound(0, qRound(color.alpha() * opacity), 255)));
-    return result;
-}
-
-QSGGeometry::ColoredPoint2D premultipliedVertex(const Vertex& vertex, const QColor& color, float opacity)
-{
+    // Qt's vertex-color material expects premultiplied RGB, including vertex opacity.
     const int alpha = qBound(0, qRound(color.alpha() * opacity), 255);
+    const QRgb rgba = qPremultiply(qRgba(color.red(), color.green(), color.blue(), alpha));
     QSGGeometry::ColoredPoint2D result;
-    result.set(vertex.x, vertex.y, qRound(color.red() * alpha / 255.0),
-               qRound(color.green() * alpha / 255.0), qRound(color.blue() * alpha / 255.0), alpha);
+    result.set(vertex.x, vertex.y, qRed(rgba), qGreen(rgba), qBlue(rgba), qAlpha(rgba));
     return result;
 }
 
@@ -188,7 +227,7 @@ private:
                         const float nx = static_cast<float>(-dy / (length * mapScale));
                         const float ny = static_cast<float>(dx / (length * mapScale));
                         const auto point = [&color, nx, ny](const Vertex& v, float side, float opacity) {
-                            return premultipliedVertex(Vertex{v.x + side * nx, v.y + side * ny, v.z}, color, opacity);
+                            return coloredVertex(Vertex{v.x + side * nx, v.y + side * ny, v.z}, color, opacity);
                         };
                         const auto a = point(first, 1, firstOpacity);
                         const auto b = point(first, -1, firstOpacity);
@@ -292,7 +331,9 @@ private:
                 width = 1.2;
             else if (colorIndex == 28 || colorIndex == 30 || colorIndex == 32)
                 width = 1.0;
-            if (auto* node = createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, width))
+            if (auto* node = colorIndex == kMinorRoadColorIndex && geometry.vertexOpacity.empty()
+                                ? createIndexedLineGeometry(lineVertices, width)
+                                : createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, width))
                 appendChildNode(node);
         }
         else
@@ -306,7 +347,8 @@ private:
                 }
                 appendChildNode(node);
             }
-            if (auto* node = createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, 0.6))
+            if (auto* node = colorIndex == kBuildingColorIndex ? createIndexedLineGeometry(lineVertices, 0.6)
+                                                              : createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, 0.6))
                 appendChildNode(node);
             if (auto* node = createSceneGraphGeometry(pointVertices, QSGGeometry::DrawTriangles, 1.0))
                 appendChildNode(node);
@@ -340,7 +382,7 @@ SceneGraphRoot::SceneGraphRoot(const QVector<MapLayer*>& layers, MapLayer* water
     mapTransform->appendChildNode(mainPass);
     mapTransform->appendChildNode(linePass);
 
-    overlay = new QSGNode;
+    overlay = new OverlayNode;
     appendChildNode(overlay);
 
     for (MapLayer* layer : layers)
@@ -419,34 +461,92 @@ void SceneGraphMapRenderer::clearOverlay(QSGNode* overlay)
         overlay->removeChildNode(child);
         delete child;
     }
+    auto* cache = static_cast<OverlayNode*>(overlay);
+    cache->textSlots.clear();
+    cache->textNodes.clear();
+    cache->nextText = 0;
+    cache->cursor = nullptr;
 }
 
-void SceneGraphMapRenderer::addText(QSGNode* overlay, QQuickWindow* window, const QPointF& baseline,
-                                    const QString& text, const QFont& font, const QColor& color, qreal angle)
+void SceneGraphMapRenderer::beginOverlay(QSGNode* overlay)
+{
+    auto* cache = static_cast<OverlayNode*>(overlay);
+    for (QSGNode* child = overlay->firstChild(); child;)
+    {
+        QSGNode* next = child->nextSibling();
+        if (!cache->textNodes.contains(child))
+        {
+            overlay->removeChildNode(child);
+            delete child;
+        }
+        child = next;
+    }
+    cache->nextText = 0;
+    cache->cursor = nullptr;
+}
+
+void SceneGraphMapRenderer::endOverlay(QSGNode* overlay)
+{
+    auto* cache = static_cast<OverlayNode*>(overlay);
+    while (cache->textSlots.size() > cache->nextText)
+    {
+        cache->deleteText(cache->textSlots.back());
+        cache->textSlots.pop_back();
+    }
+}
+
+void SceneGraphMapRenderer::addRect(QSGNode* overlay, const QRectF& rect, const QColor& color)
+{
+    static_cast<OverlayNode*>(overlay)->place(new QSGSimpleRectNode(rect, color));
+}
+
+void SceneGraphMapRenderer::addText(QSGNode* overlay, QQuickWindow* window, const QPointF& position,
+                                    const QString& text, const QFont& font, const QColor& color, qreal angle,
+                                    TextAnchor anchor)
 {
     if (text.isEmpty() || !window)
     {
         return;
     }
 
-    QTextLayout layout(text, font);
-    layout.beginLayout();
-    QTextLine line = layout.createLine();
-    line.setLineWidth(100000.0);
-    layout.endLayout();
-
-    QSGTextNode* node = window->createTextNode();
-    node->setColor(color);
-    node->addTextLayout(QPointF(baseline.x(), baseline.y() - QFontMetricsF(font).ascent()), &layout);
-    if (angle != 0.0)
+    auto* cache = static_cast<OverlayNode*>(overlay);
+    if (cache->nextText == cache->textSlots.size())
+        cache->textSlots.emplace_back();
+    auto& slot = cache->textSlots[cache->nextText++];
+    if (!slot.node || slot.text != text || slot.font != font || slot.color != color)
     {
-        QMatrix4x4 matrix;
-        matrix.translate(baseline.x(), baseline.y());
-        matrix.rotate(angle, 0.0f, 0.0f, 1.0f);
-        matrix.translate(-baseline.x(), -baseline.y());
-        node->setMatrix(matrix);
+        cache->deleteText(slot);
+        QTextLayout layout(text, font);
+        layout.beginLayout();
+        QTextLine line = layout.createLine();
+        line.setLineWidth(100000.0);
+        layout.endLayout();
+
+        slot.node = window->createTextNode();
+        slot.text = text;
+        slot.font = font;
+        slot.color = color;
+        const QFontMetricsF metrics(font);
+        slot.labelOffset = QPointF(-line.horizontalAdvance() / 2.0, -metrics.descent() - 8.0);
+        slot.node->setColor(color);
+        slot.node->addTextLayout(QPointF(0, -metrics.ascent()), &layout);
+        cache->textNodes.insert(slot.node);
     }
-    overlay->appendChildNode(node);
+    if (anchor == TextAnchor::AboveCenter)
+    {
+        angle = std::remainder(angle, 360.0);
+        if (angle > 90.0)
+            angle -= 180.0;
+        else if (angle < -90.0)
+            angle += 180.0;
+    }
+    QMatrix4x4 matrix;
+    matrix.translate(position.x(), position.y());
+    matrix.rotate(angle, 0.0f, 0.0f, 1.0f);
+    if (anchor == TextAnchor::AboveCenter)
+        matrix.translate(slot.labelOffset.x(), slot.labelOffset.y());
+    slot.node->setMatrix(matrix);
+    cache->place(slot.node);
 }
 
 void SceneGraphMapRenderer::addPolyline(QSGNode* overlay, const QVector<QPointF>& points, const QColor& color,
@@ -468,7 +568,7 @@ void SceneGraphMapRenderer::addPolyline(QSGNode* overlay, const QVector<QPointF>
     }
     if (auto* node = createSceneGraphGeometry(vertices, QSGGeometry::DrawLines, lineWidth))
     {
-        overlay->appendChildNode(node);
+        static_cast<OverlayNode*>(overlay)->place(node);
     }
 }
 
@@ -491,7 +591,7 @@ void SceneGraphMapRenderer::addPolygon(QSGNode* overlay, const QVector<QPointF>&
     }
     if (auto* node = createSceneGraphGeometry(vertices, QSGGeometry::DrawTriangles, 1.0))
     {
-        overlay->appendChildNode(node);
+        static_cast<OverlayNode*>(overlay)->place(node);
     }
 }
 
@@ -521,6 +621,6 @@ void SceneGraphMapRenderer::addPoints(QSGNode* overlay, const QVector<QPointF>& 
     }
     if (auto* node = createSceneGraphGeometry(vertices, QSGGeometry::DrawTriangles, 1.0))
     {
-        overlay->appendChildNode(node);
+        static_cast<OverlayNode*>(overlay)->place(node);
     }
 }

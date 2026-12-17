@@ -74,6 +74,17 @@ if(SHAPELIB_FOUND)
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     add_test(NAME sceneGraphWaterRenderTests COMMAND polygonTessellationTests --scene-graph)
+    add_test(NAME buildingRenderTests COMMAND polygonTessellationTests --buildings)
+    add_test(NAME minorRoadRenderTests COMMAND polygonTessellationTests --minor-roads)
+    set_tests_properties(buildingRenderTests minorRoadRenderTests PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        ENVIRONMENT "QSG_RHI_BACKEND=opengl;QSG_RENDER_LOOP=basic;QT_QPA_UPDATE_IDLE_TIME=0"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90)
+    if(NOT WIN32)
+        set_tests_properties(buildingRenderTests minorRoadRenderTests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=opengl;QSG_RENDER_LOOP=basic;QT_QPA_UPDATE_IDLE_TIME=0")
+    endif()
     set_tests_properties(sceneGraphWaterRenderTests PROPERTIES
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         ENVIRONMENT "QSG_RHI_BACKEND=opengl"
@@ -159,6 +170,7 @@ if(SHAPELIB_FOUND)
         "${PROJECT_SOURCE_DIR}/hmiios2014/SceneGraphGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/SceneGraphMapRenderer.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TSDWindow.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TSDMapItem.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/WaterMaterial.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/busLayerParser.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/busRoute.h"
@@ -182,6 +194,25 @@ if(SHAPELIB_FOUND)
               "${PROJECT_SOURCE_DIR}/hmiios2014/shaders/water.frag"
     )
     add_test(NAME flightTrailRenderTests COMMAND flightTrailRenderTests)
+    add_test(NAME fullMapRenderTests COMMAND flightTrailRenderTests --full-map)
+    add_test(NAME fullMapVsyncRenderTests COMMAND flightTrailRenderTests --full-map-vsync)
+    add_test(NAME overlayRenderTests COMMAND flightTrailRenderTests --overlay)
+    add_test(NAME mapLabelRenderTests COMMAND flightTrailRenderTests --labels)
+    add_test(NAME roadAlphaRenderTests COMMAND flightTrailRenderTests --road-alpha)
+    add_test(NAME motorwayAlphaRenderTests COMMAND flightTrailRenderTests --motorway-alpha)
+    add_test(NAME mainRoadAlphaRenderTests COMMAND flightTrailRenderTests --main-road-alpha)
+    add_test(NAME sceneGraphAlphaRenderTests COMMAND flightTrailRenderTests --alpha)
+    set_tests_properties(fullMapRenderTests fullMapVsyncRenderTests PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hmiios2014"
+        ENVIRONMENT "QSG_RHI_BACKEND=opengl;QT_QPA_UPDATE_IDLE_TIME=0"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90)
+    set_tests_properties(overlayRenderTests mapLabelRenderTests roadAlphaRenderTests motorwayAlphaRenderTests
+        mainRoadAlphaRenderTests sceneGraphAlphaRenderTests PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hmiios2014"
+        ENVIRONMENT "QSG_RHI_BACKEND=opengl"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90)
     set_tests_properties(flightTrailRenderTests PROPERTIES
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hmiios2014"
         ENVIRONMENT "QSG_RHI_BACKEND=opengl"

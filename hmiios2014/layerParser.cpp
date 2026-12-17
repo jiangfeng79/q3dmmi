@@ -123,6 +123,7 @@ LayerGeometry ShapefileLayerParser::parseImpl(const Options& a_options, bool der
                 label.longitude = lon;
                 label.latitude = lat;
                 label.angle = angle;
+                label.followsMapRotation = l_shapeEntity[n].type == SHPT_ARC;
                 label.text = l_dbfEntity[n].stringValue;
                 geo.labels.push_back(label);
             }

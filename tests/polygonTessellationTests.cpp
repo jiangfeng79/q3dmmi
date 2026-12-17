@@ -13,6 +13,8 @@
 #include <vector>
 
 #include <QSGGeometryNode>
+#include <QSGTransformNode>
+#include <QSGFlatColorMaterial>
 
 #ifdef POLYGON_TESSELLATION_MAP_TEST
 #include <QGuiApplication>
@@ -24,6 +26,10 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QElapsedTimer>
+#include <QThread>
+#include <QEventLoop>
+#include <QTimer>
 
 #include "layerParser.h"
 #endif
@@ -85,6 +91,51 @@ void testSceneGraphGeometryChunks()
     }
 }
 
+void testIndexedLines()
+{
+    std::vector<QSGGeometry::ColoredPoint2D> edges;
+    for (int i = 0; i < 70000; ++i)
+    {
+        QSGGeometry::ColoredPoint2D a, b;
+        a.set(float(i % 100), 0, 80, 80, 80, 128);
+        b.set(float((i + 1) % 100), 0, 80, 80, 80, 128);
+        edges.insert(edges.end(), {a, b});
+    }
+    QSGGeometry::ColoredPoint2D a, b;
+    a.set(-10000, -10000, 80, 80, 80, 128);
+    b.set(-10000, -9990, 80, 80, 80, 128);
+    edges.insert(edges.end(), {a, b});
+    std::unique_ptr<QSGNode> root(createIndexedLineGeometry(edges, 0.6));
+    size_t segmentCount = 0, vertexCount = 0;
+    for (QSGNode* child = root->firstChild(); child; child = child->nextSibling())
+    {
+        const auto* geometry = static_cast<QSGGeometryNode*>(child)->geometry();
+        require(geometry->vertexCount() <= 65532, "Indexed chunks must fit Qt's 16-bit batch indices");
+        const auto* points = geometry->vertexDataAsPoint2D();
+        const auto* indices = geometry->indexDataAsUShort();
+        for (int i = 0; i < geometry->indexCount(); i += 2)
+        {
+            require(indices[i] < geometry->vertexCount() && indices[i + 1] < geometry->vertexCount(),
+                    "Every line index must reference a vertex");
+            const auto& first = points[indices[i]];
+            const auto& second = points[indices[i + 1]];
+            const size_t offset = segmentCount * 2 + static_cast<size_t>(i);
+            require(first.x == edges[offset].x && first.y == edges[offset].y
+                        && second.x == edges[offset + 1].x && second.y == edges[offset + 1].y,
+                    "Indexed chunks must preserve complete edges in order without joining separate lines");
+        }
+        const auto* material = static_cast<QSGFlatColorMaterial*>(static_cast<QSGGeometryNode*>(child)->material());
+        require(material->color().alpha() == 128
+                    && qRound(material->color().redF() * material->color().alpha()) == 80,
+                "Indexed lines must retain premultiplied color and opacity");
+        segmentCount += geometry->indexCount() / 2;
+        vertexCount += geometry->vertexCount();
+    }
+    require(segmentCount == edges.size() / 2 && vertexCount < edges.size() * 0.51,
+            "Indexed outlines must retain every edge and halve vertices for connected lines");
+    require(createIndexedLineGeometry({}, 0.6) == nullptr, "Empty outlines must not create a geometry subtree");
+}
+
 void appendFanTriangles(const std::vector<Vertex>& source, int start, int end, std::vector<Vertex>& vertices,
                         std::vector<PolygonRingRange>& triangles)
 {
@@ -103,6 +154,205 @@ void appendFanTriangles(const std::vector<Vertex>& source, int start, int end, s
 }
 
 #ifdef POLYGON_TESSELLATION_MAP_TEST
+class StaticLineMeshItem : public QQuickItem
+{
+public:
+    explicit StaticLineMeshItem(const std::vector<QSGGeometry::ColoredPoint2D>& edges) : m_edges(edges)
+    {
+        setFlag(ItemHasContents);
+    }
+    bool indexed = false;
+    qreal scale = 0.041472;
+    qreal angle = 0;
+    size_t vertexCount = 0;
+    size_t bufferBytes = 0;
+    size_t nodeCount = 0;
+    int builds = 0;
+
+    QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override
+    {
+        if (oldNode && indexed != m_builtIndexed)
+        {
+            delete oldNode;
+            oldNode = nullptr;
+        }
+        if (!oldNode)
+        {
+            auto* transform = new QSGTransformNode;
+            transform->appendChildNode(indexed ? createIndexedLineGeometry(m_edges, 0.6)
+                                               : createSceneGraphGeometry(m_edges, QSGGeometry::DrawLines, 0.6));
+            oldNode = transform;
+            m_builtIndexed = indexed;
+            ++builds;
+        }
+        QMatrix4x4 matrix;
+        matrix.translate(width() / 2, height() / 2);
+        matrix.scale(scale, -scale);
+        matrix.rotate(angle, 0, 0, 1);
+        static_cast<QSGTransformNode*>(oldNode)->setMatrix(matrix);
+        QSGNode* mesh = oldNode->firstChild();
+        vertexCount = 0;
+        bufferBytes = 0;
+        nodeCount = 0;
+        for (QSGNode* child = mesh->firstChild(); child; child = child->nextSibling())
+        {
+            const auto* geometry = static_cast<QSGGeometryNode*>(child)->geometry();
+            vertexCount += geometry->vertexCount();
+            bufferBytes += geometry->vertexCount() * geometry->sizeOfVertex()
+                           + geometry->indexCount() * geometry->sizeOfIndex();
+            ++nodeCount;
+        }
+        return oldNode;
+    }
+
+private:
+    const std::vector<QSGGeometry::ColoredPoint2D>& m_edges;
+    bool m_builtIndexed = false;
+};
+
+bool testStaticLineRendering(bool minorRoads)
+{
+    const char* name = minorRoads ? "Minor roads" : "Buildings";
+    QOpenGLContext context;
+    if (!context.create())
+    {
+        std::fprintf(stderr, "Skipping %s benchmark: no OpenGL context\n", name);
+        return false;
+    }
+    ShapefileLayerParser coast(QStringLiteral("hmiios2014/sgMap/singapore"));
+    LayerParser::Options options;
+    options.baseProperty = coast.parseBase().property;
+    ShapefileLayerParser parser(minorRoads ? QStringLiteral("hmiios2014/sgMap/singapore.osm-minorroads")
+                                          : QStringLiteral("hmiios2014/sgMap/singapore.osm-buildings"));
+    const LayerGeometry geometry = parser.parse(options);
+    std::vector<QSGGeometry::ColoredPoint2D> edges;
+    const QColor color = SceneGraphMapRenderer::layerColor(minorRoads ? 14 : 10);
+    for (size_t ring = 0; ring + 1 < geometry.rings.size(); ++ring)
+    {
+        if (ring >= geometry.renderType.size()
+            || geometry.renderType[ring] != (minorRoads ? SHPT_ARC : SHPT_POLYGON))
+            continue;
+        for (int i = geometry.rings[ring] + 1; i < geometry.rings[ring + 1]; ++i)
+            for (int index : {i - 1, i})
+            {
+                QSGGeometry::ColoredPoint2D point;
+                const int alpha = color.alpha();
+                point.set(geometry.vertices[index].x, geometry.vertices[index].y,
+                          qRound(color.red() * alpha / 255.0),
+                          qRound(color.green() * alpha / 255.0),
+                          qRound(color.blue() * alpha / 255.0), alpha);
+                edges.push_back(point);
+            }
+    }
+    require(!edges.empty(), "Static line benchmark requires the real dataset");
+    QQuickWindow window;
+    window.setColor(QColor::fromRgbF(0.05, 0.12, 0.25));
+    QSurfaceFormat format = window.format();
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    format.setVersion(3, 3);
+    format.setSamples(4);
+    format.setDepthBufferSize(24);
+    format.setStencilBufferSize(8);
+    format.setSwapInterval(0);
+    window.setFormat(format);
+    window.setPosition(100, 100);
+    window.resize(1280, 768);
+    auto* item = new StaticLineMeshItem(edges);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1280, 768));
+    window.show();
+    QElapsedTimer exposure;
+    exposure.start();
+    while (!window.isExposed() && exposure.elapsed() < 3000)
+    {
+        QGuiApplication::processEvents();
+        QThread::msleep(10);
+    }
+    if (!window.isExposed())
+    {
+        std::fprintf(stderr, "Skipping cached %s benchmark: window cannot be exposed\n", name);
+        return false;
+    }
+    for (qreal scale : {0.041472, 0.2})
+    {
+        QImage reference;
+        for (bool indexed : {false, true})
+        {
+            item->indexed = indexed;
+            item->scale = scale;
+            item->angle = 13;
+            item->update();
+            const QImage image = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+            require(!image.isNull(), "Static line benchmark must render an image");
+            if (window.rendererInterface()->graphicsApi() != QSGRendererInterface::OpenGL)
+            {
+                std::fprintf(stderr, "Skipping %s benchmark: no OpenGL scene graph\n", name);
+                return false;
+            }
+            if (!indexed)
+                reference = image;
+            else
+            {
+                size_t differences = 0, coverage = 0;
+                for (int y = 0; y < image.height(); ++y)
+                    for (int x = 0; x < image.width(); ++x)
+                    {
+                        const QRgb expected = reference.pixel(x, y), actual = image.pixel(x, y);
+                        coverage += expected != image.pixel(0, 0) || actual != image.pixel(0, 0);
+                        differences += expected != actual;
+                    }
+                std::printf("%s scale %.6f: %zu / %zu differing pixels\n", name, double(scale), differences, coverage);
+                require(coverage > 0, "Static line raster comparison must include visible lines");
+                require(differences <= coverage / 100, "Indexed static lines must preserve raster output within 1%");
+                require(item->vertexCount < edges.size() * 0.60
+                            && item->bufferBytes < edges.size() * 12 * 0.60,
+                        "Compact static lines must reduce vertices and buffer bytes by at least 40%");
+            }
+            const int builds = item->builds;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            QElapsedTimer frame, throughput;
+            std::vector<double> times;
+            int frames = 0;
+            const auto before = QObject::connect(&window, &QQuickWindow::beforeSynchronizing, &window,
+                                                  [&frame] { frame.start(); }, Qt::DirectConnection);
+            const auto after = QObject::connect(&window, &QQuickWindow::afterRendering, &window, [&] {
+                if (frames >= 10)
+                    times.push_back(frame.nsecsElapsed() / 1e6);
+            }, Qt::DirectConnection);
+            const auto swapped = QObject::connect(&window, &QQuickWindow::frameSwapped, &loop, [&] {
+                ++frames;
+                if (frames == 10)
+                    throughput.start();
+                if (frames == 110)
+                    loop.quit();
+                else
+                {
+                    item->angle = 13 + frames * 0.05;
+                    item->update();
+                }
+            }, Qt::QueuedConnection);
+            item->update();
+            timeout.start(10000);
+            loop.exec();
+            const double elapsed = throughput.isValid() ? throughput.nsecsElapsed() / 1e6 : 0;
+            QObject::disconnect(before);
+            QObject::disconnect(after);
+            QObject::disconnect(swapped);
+            require(frames == 110 && times.size() == 100, "Static line benchmark must complete all retained frames");
+            require(item->builds == builds, "Camera changes must not rebuild cached static line geometry");
+            std::sort(times.begin(), times.end());
+            std::printf("%s %s scale %.6f: %zu vertices, %zu buffer bytes, %zu nodes; median CPU sync/submit %.3f ms; %.1f renders/s\n",
+                        name, indexed ? "compact/indexed" : "original", double(scale), item->vertexCount,
+                        item->bufferBytes, item->nodeCount,
+                        times[50], 100000.0 / elapsed);
+        }
+    }
+    return true;
+}
+
 class WaterMeshItem : public QQuickItem
 {
 public:
@@ -664,11 +914,16 @@ int main(int argc, char** argv)
         return testWaterRasterParity(true) ? 0 : 77;
     if (app.arguments().contains(QStringLiteral("--water-effect")))
         return testWaterEffectRendering() ? 0 : 77;
+    if (app.arguments().contains(QStringLiteral("--buildings")))
+        return testStaticLineRendering(false) ? 0 : 77;
+    if (app.arguments().contains(QStringLiteral("--minor-roads")))
+        return testStaticLineRendering(true) ? 0 : 77;
 #else
     (void)argc;
     (void)argv;
 #endif
     testSceneGraphGeometryChunks();
+    testIndexedLines();
     const std::vector<Vertex> concave = {
         vertex(0, 0), vertex(4, 0), vertex(4, 1), vertex(1, 1), vertex(1, 4), vertex(0, 4), vertex(0, 0)};
     const auto concaveTriangles = triangulatePolygonRings(concave, {{0, static_cast<int>(concave.size())}});

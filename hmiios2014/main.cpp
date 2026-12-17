@@ -17,6 +17,8 @@ int main(int argc, char* argv[])
 {
     // The map renderer shares mutable state with the GUI thread.
     qputenv("QSG_RENDER_LOOP", "basic");
+    if (!qEnvironmentVariableIsSet("QT_QPA_UPDATE_IDLE_TIME"))
+        qputenv("QT_QPA_UPDATE_IDLE_TIME", "0");
     QSurfaceFormat format;
     format.setRenderableType(QSurfaceFormat::OpenGL);
     format.setProfile(QSurfaceFormat::CoreProfile);

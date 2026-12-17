@@ -46,6 +46,16 @@ Estimated effort: **8–14 weeks** for one full-time developer, assuming functio
 
 > The map item now builds cached per-layer scene-graph geometry nodes. GLU tessellates polygon contours with odd-even winding (equivalent to fan-triangle parity away from rasterization boundaries); `Substract` layers combine all rings before fill, while `Fill` layers accumulate per-ring fills. Large meshes are split at primitive boundaries to fit Qt's 16-bit batch indices. The Shader Toys toggle enables animated ocean and inland-water shading. Exact legacy stencil and translucent overlap behavior, performance, and full visual parity are not yet certified. Vsync changes request a swap interval on the Qt Quick view, but the graphics backend, driver, or compositor may override the request. When enabled, map updates wait for the view's swap signal. The displayed render FPS measures map renders, not frames physically displayed.
 
+> Building outlines now use cached indexed 2D nodes with a uniform-color material instead of duplicated colored edge endpoints. The bundled dataset reduces geometry-buffer bytes by about 46%; `buildingRenderTests` checks original/compact raster parity and measures retained rendering at two zoom levels. This does not certify full-application FPS parity with the legacy renderer.
+
+> Minor-road lines use cached indexed nodes with correctly premultiplied colors, so palette alpha now controls their opacity. Their bundled geometry-buffer bytes decrease by about 44%; `minorRoadRenderTests` verifies indexed/unindexed raster parity, `roadAlphaRenderTests` checks intensity and zero-alpha transparency, and the renderer integration test checks the actual building/minor-road display bits.
+
+> All map/overlay vertex colors now use one `qPremultiply` conversion, removing per-layer alpha exceptions. Palette alpha works for lines, fills, outlines and points; indexed uniform-color nodes use Qt's flat-color material. Text/rectangles retain native Qt color handling, and procedural water shading is unchanged. Road alpha tests cover minor roads, motorways and main roads; `sceneGraphAlphaRenderTests` checks map and overlay primitives. Previously overbright translucent layers intentionally become dimmer.
+
+> Frame scheduling now defaults Qt's update idle delay to zero while respecting explicit environment overrides. Overlay text nodes/layouts are reused between frames. Full-map Release benchmarks reached the 120 Hz cap in wide and water-effect views; heavily labeled zoomed views remain below that cap, so full legacy performance parity is still open.
+
+> Map feature and MRT station labels are centered above their anchors using cached alignment metrics. Road labels follow map rotation and remain upright, including initially horizontal segments. HUD and live vehicle label placement is unchanged.
+
 > If the renderer must be rewritten to use Qt Quick's scene graph rather than integrated as a C++ component, budget **an additional 3–6 weeks**.
 
 ## 5. Validate and complete migration — 1–2 weeks

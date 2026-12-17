@@ -26,7 +26,8 @@ struct Label
 {
     double longitude;
     double latitude;
-    float angle;  // degrees; 0 = no rotation
+    float angle;  // degrees in unrotated map space
+    bool followsMapRotation = false;
     std::string text;
 };
 

@@ -155,8 +155,8 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
     QSGNode* root = SceneGraphMapRenderer::update(oldNode, layers, &m_sgWaterArea, size, mapMatrix, effectiveScale,
                                                  m_mapViewModel->shaderToys(), quickWindow->effectiveDevicePixelRatio());
     QSGNode* overlay = SceneGraphMapRenderer::overlayNode(root);
-    SceneGraphMapRenderer::clearOverlay(overlay);
-    overlay->appendChildNode(new QSGSimpleRectNode(QRectF(0, 0, 300, 80), QColor(5, 12, 25, 180)));
+    SceneGraphMapRenderer::beginOverlay(overlay);
+    SceneGraphMapRenderer::addRect(overlay, QRectF(0, 0, 300, 80), QColor(5, 12, 25, 180));
 
     const MapProperty& property = m_sgCoastal.m_property;
     const auto mapPointToScreen = [&mapMatrix, &property](double longitude, double latitude) {
@@ -179,10 +179,11 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
         [overlay, quickWindow, labelFont, labelColor](int x, int y, const QString& text) {
             SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, labelFont, labelColor);
         },
-        [overlay, quickWindow, labelFont, labelColor, rotationDegrees](int x, int y, const QString& text,
-                                                                       float angle) {
-            SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, labelFont, labelColor,
-                                           angle - rotationDegrees);
+        [overlay, quickWindow, labelFont, labelColor, rotationDegrees](const QPointF& point, const QString& text,
+                                                                      qreal angle, bool followsMapRotation) {
+            SceneGraphMapRenderer::addText(overlay, quickWindow, point, text, labelFont, labelColor,
+                                           followsMapRotation ? angle - rotationDegrees : angle,
+                                           SceneGraphMapRenderer::TextAnchor::AboveCenter);
         },
         labelMetrics.ascent(),
         labelMetrics.descent()};
@@ -295,8 +296,9 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
             const QPointF point = mapPointToScreen(mrt[i * 2], mrt[i * 2 + 1]);
             if (QRectF(QPointF(0, 0), size).contains(point))
             {
-                SceneGraphMapRenderer::addText(overlay, quickWindow, point + QPointF(7, 5),
-                                               QString::fromLatin1(mrt_name[i]), labelFont, labelColor);
+                SceneGraphMapRenderer::addText(overlay, quickWindow, point,
+                                               QString::fromLatin1(mrt_name[i]), labelFont, labelColor, 0.0,
+                                               SceneGraphMapRenderer::TextAnchor::AboveCenter);
             }
         }
     }
@@ -354,6 +356,7 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
         }
     }
 
+    SceneGraphMapRenderer::endOverlay(overlay);
     ++m_fpsCounter;
     if (m_fMotionSpeed > 0)
     {
