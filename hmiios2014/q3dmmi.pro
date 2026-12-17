@@ -140,10 +140,15 @@ water_shaders.input = WATER_SHADER_RESOURCES
 water_shaders.output = $${WATER_SHADER_BUILD}/qrc_water_shaders_$${WATER_SHADER_BUILD}.cpp
 water_shaders.variable_out = SOURCES
 water_shaders.CONFIG += target_predeps
-water_shaders.depends = $$WATER_SHADER_VERT $$WATER_SHADER_FRAG
-water_shaders.commands = $$shell_quote($$[QT_HOST_BINS]/qsb) --qt6 -b -o $$shell_quote($$OUT_PWD/$$WATER_SHADER_VERT_QSB) $$shell_quote($$WATER_SHADER_VERT) && \
-    $$shell_quote($$[QT_HOST_BINS]/qsb) --qt6 -b -o $$shell_quote($$OUT_PWD/$$WATER_SHADER_FRAG_QSB) $$shell_quote($$WATER_SHADER_FRAG) && \
-    $$shell_quote($$[QT_HOST_LIBEXECS]/rcc) -name water_shaders ${QMAKE_FILE_IN} -o ${QMAKE_FILE_OUT}
+# NMAKE can silently skip unquoted commands starting with C:/.
+qtPrepareTool(WATER_QSB, qsb)
+qtPrepareLibExecTool(WATER_RCC, rcc)
+water_shaders.depends = $$WATER_SHADER_VERT $$WATER_SHADER_FRAG $$WATER_QSB_EXE $$WATER_RCC_EXE
+water_shaders.commands = $$WATER_QSB --qt6 -b -o $$shell_quote($$shell_path($$OUT_PWD/$$WATER_SHADER_VERT_QSB)) $$shell_quote($$shell_path($$WATER_SHADER_VERT)) && \
+    $$WATER_QSB --qt6 -b -o $$shell_quote($$shell_path($$OUT_PWD/$$WATER_SHADER_FRAG_QSB)) $$shell_quote($$shell_path($$WATER_SHADER_FRAG)) && \
+    $$WATER_RCC -name water_shaders ${QMAKE_FILE_IN} -o ${QMAKE_FILE_OUT}
+# Follow Qt's RCC recipe format: each tool runs separately and errors stop make.
+water_shaders.commands ~= s/&&/$$escape_expand(\\n\\t)/g
 QMAKE_EXTRA_COMPILERS += water_shaders
 QMAKE_CLEAN += $$OUT_PWD/$$WATER_SHADER_VERT_QSB $$OUT_PWD/$$WATER_SHADER_FRAG_QSB
 
