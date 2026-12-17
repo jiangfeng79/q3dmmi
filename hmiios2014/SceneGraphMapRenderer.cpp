@@ -91,7 +91,7 @@ struct SceneGraphRoot final : QSGNode
 };
 
 const std::array<QColor, 41> kLayerColors = {
-    QColor::fromRgbF(0.0, 0.6, 0.0, 1.0),       QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),
+    QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),       QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),
     QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),       QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),
     QColor::fromRgbF(0.9, 0.1, 0.2, 0.6),       QColor::fromRgbF(0.0, 0.7, 0.0, 0.7),
     QColor::fromRgbF(0.35, 0.35, 0.35, 0.5),    QColor::fromRgbF(0.8, 0.4, 0.2, 0.7),
