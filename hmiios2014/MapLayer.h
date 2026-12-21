@@ -75,6 +75,9 @@ public:
     QString m_layerName;
     LayerParser* m_parser;
 
+signals:
+    void geometryPublished();
+
 protected:
     // ------------------------------------------------------------------
     // Geometry double-buffering (thread-safety)

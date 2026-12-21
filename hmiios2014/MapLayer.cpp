@@ -87,6 +87,7 @@ void MapLayer::publishGeometry(LayerGeometry geometry)
 {
     auto next = std::make_shared<const LayerGeometry>(std::move(geometry));
     m_geometry.store(std::move(next), std::memory_order_release);
+    emit geometryPublished();
 }
 
 void MapLayer::drawText(const MapLayerRenderContext& context) const

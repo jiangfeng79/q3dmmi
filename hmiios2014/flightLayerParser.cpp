@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "geoTransform.h"
+#include "liveMarkerLabels.h"
 
 // ---------------------------------------------------------------------------
 // FlightLayerParser
@@ -148,12 +149,7 @@ LayerGeometry FlightLayerParser::parse(const Options& a_options)
             label.longitude = ac.lon;
             label.latitude = ac.lat;
             label.angle = 0.0f;
-            QString text = ac.callsign;
-            if (ac.altBaro > 0)
-            {
-                text += " " + QString::number(ac.altBaro);
-            }
-            label.text = text.toStdString();
+            label.text = flightMarkerLabel(ac.callsign, ac.altBaro).replace('\n', ' ').toStdString();
             geo.labels.push_back(label);
         }
     }

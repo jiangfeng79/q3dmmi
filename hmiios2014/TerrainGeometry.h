@@ -1,0 +1,110 @@
+#ifndef TERRAINGEOMETRY_H
+#define TERRAINGEOMETRY_H
+
+#include "SyntheticTerrain.h"
+#include "CoastalTerrain.h"
+
+#include <QQuick3DGeometry>
+#include <QFutureWatcher>
+#include <QVariant>
+#include <memory>
+#include <optional>
+
+class TerrainSurfaceIndex;
+struct TerrainGenerationResult
+{
+    CoastalTerrainMeshes meshes;
+    std::shared_ptr<const TerrainSurfaceIndex> surfaceIndex;
+};
+
+class TerrainGeometry : public QQuick3DGeometry
+{
+    Q_OBJECT
+    Q_PROPERTY(float verticalExaggeration READ verticalExaggeration WRITE setVerticalExaggeration NOTIFY parametersChanged)
+    Q_PROPERTY(int gridResolution READ gridResolution WRITE setGridResolution NOTIFY parametersChanged)
+    Q_PROPERTY(quint32 seed READ seed WRITE setSeed NOTIFY parametersChanged)
+    Q_PROPERTY(QVector3D terrainCenter READ terrainCenter NOTIFY meshChanged)
+    Q_PROPERTY(float terrainRadius READ terrainRadius NOTIFY meshChanged)
+    Q_PROPERTY(int generationCount READ generationCount NOTIFY meshChanged)
+    Q_PROPERTY(QString errorString READ errorString NOTIFY errorChanged)
+    Q_PROPERTY(QVariant contours READ contours WRITE setContours NOTIFY contoursChanged)
+    Q_PROPERTY(bool inlandWaterEnabled READ inlandWaterEnabled WRITE setInlandWaterEnabled NOTIFY parametersChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QQuick3DGeometry* seaGeometry READ seaGeometry CONSTANT)
+    Q_PROPERTY(QQuick3DGeometry* inlandWaterGeometry READ inlandWaterGeometry CONSTANT)
+    Q_PROPERTY(bool hasSea READ hasSea NOTIFY meshChanged)
+    Q_PROPERTY(bool hasInlandWater READ hasInlandWater NOTIFY meshChanged)
+
+public:
+    explicit TerrainGeometry(QQuick3DObject* parent = nullptr);
+    float verticalExaggeration() const { return m_parameters.verticalExaggeration; }
+    int gridResolution() const { return m_parameters.columns; }
+    quint32 seed() const { return m_parameters.seed; }
+    QVector3D terrainCenter() const;
+    float terrainRadius() const;
+    Q_INVOKABLE QVariantMap pickRay(const QVector3D& origin, const QVector3D& direction,
+                                   double maximumDistance) const;
+    Q_INVOKABLE QVariantMap flightPosition(double latitude, double longitude, double altitudeFeet) const;
+    Q_INVOKABLE QVariantMap groundPosition(double latitude, double longitude) const;
+    std::optional<QVector3D> flightWorldPosition(double latitude, double longitude, double altitudeFeet) const;
+    int generationCount() const { return m_generationCount; }
+    QString errorString() const { return m_error; }
+    const std::shared_ptr<const TerrainMesh>& mesh() const { return m_mesh; }
+    CoastalTerrainMeshes sceneMeshes() const { return m_scene; }
+    void setVerticalExaggeration(float value);
+    void setGridResolution(int value);
+    void setSeed(quint32 value);
+    QVariant contours() const { return m_contours; }
+    void setContours(const QVariant& value);
+    bool inlandWaterEnabled() const { return m_inlandWaterEnabled; }
+    void setInlandWaterEnabled(bool value);
+    bool busy() const { return m_busy; }
+    QQuick3DGeometry* seaGeometry() const { return m_seaGeometry; }
+    QQuick3DGeometry* inlandWaterGeometry() const { return m_inlandWaterGeometry; }
+    bool hasSea() const { return bool(m_scene.sea); }
+    bool hasInlandWater() const { return bool(m_scene.inlandWater); }
+    ~TerrainGeometry() override;
+
+signals:
+    void parametersChanged();
+    void meshChanged();
+    void errorChanged();
+    void contoursChanged();
+    void busyChanged();
+
+protected:
+    void componentComplete() override;
+
+private:
+    std::optional<QVector3D> surfaceWorldPosition(double latitude, double longitude) const;
+    void applyParameters(const TerrainParameters& parameters);
+    void reportError(const char* message);
+    void rejectInput(const char* message);
+    void startGeneration();
+    std::pair<QVector3D, QVector3D> sceneBounds() const;
+    using PackedMesh = std::pair<QByteArray, QByteArray>;
+    static PackedMesh packMesh(const std::shared_ptr<const TerrainMesh>& mesh);
+    static void submitMesh(QQuick3DGeometry& geometry, const std::shared_ptr<const TerrainMesh>& mesh,
+                           const PackedMesh& packed);
+    TerrainParameters m_parameters;
+    std::shared_ptr<const TerrainMesh> m_mesh;
+    int m_generationCount = 0;
+    QString m_error;
+    QVariant m_contours;
+    bool m_inlandWaterEnabled = true;
+    bool m_busy = false;
+    bool m_inputsValid = true;
+    bool m_parametersValid = true;
+    int m_revision = 0;
+    int m_runningRevision = 0;
+    QFutureWatcher<TerrainGenerationResult> m_watcher;
+    std::shared_ptr<std::atomic<bool>> m_cancel;
+    CoastalTerrainMeshes m_scene;
+    std::shared_ptr<const TerrainSurfaceIndex> m_surfaceIndex;
+    MapProperty m_sceneMapProperty;
+    float m_sceneExaggeration = 1;
+    QQuick3DGeometry* m_seaGeometry;
+    QQuick3DGeometry* m_inlandWaterGeometry;
+};
+
+#endif

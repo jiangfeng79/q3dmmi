@@ -2,6 +2,14 @@ QT += core gui widgets network opengl qml quick quickwidgets
 greaterThan(QT_MAJOR_VERSION, 5): QT += openglwidgets
 
 CONFIG += qt c++20 warn_on
+contains(CONFIG, terrain3d) {
+    !qtHaveModule(quick3d): error(Qt Quick 3D is required for CONFIG+=terrain3d)
+    QT += quick3d concurrent
+    DEFINES += HMIIOS_ENABLE_3D_TERRAIN
+    RESOURCES += terrain3d.qrc
+    SOURCES += SyntheticTerrain.cpp TerrainGeometry.cpp CoastalTerrain.cpp TerrainRoads.cpp TerrainRoadGeometry.cpp TerrainFlightTrailGeometry.cpp AircraftGeometry.cpp
+    HEADERS += SyntheticTerrain.h TerrainGeometry.h CoastalTerrain.h TerrainRoads.h TerrainRoadGeometry.h TerrainFlightTrailGeometry.h AircraftGeometry.h
+}
 
 # The following define makes your compiler emit warnings if you use
 # any Qt feature that has been marked deprecated (the exact warnings
@@ -42,6 +50,7 @@ SOURCES += \
     ../build/generated/appConfig/appConfigView.cpp
 
 HEADERS += \
+    liveMarkerLabels.h \
     AppConfigService.h \
     BusInfoService.h \
     FlightTrackingService.h \

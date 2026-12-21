@@ -41,6 +41,40 @@ target_include_directories(mapViewModelTests PRIVATE "${PROJECT_SOURCE_DIR}/hmii
 target_link_libraries(mapViewModelTests PRIVATE Qt6::Core)
 add_test(NAME mapViewModelTests COMMAND mapViewModelTests)
 
+add_executable(syntheticTerrainTests
+    syntheticTerrainTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
+)
+target_include_directories(syntheticTerrainTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(syntheticTerrainTests PRIVATE Qt6::Core Qt6::Gui)
+add_test(NAME syntheticTerrainTests COMMAND syntheticTerrainTests)
+
+add_executable(coastalTerrainTests
+    coastalTerrainTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/CoastalTerrain.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoads.cpp"
+    "${PROJECT_SOURCE_DIR}/hmiios2014/polygonTessellator.cpp"
+)
+target_include_directories(coastalTerrainTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(coastalTerrainTests PRIVATE Qt6::Core Qt6::Gui OpenGL::GLU)
+add_test(NAME coastalTerrainTests COMMAND coastalTerrainTests)
+set_tests_properties(coastalTerrainTests PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1" TIMEOUT 90)
+if(SHAPELIB_FOUND)
+    target_sources(coastalTerrainTests PRIVATE
+        "${PROJECT_SOURCE_DIR}/hmiios2014/layerParser.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/dbfReader.cpp")
+    target_include_directories(coastalTerrainTests PRIVATE "${SHAPELIB_INCLUDE_DIR}")
+    target_link_libraries(coastalTerrainTests PRIVATE "${SHAPELIB_LIBRARY}")
+    target_compile_definitions(coastalTerrainTests PRIVATE COASTAL_MAP_TEST)
+    add_test(NAME coastalTerrainMapTests COMMAND coastalTerrainTests --map)
+    set_tests_properties(coastalTerrainMapTests PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hmiios2014"
+        ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+        TIMEOUT 90)
+endif()
+
 add_executable(polygonTessellationTests
     polygonTessellationTests.cpp
     "${PROJECT_SOURCE_DIR}/hmiios2014/polygonTessellator.cpp"
@@ -129,6 +163,57 @@ add_executable(qmlBootstrapTests
 )
 target_include_directories(qmlBootstrapTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
 target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+if(HMIIOS_ENABLE_3D_TERRAIN)
+    target_sources(qmlBootstrapTests PRIVATE
+        "${PROJECT_SOURCE_DIR}/hmiios2014/terrain3d.qrc"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoads.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainFlightTrailGeometry.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainFlightTrailGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/AircraftGeometry.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/AircraftGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/CoastalTerrain.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/polygonTessellator.cpp")
+    target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Quick3D Qt6::Concurrent OpenGL::GLU)
+    target_compile_definitions(qmlBootstrapTests PRIVATE HMIIOS_ENABLE_3D_TERRAIN)
+    add_test(NAME terrainPreviewRenderTests COMMAND qmlBootstrapTests --terrain-preview)
+    add_test(NAME terrainPreviewHiDpiRenderTests COMMAND qmlBootstrapTests --terrain-preview)
+    set_tests_properties(terrainPreviewRenderTests PROPERTIES
+        ENVIRONMENT "QSG_RHI_BACKEND=opengl;QSG_RENDER_LOOP=basic;QT_QPA_UPDATE_IDLE_TIME=0;QT_FORCE_STDERR_LOGGING=1"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90)
+    if(NOT WIN32)
+        set_tests_properties(terrainPreviewRenderTests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=opengl;QSG_RENDER_LOOP=basic;QT_QPA_UPDATE_IDLE_TIME=0;QT_FORCE_STDERR_LOGGING=1")
+    endif()
+    get_property(terrain_preview_environment TEST terrainPreviewRenderTests PROPERTY ENVIRONMENT)
+    set_tests_properties(terrainPreviewRenderTests terrainPreviewHiDpiRenderTests PROPERTIES
+        RESOURCE_LOCK terrain-preview-window)
+    set_tests_properties(terrainPreviewHiDpiRenderTests PROPERTIES
+        ENVIRONMENT "${terrain_preview_environment};QT_SCALE_FACTOR=2"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90)
+    if(SHAPELIB_FOUND)
+        target_sources(qmlBootstrapTests PRIVATE
+            "${PROJECT_SOURCE_DIR}/hmiios2014/layerParser.cpp"
+            "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
+            "${PROJECT_SOURCE_DIR}/hmiios2014/dbfReader.cpp")
+        target_include_directories(qmlBootstrapTests PRIVATE "${SHAPELIB_INCLUDE_DIR}")
+        target_link_libraries(qmlBootstrapTests PRIVATE "${SHAPELIB_LIBRARY}")
+        target_compile_definitions(qmlBootstrapTests PRIVATE HMIIOS_TERRAIN_MAP_TEST)
+        add_test(NAME terrainWaterMapRenderTests COMMAND qmlBootstrapTests --terrain-map-water)
+        set_tests_properties(terrainWaterMapRenderTests PROPERTIES
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hmiios2014"
+            ENVIRONMENT "${terrain_preview_environment}"
+            RESOURCE_LOCK terrain-preview-window
+            SKIP_RETURN_CODE 77
+            TIMEOUT 90)
+    endif()
+endif()
 add_test(NAME qmlBootstrapTests COMMAND qmlBootstrapTests)
 set_tests_properties(qmlBootstrapTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

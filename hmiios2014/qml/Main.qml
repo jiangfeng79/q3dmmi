@@ -13,6 +13,8 @@ Item {
     readonly property var buses: busInfo
     readonly property var flights: flightTracking
     readonly property var map: mapViewModel
+    readonly property bool terrain3DSupported: terrain3DAvailable
+    property bool terrain3DActive: false
 
     property bool layerPanelVisible: true
     property bool pendingRouteRequest: false
@@ -37,6 +39,12 @@ Item {
         else
             busInfo.trackBusStop(pendingBusRequest, accountKey)
         controller.setStatusMessage(qsTr("Bus request sent"))
+    }
+
+    function terrainFailed(message) {
+        console.error(message)
+        controller.setStatusMessage(qsTr("Unable to generate 3D terrain: %1").arg(message))
+        root.terrain3DActive = false
     }
 
     function continueBusRequest(value) {
@@ -83,7 +91,10 @@ Item {
             SideToolbar {
                 theme: appTheme
                 layerPanelVisible: root.layerPanelVisible
+                terrain3DAvailable: root.terrain3DSupported
+                terrain3DActive: root.terrain3DActive
                 onLayerPanelToggled: function(visible) { root.layerPanelVisible = visible }
+                onTerrain3DToggled: function(active) { root.terrain3DActive = active }
             }
 
             ColumnLayout {
@@ -92,12 +103,44 @@ Item {
                 Layout.fillHeight: true
                 spacing: 0
 
-                MapRenderer {
-                    id: mapViewport
-                    objectName: "mapViewport"
-                    clip: true
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+
+                    MapRenderer {
+                        id: mapViewport
+                        objectName: "mapViewport"
+                        anchors.fill: parent
+                        clip: true
+                        visible: !terrainLoader.active
+                    }
+
+                    Loader {
+                        id: terrainLoader
+                        objectName: "terrain3DLoader"
+                        anchors.fill: parent
+                        active: root.terrain3DSupported && root.terrain3DActive
+                        source: active ? "qrc:/qml3d/TerrainPreview.qml" : ""
+                        onLoaded: {
+                            if (item.terrainGenerationError.length > 0)
+                                root.terrainFailed(item.terrainGenerationError)
+                        }
+                        onStatusChanged: {
+                            if (status === Loader.Error) {
+                                console.error("Unable to load the Qt Quick 3D preview")
+                                controller.setStatusMessage(qsTr("Unable to load the 3D preview"))
+                                root.terrain3DActive = false
+                            }
+                        }
+
+                        Connections {
+                            target: terrainLoader.item
+                            ignoreUnknownSignals: true
+                            function onTerrainError(message) {
+                                root.terrainFailed(message)
+                            }
+                        }
+                    }
                 }
 
                 BusArrivalsTable {

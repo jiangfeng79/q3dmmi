@@ -74,6 +74,235 @@ Local Release measurements on a 120 Hz screen reached the refresh-rate cap in
 the wide and water-effect views after removing the idle delay. The heavily
 labeled zoomed view remains slower and is not yet certified for legacy parity.
 
+### Optional 3D test viewport
+
+The [3D terrain task plan](3D_TERRAIN_TASKS.md) records the 2D baseline and the
+implementation checkpoints. The optional viewport renders synthetic relief
+clipped to the existing geographic land contours, with flat sea/inland-water
+surfaces, animated water shading, draped roads and railways, live aircraft and
+buses with labels, a top-right spherical compass, and a wireframe toggle.
+Buildings, other markers and their labels are not yet rendered in 3D.
+
+Quick 3D is disabled by default. To enable it from a Qt-configured developer
+shell:
+
+```powershell
+cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release -DHMIIOS_ENABLE_3D_TERRAIN=ON
+cmake --build build\terrain3d --config Release --target HMIIOS qmlBootstrapTests coastalTerrainTests syntheticTerrainTests
+ctest --test-dir build\terrain3d -C Release --output-on-failure -R "^(qmlBootstrapTests|terrainPreviewRenderTests|terrainPreviewHiDpiRenderTests|terrainWaterMapRenderTests|syntheticTerrainTests|coastalTerrainTests|coastalTerrainMapTests)$"
+```
+
+For qmake, add `CONFIG+=terrain3d` when generating the Makefile from
+[q3dmmi.pro](hmiios2014/q3dmmi.pro). Use the make tool matching the Qt kit
+(`nmake` for MSVC, `mingw32-make` for MinGW). Enabling the feature requires the
+Qt Quick 3D and Qt Concurrent development/runtime modules; missing modules stop
+configuration explicitly.
+
+Qt Quick 3D is [GPLv3 or commercially licensed](https://doc.qt.io/archives/qt-6.9/qtquick3d-index.html#licenses-and-attributions),
+not an LGPL-only dependency. Check the applicable requirements before
+distributing an enabled build; this feature does not change the project license.
+
+Run `HMIIOS.exe` from its `build\terrain3d\bin` directory in a Qt-configured
+environment so the executable can find Qt and `sgMap`. The application starts
+in 2D. The **3D** toolbar button (cube icon) appears only in enabled builds and
+toggles the terrain preview. After terrain preparation, zoom toward the sea to
+see the moving navy water. The 3D effect is independent of the **Shader Toys**
+toggle used by 2D; inland water follows the **Water Area** layer setting.
+Enable **Main Roads**, **Minor Roads** or **Motor Ways** in the Map Filter to
+show roads; these layers are disabled by default. Enable **Railways** and
+**Flights** there to show railway lines and live aircraft markers.
+The hidden 2D map stops animating, and returning to 2D resumes it without
+resetting the camera or layer settings. The FPS display remains the 2D map
+counter, not a benchmark of the 3D scene. Preview loading or terrain generation
+failures report an error and restore the 2D map.
+
+For Windows deployment, scan both QML directories in enabled builds:
+
+```powershell
+windeployqt --release --skip-plugin-types qmltooling --qmldir hmiios2014 build\terrain3d\bin\HMIIOS.exe
+```
+
+For default builds, scan only `hmiios2014\qml`, which excludes the optional
+Quick 3D imports. Skipping QML debugging plugins avoids their incidental
+Quick3DUtils/profiler dependencies in production deployments. The qmake
+executable is named `q3dmmi.exe`; adjust the executable path accordingly.
+These commands package Qt; ensure other application dependencies, including
+the shapelib runtime when dynamically linked, are also available.
+
+#### Synthetic terrain data model
+
+Stage 3 adds [SyntheticTerrain](hmiios2014/SyntheticTerrain.h): deterministic
+seeded heights from smooth noise and broad hills, metre-based map/world
+conversion, and owned, validated indexed mesh data with optional UVs.
+Defaults are a 50 km square, 129 x 129 samples, and nominal heights bounded by
+0-150 m. World coordinates are `(mapX, height * exaggeration, -mapY)`;
+exaggeration defaults to 1 and can be set to 3-5 for more visible relief.
+Nominal heights remain independent of exaggeration and grid resolution.
+
+CPU regressions require only Qt Core/Gui and run even with Quick 3D disabled:
+
+```powershell
+cmake --build build\performance --config Release --target syntheticTerrainTests
+ctest --test-dir build\performance -C Release --output-on-failure -R "^syntheticTerrainTests$"
+```
+
+Stage 4 adds `generateMesh()` and [TerrainGeometry](hmiios2014/TerrainGeometry.h),
+a retained QQuick3DGeometry with 32-byte position/normal/UV records and 32-bit
+triangle indices. The initial 129 x 129 mesh contains 16,641 vertices and
+32,768 triangles, using about 0.88 MiB of raw buffers. Normals use exaggerated
+world positions, including one-sided differences at the grid edges.
+
+The preview uses 5x exaggeration, an aspect-aware camera fitted to the actual
+bounds, and a **Wireframe** checkbox. Stage 5 replaces the unmasked square with
+[CoastalTerrain](hmiios2014/CoastalTerrain.h). It consumes the existing immutable
+coastline, reclaimed-land and water-area snapshots; the application does not
+reread shapefiles for 3D. The domain encloses those land contours with padding.
+Land cells are polygon-clipped before tessellation, preserving holes and
+sub-grid islands rather than filtering triangles by their centroids.
+
+Synthetic heights taper over a nominal 1 km shoreline influence toward sea
+level zero and each lake's local flat level. Lake levels use the minimum nominal
+boundary sample; coastal-connected water uses zero. Inland-water holes retain
+their land islands. The **Water Area** layer setting controls lake surfaces and
+land cutouts together; disabling it fills those areas with synthetic land.
+Separate land/sea/water buffers avoid coincident surface fills.
+
+Qt Concurrent generates immutable meshes in the background. Rapid parameter
+changes cancel/coalesce into the latest requested result, and unloading cancels
+outstanding work without giving the worker scene-object access. All surface
+buffers are packed before GUI-thread submission; failed generation retains the
+previous snapshot and reports an error. Camera, resize and wireframe changes
+do not regenerate or resubmit buffers. The grid limit remains 257.
+
+Release CPU generation measured approximately 1.53 ms for 129 x 129 and 6.61 ms
+for 257 x 257 locally; these exclude buffer packing/GPU upload and are not FPS
+measurements. Reproduce the five-sample median from a Qt-configured shell:
+
+```powershell
+$env:QT_FORCE_STDERR_LOGGING = "1"
+.\build\performance\bin\syntheticTerrainTests.exe --mesh-benchmark
+```
+
+The bundled-map Release clipping check measured approximately 2.2 seconds,
+131,112 land vertices, 206,792 land triangles and 570 inland-water regions.
+Projected land/sea/water area agrees with the padded domain within approximately
+0.000006%; 1,024 sampled partition points have no gaps or overlaps. This is CPU
+coverage validation, not FPS, GPU timing or proof of exact coastline parity.
+One zero-area water fragment collapsed at float coordinate precision and is
+explicitly reported and omitted. Narrow channels and tiny Boolean fragments
+remain subject to float/tessellation precision; elevations and lake levels
+are artificial, not geographic measurements.
+Land normals sample slopes at the terrain grid spacing to avoid amplifying
+unresolved shoreline details into dark triangular bands. Coastal lake levels
+follow the sea-tapered height field rather than the raw hills, preventing
+artificial cliffs beside narrow coastal waterways.
+Clipped land cells split shared grid edges at every boundary vertex before
+upload, preventing T-junctions from opening vertical cracks when heights vary.
+Tests compare overlapping edge heights and render close, wide and low-angle
+perspective views with all road families enabled, using the application's
+24-bit depth and 4x MSAA surface format.
+
+Default Release, enabled Release/Debug and enabled qmake Release/Debug were
+verified locally on Qt 6.12 / MinGW, including water toggles, cancellation,
+latest-result publication and basic/threaded OpenGL preview checks. Qt 6.9
+MSVC/NMAKE CI remains unverified.
+
+Stage 7 shades the flat water surfaces with deterministic, world-space noise
+and animated normals; it does not displace vertices or simulate reflections.
+Sea and inland water use independent blended opacity values of 0.92 and 0.78.
+Motion loops smoothly every 120 seconds. Render tests check actual water pixels
+for animation, opacity, and world-locked panning, including the bundled map
+when shapelib is available. These tests do not establish 3D FPS.
+
+Roads reuse the existing layer snapshots, visibility settings and palette alpha.
+Each road family is batched and generated asynchronously against the rendered
+land and water triangles. Segments are subdivided to at most 50 m and their
+corners are raised 2 m above the sampled surface; this is an approximation and
+does not guarantee that ribbons never intersect steep terrain. Pieces outside
+the available terrain are skipped and reported. Camera movement and visibility
+toggles do not regenerate an unchanged road mesh.
+
+Railways use the same draping method and the existing railway color and
+visibility setting. Aircraft use a shared, stylized twin-engine airliner model
+with swept wings and slimmer, tapered wing roots; zooming in reveals more detail.
+Models are oriented by the reported
+track, or by recent movement when track is unavailable; they point north until
+either is known. Their batched trails
+fade towards older samples and use up to 90 recorded positions and altitudes.
+Both update from the existing live service while 2D is hidden. Barometric
+altitudes are converted from feet to metres; marker centres and trail points
+are kept at least 100 m above the synthetic surface. Enlarged models may still
+intersect terrain at low altitudes. Out-of-coverage positions
+are hidden and break trails. Trails need at least two recorded samples; flight
+data depends on the existing network service, and missing barometric altitude is
+treated as zero by the tracker. Fully check **Flights** in Map Filter to show
+callsigns and barometric altitudes in feet, matching the 2D map.
+
+**Bus Tracks** also works in the terrain view. Track a stop using the existing
+bus controls, enable **Bus Tracks** in Map Filter, then zoom toward the stop.
+The next three buses per service appear as 3D bus models, using the existing
+bus color and live heading. They follow the retained terrain surface rather
+than the aircraft altitude plane. Missing locations and buses outside terrain
+coverage are hidden; clearing bus tracking removes the models. Bus models are
+twice their previous size. Fully check **Bus Tracks** in Map Filter to show
+service number, arrival slot, ETA, load and type, matching the 2D map.
+Aircraft and bus labels remain screen-sized and upright while navigating.
+A partially checked filter shows vehicles without labels.
+Bus route lines and history trails are not yet shown in 3D.
+
+#### 3D navigation and picking
+
+The top-right spherical compass follows camera yaw and pitch, including orbits
+below the terrain. Its red arrow points north and its heading readout wraps at
+360 degrees. Like the 2D compass, it stays screen-sized while zooming and panning;
+dragging over it still navigates the terrain.
+
+Stage 6 starts in a tilted **orthographic** view; **Perspective** switches
+projection without replacing the terrain buffers. The initial camera fits
+the full land/sea/water bounds. Orthographic magnification and input use the
+logical canvas dimensions, with device-pixel conversion handled by Qt.
+Controls sit below the canvas rather than obscuring short viewports.
+They hide below 80 logical pixels of preview height; keyboard/wheel controls remain available.
+
+| Input | Action |
+| --- | --- |
+| Left drag; right/middle drag | Pan |
+| Shift + left drag | Orbit |
+| Wheel/trackpad scroll; `+` / `-` | Zoom |
+| Arrow keys; Shift + arrow keys | Orbit; pan |
+| `P`; Perspective checkbox | Switch projection |
+| `R`, double-click, Reset button | Reset camera |
+| Left click | Show longitude, latitude and synthetic elevation in the status bar |
+
+Keyboard navigation requires focus in the canvas. Existing `F`/fullscreen
+shortcuts continue to propagate to the main window. Vertical orbit wraps through
+full rotations, including underneath the terrain. Zoom has no preset minimum or
+maximum, and perspective orbit distance follows the zoom scale. Values outside
+the numeric range are rejected with a status message. Pan offset remains limited
+to twice the scene radius.
+Ground-plane panning uses unclipped camera rays so it can recover even when
+the target plane lies before the near clip plane. Near/far planes track the
+scene bounds and camera offset.
+The near plane also scales with camera distance so zoomed perspective views
+retain depth precision instead of showing land/water and road z-fighting.
+
+Picking intersects the retained indexed land, sea and inland-water triangles,
+choosing the nearest front-facing hit inside the camera's clipping range.
+It does not substitute a bounding-box hit or the procedural height sampler.
+Results use the published mesh's map origin/exaggeration and the existing
+WGS84/Web Mercator helpers; returned elevations are nominal synthetic metres.
+Misses and invalid picks are reported explicitly. Picking runs on clicks,
+not continuously during pointer motion; one local Release real-map land-ray
+query measured approximately 1.5 ms for 206,792 triangles, not a timing guarantee.
+
+Normal and `QT_SCALE_FACTOR=2` render tests verify both projections, coordinate
+round trips, continuous orbit/zoom, bounded pan, mouse/wheel/keyboard input, fullscreen and
+window resizing. Navigation/projection/picking preserve terrain snapshots and
+GPU buffers, and do not send input to or change the hidden 2D map. The 2D camera
+is retained when returning from 3D. Enabled Release/Debug each pass six selected
+tests; default Release passes four; enabled qmake Release/Debug also build.
+Basic and threaded OpenGL verification is local; Qt 6.9 MSVC remains pending.
+
 ### Geometry caching and color alpha
 
 The Qt Quick map renderer is still C++. Previously, building outlines expanded

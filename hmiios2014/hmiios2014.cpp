@@ -22,6 +22,14 @@
 
 #include "TSDMapItem.h"
 #include "TSDWindow.h"
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+#include "TerrainGeometry.h"
+#include "AircraftGeometry.h"
+#include "liveMarkerLabels.h"
+#include "TerrainFlightTrailGeometry.h"
+#include "TerrainRoadGeometry.h"
+#include "SceneGraphMapRenderer.h"
+#endif
 
 hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     : PresentationWindow(parent),
@@ -50,6 +58,15 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     m_qmlView->rootContext()->setContextProperty(QStringLiteral("flightTracking"), m_flightTrackingService);
     m_qmlView->rootContext()->setContextProperty(QStringLiteral("mapViewModel"), m_mapViewModel.get());
     m_qmlView->rootContext()->setContextProperty(QStringLiteral("controller"), this);
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
+    qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
+    qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
+    m_qmlView->rootContext()->setContextProperty(QStringLiteral("terrain3DAvailable"), true);
+#else
+    m_qmlView->rootContext()->setContextProperty(QStringLiteral("terrain3DAvailable"), false);
+#endif
     m_qmlView->setSource(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
     if (m_qmlView->status() == QQuickView::Error || !m_qmlView->rootObject())
     {
@@ -72,6 +89,16 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
 
     m_tsd = new TSDWindow(m_busInfoService, m_flightTrackingService, m_mapViewModel);
     m_mapRendererItem->setRenderer(m_tsd);
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    connect(m_tsd, &TSDWindow::terrainRoadSourcesChanged, this, &hmiios2014::terrainRoadSourcesChanged);
+    connect(m_mapRendererItem, &QQuickItem::visibleChanged, m_tsd,
+            [this] {
+                const bool visible = m_mapRendererItem->isVisible();
+                m_tsd->setAnimating(visible);
+                if (visible)
+                    m_mapRendererItem->update();
+            });
+#endif
     connect(m_qmlView, &QQuickWindow::frameSwapped, m_tsd, &OpenglWindow::presentationSwapped, Qt::QueuedConnection);
     connect(m_mapRendererItem, &TSDMapItem::fullscreenToggleRequested, this,
             [this] { setFullscreenRequested(!isFullScreen()); });
@@ -116,6 +143,7 @@ hmiios2014::~hmiios2014()
     {
         delete takeCentralWidget();
     }
+
     else
     {
         delete m_qmlView;
@@ -134,6 +162,34 @@ hmiios2014::~hmiios2014()
     }
     m_mapRendererItem = nullptr;
 }
+
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+QVariant hmiios2014::terrainContours() const
+{
+    return QVariant::fromValue(m_tsd ? m_tsd->terrainContours() : TerrainContours{});
+}
+
+QVariant hmiios2014::terrainRoadSources() const
+{
+    return QVariant::fromValue(m_tsd ? m_tsd->terrainRoadSources() : TerrainRoadSources{});
+}
+
+QColor hmiios2014::terrainLayerColor(int index) const
+{
+    return SceneGraphMapRenderer::layerColor(index);
+}
+
+QString hmiios2014::terrainFlightLabel(const QString& callsign, int altitudeFeet) const
+{
+    return flightMarkerLabel(callsign, altitudeFeet);
+}
+
+QString hmiios2014::terrainBusLabel(const QString& service, const QString& queue, const QVariantMap& bus) const
+{
+    return busMarkerLabel(service, queue, bus.value(QStringLiteral("estimatedArrival")).toString(),
+                          bus.value(QStringLiteral("load")).toString(), bus.value(QStringLiteral("type")).toString());
+}
+#endif
 
 AppConfig::Data hmiios2014::currentConfig() const
 {

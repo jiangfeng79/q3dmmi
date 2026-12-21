@@ -8,8 +8,11 @@ ToolBar {
     objectName: "sideToolbar"
     required property var theme
     property bool layerPanelVisible: true
+    property bool terrain3DAvailable: false
+    property bool terrain3DActive: false
 
     signal layerPanelToggled(bool visible)
+    signal terrain3DToggled(bool active)
 
     Layout.preferredWidth: 64
     Layout.minimumWidth: 56
@@ -115,6 +118,16 @@ ToolBar {
             checkable: true
             checked: mapViewModel.shaderToys
             onClicked: appConfig.setValue("display", "shaderToys", checked ? "true" : "false")
+        }
+        IconToolButton {
+            objectName: "terrain3DToolButton"
+            theme: toolbar.theme
+            icon.source: "qrc:/hmiios2014/toolbar/terrain-3d.svg"
+            tip: qsTr("3D terrain preview")
+            visible: toolbar.terrain3DAvailable
+            checkable: true
+            checked: toolbar.terrain3DActive
+            onClicked: toolbar.terrain3DToggled(checked)
         }
         Item { Layout.fillHeight: true }
     }

@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="qml3d/TerrainPreview.qml">qml3d/TerrainPreview.qml</file>
+        <file alias="qml3d/AircraftModel.qml">qml3d/AircraftModel.qml</file>
+        <file alias="qml3d/BusModel.qml">qml3d/BusModel.qml</file>
+        <file alias="qml3d/TerrainMarkerLabel.qml">qml3d/TerrainMarkerLabel.qml</file>
+        <file alias="qml3d/TerrainCompass.qml">qml3d/TerrainCompass.qml</file>
+        <file alias="hmiios2014/shaders/terrainWater.frag">shaders/terrainWater.frag</file>
+    </qresource>
+</RCC>

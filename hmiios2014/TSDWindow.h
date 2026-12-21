@@ -26,6 +26,10 @@
 #include "busTracker.h"
 #include "flightLayerParser.h"
 #include "roadGraph.h"
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+#include "CoastalTerrain.h"
+#include "TerrainRoads.h"
+#endif
 
 class QQuickWindow;
 class QSGNode;
@@ -101,6 +105,15 @@ public:
     QSGNode* updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuickWindow* quickWindow);
 
     void centerMap();
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    TerrainContours terrainContours() const;
+    TerrainRoadSources terrainRoadSources() const;
+#endif
+
+signals:
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    void terrainRoadSourcesChanged();
+#endif
 
 protected:
     virtual void selectShader(uint shaderId);

@@ -2,6 +2,7 @@
 #include <math.h>
 #include <algorithm>
 #include "geoTransform.h"
+#include "liveMarkerLabels.h"
 #include <QMutex>
 
 // ---------------------------------------------------------------------------
@@ -192,26 +193,9 @@ LayerGeometry BusLayerParser::parse(const Options& a_options)
                 label.latitude = info.bus.latitude;
                 label.angle = 0.0f;
 
-                int mins = -1;
-                if (!info.bus.estimatedArrival.isEmpty())
-                {
-                    const QDateTime dt = QDateTime::fromString(info.bus.estimatedArrival, Qt::ISODate);
-                    if (dt.isValid())
-                    {
-                        const qint64 secs = QDateTime::currentDateTime().secsTo(dt);
-                        mins = secs > 0 ? static_cast<int>(secs / 60) : 0;
-                    }
-                }
-                const QString eta = (mins >= 0) ? QString("%1m").arg(mins) : QStringLiteral("Arr");
-                const QString loadStr = info.bus.load.isEmpty() ? QStringLiteral("SEA") : info.bus.load;
-                const QString typeStr = info.bus.type.isEmpty() ? QStringLiteral("SD") : info.bus.type;
-                label.text = QString("Svc %1 (%2): %3 [%4,%5]")
-                                 .arg(info.serviceNo)
-                                 .arg(info.labelPrefix)
-                                 .arg(eta)
-                                 .arg(loadStr)
-                                 .arg(typeStr)
-                                 .toStdString();
+                label.text = busMarkerLabel(info.serviceNo, info.labelPrefix, info.bus.estimatedArrival,
+                                            info.bus.load, info.bus.type)
+                                 .replace(QStringLiteral("\n"), QStringLiteral(": ")).toStdString();
                 geo.labels.push_back(label);
             }
         }
