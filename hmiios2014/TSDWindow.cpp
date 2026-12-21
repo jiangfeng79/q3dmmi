@@ -79,6 +79,10 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
                         &m_sgBusStops2};  // order is important for rendering
     m_busArrivalTimeLayers = {&m_sgBusVehicles, &m_sgBusWindshields};
 
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    for (MapLayer* layer : {&m_sgMainRoads, &m_sgMinorRoads, &m_sgMotorWays, &m_sgMRT})
+        connect(layer, &MapLayer::geometryPublished, this, &TSDWindow::terrainRoadSourcesChanged, Qt::QueuedConnection);
+#endif
     // Build the road network once so the bus route line parsers can route
     // between consecutive stops along real roads instead of straight lines.
     // The shapefiles are read relative to the working directory (the build
@@ -106,6 +110,18 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
 }
 
 TSDWindow::~TSDWindow() = default;
+
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+TerrainContours TSDWindow::terrainContours() const
+{
+    return {m_sgCoastal.geometry(), m_sgManMade.geometry(), m_sgWaterArea.geometry()};
+}
+
+TerrainRoadSources TSDWindow::terrainRoadSources() const
+{
+    return {m_sgMainRoads.geometry(), m_sgMinorRoads.geometry(), m_sgMotorWays.geometry(), m_sgMRT.geometry()};
+}
+#endif
 
 QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuickWindow* quickWindow)
 {

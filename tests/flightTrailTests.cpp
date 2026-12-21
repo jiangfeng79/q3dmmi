@@ -1,9 +1,11 @@
 #include "flightLayerParser.h"
+#include "liveMarkerLabels.h"
 
 #include <QCoreApplication>
 #include <QDebug>
 
 #include <cmath>
+#include <algorithm>
 
 static TrackedAircraft aircraftWithSamples(int count)
 {
@@ -73,11 +75,39 @@ int main(int argc, char* argv[])
     }
 
     FlightLayerParser markers(FlightLayerParser::Markers);
+    table[QStringLiteral("single")].latest.callsign = QStringLiteral("UNKNOWN");
+    table[QStringLiteral("single")].latest.altBaro = -1;
+    table[QStringLiteral("two")].latest.callsign = QStringLiteral("SQ123");
+    table[QStringLiteral("two")].latest.altBaro = 12000;
+    table[QStringLiteral("long")].latest.callsign = QStringLiteral("GROUND");
+    table[QStringLiteral("long")].latest.altBaro = 0;
     markers.setTable(table);
-    if (!markers.parse(options).vertexOpacity.empty())
+    const auto markerGeometry = markers.parse(options);
+    if (!markerGeometry.vertexOpacity.empty())
     {
         qCritical() << "Aircraft markers must not have trail opacity";
         return 6;
+    }
+    for (const auto& text : {"UNKNOWN", "SQ123 12000", "GROUND"})
+    {
+        if (!std::any_of(markerGeometry.labels.begin(), markerGeometry.labels.end(),
+                         [&](const Label& label) { return label.text == text; }))
+        {
+            qCritical() << "Shared flight formatting must preserve 2D altitude handling" << text;
+            return 7;
+        }
+    }
+    const auto now = QDateTime::fromString(QStringLiteral("2026-01-01T12:00:00Z"), Qt::ISODate);
+    if (busMarkerLabel(QStringLiteral("10"), QStringLiteral("2nd"),
+                       now.addSecs(119).toString(Qt::ISODate), QStringLiteral("LSD"), QStringLiteral("DD"), now)
+            .replace(QStringLiteral("\n"), QStringLiteral(": ")) != QStringLiteral("Svc 10 (2nd): 1m [LSD,DD]")
+        || busMarkerLabel(QStringLiteral("10"), QStringLiteral("Next"),
+                          now.addSecs(-1).toString(Qt::ISODate), {}, {}, now) != QStringLiteral("Svc 10 (Next)\n0m [SEA,SD]")
+        || busMarkerLabel(QStringLiteral("10"), QStringLiteral("3rd"),
+                          QStringLiteral("invalid"), {}, {}, now) != QStringLiteral("Svc 10 (3rd)\nArr [SEA,SD]"))
+    {
+        qCritical() << "Shared bus formatting must preserve ETA rounding, past arrivals and defaults";
+        return 8;
     }
     return 0;
 }

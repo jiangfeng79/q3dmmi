@@ -9,6 +9,12 @@
 
 #include <QGuiApplication>
 #include <QImage>
+#include <QDateTime>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 #include <QOpenGLContext>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -332,8 +338,13 @@ public:
     }
 };
 
-int testFullMap(bool vsync)
+int testFullMap(bool vsync, const QString& outputDirectory)
 {
+    if (!outputDirectory.isEmpty() && !QDir().mkpath(outputDirectory))
+    {
+        qCritical() << "Cannot create baseline output directory" << outputDirectory;
+        return 1;
+    }
     auto model = std::make_shared<MapViewModel>();
     model->setDisplayMask((1ULL << 25) - 1);
     model->setAutoSwing(true);
@@ -374,6 +385,10 @@ int testFullMap(bool vsync)
     }
     if (!check(item->vertices > 500000, "Full map benchmark must load the real static layers"))
         return 1;
+    QJsonArray measurements;
+    const auto percentile = [](const std::vector<double>& sorted, double fraction) {
+        return sorted[static_cast<size_t>(qCeil(sorted.size() * fraction)) - 1];
+    };
     for (int mode = 0; mode < 3; ++mode)
     {
         backend.setScaleFactor(mode == 1 ? 32.0f : 2.0736f);
@@ -382,25 +397,101 @@ int testFullMap(bool vsync)
         item->updateTimes.clear();
         item->measuring = true;
         int frames = 0;
-        const auto connection = QObject::connect(&window, &QQuickWindow::frameSwapped, &window,
-                                                 [&frames] { ++frames; }, Qt::DirectConnection);
+        double previousSwap = 0;
+        std::vector<double> frameIntervals;
         QElapsedTimer elapsed;
         elapsed.start();
+        const auto connection = QObject::connect(&window, &QQuickWindow::frameSwapped, &window,
+                                                 [&] {
+            const double now = elapsed.nsecsElapsed() / 1e6;
+            if (frames > 0)
+                frameIntervals.push_back(now - previousSwap);
+            previousSwap = now;
+            ++frames;
+        }, Qt::DirectConnection);
         wait(2000);
         const double milliseconds = elapsed.nsecsElapsed() / 1e6;
         QObject::disconnect(connection);
         item->measuring = false;
-        if (!check(!item->updateTimes.empty() && frames > 0, "Full map benchmark must render frames"))
+        if (!check(!item->updateTimes.empty() && !frameIntervals.empty(), "Full map benchmark must render frames"))
             return 1;
         std::sort(item->updateTimes.begin(), item->updateTimes.end());
-        std::printf("Full map %s: %.1f renders/s, median updatePaintNode %.3f ms, %zu loaded vertices, idle=%s, vsync=%d, monitor=%.1f Hz\n",
+        std::sort(frameIntervals.begin(), frameIntervals.end());
+        std::printf("Full map %s: %.1f renders/s, updatePaintNode p50/p95/p99 %.3f/%.3f/%.3f ms, frameSwapped interval p50/p95/p99 %.3f/%.3f/%.3f ms, %zu loaded vertices, idle=%s, vsync=%d, monitor=%.1f Hz\n",
                     mode == 0 ? "wide" : mode == 1 ? "zoomed/labels" : "water effect",
-                    frames * 1000 / milliseconds, item->updateTimes[item->updateTimes.size() / 2],
+                    frames * 1000 / milliseconds,
+                    percentile(item->updateTimes, 0.5), percentile(item->updateTimes, 0.95),
+                    percentile(item->updateTimes, 0.99), percentile(frameIntervals, 0.5),
+                    percentile(frameIntervals, 0.95), percentile(frameIntervals, 0.99),
                     item->vertices, qEnvironmentVariable("QT_QPA_UPDATE_IDLE_TIME", "default").toUtf8().constData(),
                     vsync, window.screen()->refreshRate());
+        if (!outputDirectory.isEmpty())
+        {
+            const QString modeName = mode == 0 ? QStringLiteral("wide")
+                : mode == 1 ? QStringLiteral("zoomed-labels") : QStringLiteral("water");
+            const QString imageName = modeName + (vsync ? QStringLiteral("-vsync.png") : QStringLiteral("-uncapped.png"));
+            const QImage image = window.grabWindow();
+            if (image.isNull() || !image.save(QDir(outputDirectory).filePath(imageName)))
+            {
+                qCritical() << "Cannot capture baseline image" << imageName;
+                return 1;
+            }
+            QJsonArray updates;
+            QJsonArray intervals;
+            for (double value : item->updateTimes)
+                updates.append(value);
+            for (double value : frameIntervals)
+                intervals.append(value);
+            measurements.append(QJsonObject{
+                {QStringLiteral("mode"), modeName},
+                {QStringLiteral("scaleFactor"), mode == 1 ? 32.0 : 2.0736},
+                {QStringLiteral("rendersPerSecond"), frames * 1000 / milliseconds},
+                {QStringLiteral("measurementMs"), milliseconds},
+                {QStringLiteral("frames"), frames},
+                {QStringLiteral("updatePaintNodeMs"), updates},
+                {QStringLiteral("frameSwappedIntervalsMs"), intervals},
+                {QStringLiteral("updateP50Ms"), percentile(item->updateTimes, 0.5)},
+                {QStringLiteral("updateP95Ms"), percentile(item->updateTimes, 0.95)},
+                {QStringLiteral("updateP99Ms"), percentile(item->updateTimes, 0.99)},
+                {QStringLiteral("frameP50Ms"), percentile(frameIntervals, 0.5)},
+                {QStringLiteral("frameP95Ms"), percentile(frameIntervals, 0.95)},
+                {QStringLiteral("frameP99Ms"), percentile(frameIntervals, 0.99)},
+                {QStringLiteral("image"), imageName},
+            });
+        }
     }
     backend.setAnimating(false);
     item->setRenderer(nullptr);
+    if (!outputDirectory.isEmpty())
+    {
+        const QJsonObject baseline{
+            {QStringLiteral("scope"), QStringLiteral("2D map pipeline; not full QML UI, live-data or physical presentation FPS")},
+            {QStringLiteral("capturedAtUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+            {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
+            {QStringLiteral("revision"), QStringLiteral(PROJECT_REVISION)},
+            {QStringLiteral("backend"), QStringLiteral("opengl")},
+            {QStringLiteral("renderLoop"), qEnvironmentVariable("QSG_RENDER_LOOP")},
+            {QStringLiteral("idleTime"), qEnvironmentVariable("QT_QPA_UPDATE_IDLE_TIME", "default")},
+            {QStringLiteral("vsyncRequested"), vsync},
+            {QStringLiteral("monitorHz"), window.screen()->refreshRate()},
+            {QStringLiteral("screen"), window.screen()->name()},
+            {QStringLiteral("width"), window.width()},
+            {QStringLiteral("height"), window.height()},
+            {QStringLiteral("devicePixelRatio"), window.effectiveDevicePixelRatio()},
+            {QStringLiteral("requestedMsaaSamples"), format.samples()},
+            {QStringLiteral("loadedVertices"), static_cast<double>(item->vertices)},
+            {QStringLiteral("autoSwing"), true},
+            {QStringLiteral("measurements"), measurements},
+        };
+        QSaveFile report(QDir(outputDirectory).filePath(vsync ? QStringLiteral("map-baseline-vsync.json")
+                                                            : QStringLiteral("map-baseline-uncapped.json")));
+        const QByteArray data = QJsonDocument(baseline).toJson();
+        if (!report.open(QIODevice::WriteOnly) || report.write(data) != data.size() || !report.commit())
+        {
+            qCritical() << "Cannot write baseline report" << report.fileName() << report.errorString();
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -743,6 +834,20 @@ int main(int argc, char* argv[])
     QGuiApplication app(argc, argv);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
+    const QStringList arguments = app.arguments();
+    QString baselineDirectory;
+    const int baselineArgument = arguments.indexOf(QStringLiteral("--baseline-output"));
+    if (baselineArgument >= 0)
+    {
+        if (baselineArgument + 1 >= arguments.size() || arguments[baselineArgument + 1].startsWith(QLatin1String("--"))
+            || arguments[baselineArgument + 1].isEmpty()
+            || (!arguments.contains(QStringLiteral("--full-map")) && !arguments.contains(QStringLiteral("--full-map-vsync"))))
+        {
+            qCritical() << "--baseline-output requires a directory and --full-map or --full-map-vsync";
+            return 1;
+        }
+        baselineDirectory = arguments[baselineArgument + 1];
+    }
     QOpenGLContext context;
     if (!context.create())
     {
@@ -750,9 +855,9 @@ int main(int argc, char* argv[])
         return 77;
     }
     if (app.arguments().contains(QStringLiteral("--full-map")))
-        return testFullMap(false);
+        return testFullMap(false, baselineDirectory);
     if (app.arguments().contains(QStringLiteral("--full-map-vsync")))
-        return testFullMap(true);
+        return testFullMap(true, baselineDirectory);
     if (app.arguments().contains(QStringLiteral("--overlay")))
         return testOverlayRendering();
     if (app.arguments().contains(QStringLiteral("--labels")))

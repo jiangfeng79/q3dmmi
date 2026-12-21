@@ -1,5 +1,22 @@
 
 file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS *.cpp *.h *ui *.rc *.qrc)
+list(REMOVE_ITEM PROJECT_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/terrain3d.qrc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/SyntheticTerrain.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/SyntheticTerrain.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainGeometry.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainGeometry.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/CoastalTerrain.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/CoastalTerrain.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoads.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoads.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoadGeometry.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoadGeometry.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainFlightTrailGeometry.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainFlightTrailGeometry.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AircraftGeometry.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AircraftGeometry.h"
+)
 list(APPEND PROJECT_SOURCES
     "${APP_CONFIG_GENERATED_HEADER}"
     "${APP_CONFIG_GENERATED_SOURCE}"
@@ -14,6 +31,11 @@ hmiios_add_app_executable(NAME HMIIOS WIN32
 add_dependencies(HMIIOS generateAppConfig)
 target_include_directories(HMIIOS PRIVATE "${APP_CONFIG_GENERATED_DIR}")
 target_link_libraries(HMIIOS PRIVATE OpenGL::GLU)
+if(HMIIOS_ENABLE_3D_TERRAIN)
+    target_sources(HMIIOS PRIVATE terrain3d.qrc SyntheticTerrain.cpp SyntheticTerrain.h TerrainGeometry.cpp TerrainGeometry.h CoastalTerrain.cpp CoastalTerrain.h TerrainRoads.cpp TerrainRoads.h TerrainRoadGeometry.cpp TerrainRoadGeometry.h TerrainFlightTrailGeometry.cpp TerrainFlightTrailGeometry.h AircraftGeometry.cpp AircraftGeometry.h)
+    target_link_libraries(HMIIOS PRIVATE Qt6::Quick3D Qt6::Concurrent)
+    target_compile_definitions(HMIIOS PRIVATE HMIIOS_ENABLE_3D_TERRAIN)
+endif()
 qt_add_shaders(HMIIOS water_shaders
     PREFIX "/hmiios2014/shaders"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders"

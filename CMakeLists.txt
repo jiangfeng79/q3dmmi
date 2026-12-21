@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 4.1)
 project(HMIIOS VERSION 0.1)
 
 include(CTest)
+option(HMIIOS_ENABLE_3D_TERRAIN "Build the optional Qt Quick 3D preview" OFF)
 
 # Include the file so the function is defined globally
 include(cmake/hmiios001-config.cmake)
@@ -33,6 +34,9 @@ set(PROJECT_BIN_PATH ${CMAKE_BINARY_DIR}/bin)
 set(PROJECT_LIB_PATH ${CMAKE_BINARY_DIR}/lib)
 
 find_package(Qt6 COMPONENTS Widgets Quick Qml QuickWidgets ShaderTools REQUIRED)
+if(HMIIOS_ENABLE_3D_TERRAIN)
+    find_package(Qt6 COMPONENTS Quick3D Concurrent REQUIRED)
+endif()
 find_package(OpenGL REQUIRED)
 if(NOT TARGET OpenGL::GLU)
     message(FATAL_ERROR "GLU is required for polygon tessellation.")

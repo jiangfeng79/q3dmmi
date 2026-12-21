@@ -32,6 +32,9 @@ class hmiios2014 : public PresentationWindow
     Q_PROPERTY(bool fullscreen READ isFullscreen NOTIFY fullscreenChanged)
     Q_PROPERTY(bool maximized READ isMaximized NOTIFY windowStateChanged)
     Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    Q_PROPERTY(QVariant terrainRoadSources READ terrainRoadSources NOTIFY terrainRoadSourcesChanged)
+#endif
 
 public:
     explicit hmiios2014(QQmlEngine* qmlEngine, QWidget* parent = nullptr);
@@ -55,6 +58,13 @@ public:
     Q_INVOKABLE void setDisplayGroup(const QString& group, int checkState);
     Q_INVOKABLE void setStatusMessage(const QString& message);
     Q_INVOKABLE QString savedAccountKey() const;
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    Q_INVOKABLE QVariant terrainContours() const;
+    QVariant terrainRoadSources() const;
+    Q_INVOKABLE QColor terrainLayerColor(int index) const;
+    Q_INVOKABLE QString terrainFlightLabel(const QString& callsign, int altitudeFeet) const;
+    Q_INVOKABLE QString terrainBusLabel(const QString& service, const QString& queue, const QVariantMap& bus) const;
+#endif
     Q_INVOKABLE bool saveAccountKey(const QString& accountKey);
 
 protected:
@@ -70,6 +80,9 @@ signals:
     void windowStateChanged();
     void settingsChanged();
     void languageChanged();
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    void terrainRoadSourcesChanged();
+#endif
 
 private:
     AppConfigService* m_configService = nullptr;

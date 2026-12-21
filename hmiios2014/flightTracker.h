@@ -25,6 +25,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <limits>
+
 // A single aircraft snapshot from the adsb.lol API.
 struct Aircraft
 {
@@ -35,6 +37,7 @@ struct Aircraft
     double lon = 0.0;
     int altBaro = 0;
     double groundSpeed = 0.0;
+    double track = std::numeric_limits<double>::quiet_NaN();
 };
 
 // A single position sample recorded for an aircraft.
@@ -43,6 +46,7 @@ struct PositionSample
     double lat = 0.0;
     double lon = 0.0;
     QDateTime timestamp;
+    int altBaro = 0;
 };
 
 // Per-aircraft tracking state kept in the worker's position table.
@@ -214,6 +218,8 @@ private slots:
                 ac.lat = obj.value("lat").toDouble(0.0);
                 ac.lon = obj.value("lon").toDouble(0.0);
                 ac.groundSpeed = obj.value("gs").toDouble(0.0);
+                if (obj.value("track").isDouble())
+                    ac.track = obj.value("track").toDouble();
 
                 // Handle 'alt_baro' which can be int or string ("ground")
                 const QJsonValue altVal = obj.value("alt_baro");
@@ -230,7 +236,7 @@ private slots:
                 TrackedAircraft& entry = m_table[ac.hex];
                 entry.latest = ac;
                 entry.missedCount = 0;
-                entry.history.append({ac.lat, ac.lon, QDateTime::currentDateTime()});
+                entry.history.append({ac.lat, ac.lon, QDateTime::currentDateTime(), ac.altBaro});
                 if (entry.history.size() > m_maxHistorySamples)
                 {
                     entry.history.removeFirst();
