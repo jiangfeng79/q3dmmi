@@ -124,7 +124,7 @@ tests. The existing missing aeroways DBF warning remains unrelated.
 
 ### Implemented viewport and verification
 
-- CMake option: `HMIIOS_ENABLE_3D_TERRAIN`; default is OFF. Experimental
+- CMake option: `HMIIOS_ENABLE_3D_TERRAIN`; default is ON. Experimental
   synthetic terrain must not be presented as measured Singapore terrain.
 - qmake enables terrain by default; use `CONFIG+=no_terrain3d` to disable it.
 - The terrain resource is included in default builds and excluded when terrain
