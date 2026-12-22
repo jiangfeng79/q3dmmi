@@ -76,14 +76,14 @@ Local Release measurements on a 120 Hz screen reached the refresh-rate cap in
 the wide and water-effect views after removing the idle delay. The heavily
 labeled zoomed view remains slower and is not yet certified for legacy parity.
 
-### Optional 3D test viewport
+### 3D terrain viewport
 
 The [3D terrain task plan](3D_TERRAIN_TASKS.md) records the 2D baseline and the
-implementation checkpoints. The optional viewport renders flat land and water
+implementation checkpoints. The viewport renders flat land and water
 surfaces, animated water shading, draped roads and railways, HDB buildings,
 live aircraft and buses with labels, a spherical compass, and a wireframe toggle.
 
-Quick 3D is disabled by default. The repository includes Singapore 3D building
+Quick 3D is enabled by default. The repository includes Singapore 3D building
 data at [hmiios2014/hdb3d/hdb.obj](hmiios2014/hdb3d/hdb.obj) and
 [hmiios2014/hdb3d/hdb.json](hmiios2014/hdb3d/hdb.json) instead of inventing
 Singapore land relief. These 2019 HDB LoD1.2 building meshes cover 12,119
@@ -100,19 +100,21 @@ HDB buildings are opaque, with warm stylized walls, roofs and facade outlines.
 Use **Gfx Effect > 3D Antialiasing** to select
 Off, 2x, 4x, or 8x MSAA for the 3D view; the choice is saved. Actual MSAA
 support depends on the graphics hardware and backend.
-To enable the preview from a Qt-configured developer shell:
+To build the preview from a Qt-configured developer shell:
 
 ```powershell
-cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release -DHMIIOS_ENABLE_3D_TERRAIN=ON
+cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release
 cmake --build build\terrain3d --config Release --target HMIIOS qmlBootstrapTests coastalTerrainTests syntheticTerrainTests
 ctest --test-dir build\terrain3d -C Release --output-on-failure -R "^(qmlBootstrapTests|terrainPreviewRenderTests|terrainPreviewHiDpiRenderTests|terrainWaterMapRenderTests|syntheticTerrainTests|coastalTerrainTests|coastalTerrainMapTests)$"
 ```
 
-For qmake, enable the experimental feature explicitly with `CONFIG+=terrain3d`
-when generating the Makefile from [q3dmmi.pro](hmiios2014/q3dmmi.pro). Use the
-make tool matching the Qt kit (`nmake` for MSVC, `mingw32-make` for
-MinGW). The feature requires the Qt Quick 3D and Qt Concurrent development/runtime
-modules; missing modules stop configuration explicitly. Run qmake builds with
+Both CMake and [qmake](hmiios2014/q3dmmi.pro) enable the preview by default.
+For a 2D-only build, set `-DHMIIOS_ENABLE_3D_TERRAIN=OFF` with CMake or
+`CONFIG+=no_terrain3d` with qmake. Existing CMake build directories retain their
+cached setting; reconfigure with `-DHMIIOS_ENABLE_3D_TERRAIN=ON` if previously
+disabled. Use the make tool matching the Qt kit (`nmake` for MSVC,
+`mingw32-make` for MinGW). 3D builds require the Qt Quick 3D and Qt Concurrent
+development/runtime modules; missing modules stop configuration explicitly. Run qmake builds with
 `hmiios2014` as the working directory, or copy both `sgMap` and `hdb3d` into
 the working directory.
 
@@ -149,7 +151,7 @@ For Windows deployment, scan both QML directories in enabled builds:
 windeployqt --release --skip-plugin-types qmltooling --qmldir hmiios2014 build\terrain3d\bin\HMIIOS.exe
 ```
 
-For default builds, scan only `hmiios2014\qml`, which excludes the optional
+For 2D-only builds, scan only `hmiios2014\qml`, which excludes the
 Quick 3D imports. Skipping QML debugging plugins avoids their incidental
 Quick3DUtils/profiler dependencies in production deployments. The qmake
 executable is named `q3dmmi.exe`; adjust the executable path accordingly.
