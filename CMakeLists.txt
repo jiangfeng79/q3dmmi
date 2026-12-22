@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 4.1)
 project(HMIIOS VERSION 0.1)
 
 include(CTest)
-option(HMIIOS_ENABLE_3D_TERRAIN "Build the optional Qt Quick 3D preview" OFF)
+option(HMIIOS_ENABLE_3D_TERRAIN "Build the optional Qt Quick 3D preview" ON)
 
 # Include the file so the function is defined globally
 include(cmake/hmiios001-config.cmake)

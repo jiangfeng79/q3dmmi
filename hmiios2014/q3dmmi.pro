@@ -2,6 +2,7 @@ QT += core gui widgets network opengl qml quick quickwidgets
 greaterThan(QT_MAJOR_VERSION, 5): QT += openglwidgets
 
 CONFIG += qt c++20 warn_on
+!contains(CONFIG, no_terrain3d): CONFIG += terrain3d
 contains(CONFIG, terrain3d) {
     !qtHaveModule(quick3d): error(Qt Quick 3D is required for CONFIG+=terrain3d)
     QT += quick3d concurrent

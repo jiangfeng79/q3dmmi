@@ -83,20 +83,20 @@ surfaces, animated water shading, draped roads and railways, live aircraft and
 buses with labels, a top-right spherical compass, and a wireframe toggle.
 Buildings, other markers and their labels are not yet rendered in 3D.
 
-Quick 3D is disabled by default. To enable it from a Qt-configured developer
+Quick 3D is enabled by default. To configure from a Qt-configured developer
 shell:
 
 ```powershell
-cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release -DHMIIOS_ENABLE_3D_TERRAIN=ON
+cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release
 cmake --build build\terrain3d --config Release --target HMIIOS qmlBootstrapTests coastalTerrainTests syntheticTerrainTests
 ctest --test-dir build\terrain3d -C Release --output-on-failure -R "^(qmlBootstrapTests|terrainPreviewRenderTests|terrainPreviewHiDpiRenderTests|terrainWaterMapRenderTests|syntheticTerrainTests|coastalTerrainTests|coastalTerrainMapTests)$"
 ```
 
-For qmake, add `CONFIG+=terrain3d` when generating the Makefile from
-[q3dmmi.pro](hmiios2014/q3dmmi.pro). Use the make tool matching the Qt kit
-(`nmake` for MSVC, `mingw32-make` for MinGW). Enabling the feature requires the
-Qt Quick 3D and Qt Concurrent development/runtime modules; missing modules stop
-configuration explicitly.
+For qmake, the feature is also enabled by default when generating the Makefile
+from [q3dmmi.pro](hmiios2014/q3dmmi.pro). Use `CONFIG+=no_terrain3d` to disable
+it. Use the make tool matching the Qt kit (`nmake` for MSVC, `mingw32-make` for
+MinGW). The feature requires the Qt Quick 3D and Qt Concurrent development/runtime
+modules; missing modules stop configuration explicitly.
 
 Qt Quick 3D is [GPLv3 or commercially licensed](https://doc.qt.io/archives/qt-6.9/qtquick3d-index.html#licenses-and-attributions),
 not an LGPL-only dependency. Check the applicable requirements before

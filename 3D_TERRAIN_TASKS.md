@@ -106,7 +106,7 @@ tests. The existing missing aeroways DBF warning remains unrelated.
 
 ## 2. Add an isolated, optional 3D viewport
 
-- [x] Introduce an opt-in build feature, disabled by default, for Qt Quick 3D.
+- [x] Introduce a build feature for Qt Quick 3D, with explicit dependency checks.
 - [x] Keep CMake and qmake feature selection consistent.
 - [x] Require Quick 3D only when that feature is enabled; report
   missing dependencies explicitly.
@@ -124,11 +124,11 @@ tests. The existing missing aeroways DBF warning remains unrelated.
 
 ### Implemented viewport and verification
 
-- CMake option: `HMIIOS_ENABLE_3D_TERRAIN=ON`; default is OFF.
-- qmake option: `CONFIG+=terrain3d`; absent by default.
-- [Optional resource](hmiios2014/terrain3d.qrc) and
-  [test scene](hmiios2014/qml3d/TerrainPreview.qml) are excluded from default
-  builds. Main.qml lazily loads the scene only after the 3D button is selected.
+- CMake option: `HMIIOS_ENABLE_3D_TERRAIN`; default is ON.
+- qmake enables terrain by default; use `CONFIG+=no_terrain3d` to disable it.
+- The terrain resource is included in default builds and excluded when terrain
+  support is disabled. Main.qml lazily loads the scene only after the 3D button
+  is selected.
 - The test scene uses a perspective camera, directional light, green ground
   plane and cube, and a navy background. Stage 4 replaces that test geometry
   with terrain; 3D map layers remain unimplemented.
