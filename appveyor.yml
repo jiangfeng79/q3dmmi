@@ -7,17 +7,17 @@ configuration: Release
 platform: x64
 clone_folder: c:\projects\q3dmmi
 init:
-- cmd: >-
+- cmd: |-
     set QTDIR=C:\Qt\6.9.3\msvc2022_64
     set PATH=%QTDIR%\bin;%PATH%
     set ORIGPATH=%PATH%
     call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
 install:
-- cmd: >-
+- cmd: |-
     set QTDIR=C:\Qt\6.9.3\msvc2022_64
     set PATH=%QTDIR%\bin;%PATH%
 before_build:
-- cmd: >-
+- cmd: |-
     cd c:\projects
     curl -fsS -o shapelib-1.6.3.zip http://download.osgeo.org/shapelib/shapelib-1.6.3.zip
     7z x shapelib-1.6.3.zip
@@ -26,7 +26,7 @@ before_build:
 build:
   verbosity: minimal
 build_script:
-- cmd: >-
+- cmd: |-
     cd c:\projects\q3dmmi
     lupdate.exe ./hmiios2014/q3dmmi.pro
     lrelease.exe ./hmiios2014/q3dmmi.pro
@@ -35,11 +35,14 @@ build_script:
     qmake ..\hmiios2014\q3dmmi.pro
     C:\Qt\Tools\QtCreator\bin\jom.exe -f Makefile.Release
 after_build:
-- cmd: >-
-    windeployqt release/q3dmmi.exe
-    xcopy ..\hmiios2014\sgMap .\release\sgMap /E /I /y
+- cmd: |-
+    windeployqt --release --skip-plugin-types qmltooling --qmldir ..\hmiios2014 release\q3dmmi.exe || exit /b 1
+    xcopy ..\hmiios2014\sgMap .\release\sgMap /E /I /y || exit /b 1
+    xcopy ..\hmiios2014\hdb3d .\release\hdb3d /E /I /y || exit /b 1
+    if not exist release\qml\QtQuick3D\qmldir exit /b 1
+    if not exist release\hdb3d\hdb.obj exit /b 1
     del release\*.obj release\*.h release\*.cpp release\*.exp release\*.lib
     set buildname=build%APPVEYOR_BUILD_NUMBER%_%APPVEYOR_REPO_COMMIT:~0,7%
-    7z a ..\q3dmmi_%buildname%.zip .\release\*
+    7z a ..\q3dmmi_%buildname%.zip .\release\* || exit /b 1
 artifacts:
 - path: '*.zip'

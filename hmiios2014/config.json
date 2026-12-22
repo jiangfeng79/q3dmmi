@@ -18,6 +18,7 @@
         "mapOpMode": 1,
         "mask": "0x000001ffff5c032b",
         "shaderToys": false,
+        "terrainAmbientOcclusion": true,
         "terrainAntialiasing": 0,
         "vsync": true
     }

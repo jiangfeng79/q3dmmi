@@ -37,6 +37,9 @@ int main()
         return 9;
 
     const QString outputPath = directory.filePath(QStringLiteral("saved.json"));
+    if (service.value(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion")) != QStringLiteral("true")
+        || !service.setValue(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion"), QStringLiteral("false")))
+        return 12;
     if (!service.saveToFile(outputPath))
     {
         return 6;
@@ -54,6 +57,10 @@ int main()
     if (!service.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"), QStringLiteral("3"))
         || service.value(QStringLiteral("display"), QStringLiteral("terrainAntialiasing")) != QStringLiteral("0"))
         return 11;
+    if (!service.setValue(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion"), QStringLiteral("true"))
+        || !service.loadFromFile(outputPath)
+        || service.value(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion")) != QStringLiteral("false"))
+        return 13;
     for (AppConfig::Field field : AppConfig::fields())
     {
         if (AppConfig::fieldGroup(field) == QStringLiteral("app") &&

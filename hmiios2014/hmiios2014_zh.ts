@@ -95,6 +95,14 @@
         <translation>3D 抗锯齿</translation>
     </message>
     <message>
+        <source>3D Ambient Occlusion</source>
+        <translation>3D 环境光遮蔽</translation>
+    </message>
+    <message>
+        <source>Unable to change 3D ambient occlusion</source>
+        <translation>无法更改 3D 环境光遮蔽设置</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>关闭</translation>
     </message>

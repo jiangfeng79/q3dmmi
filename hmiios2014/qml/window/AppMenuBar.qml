@@ -96,6 +96,19 @@ MenuBar {
             checked: mapViewModel.shaderToys
             onTriggered: appConfig.setValue("display", "shaderToys", checked ? "true" : "false")
         }
+        MenuItem {
+            objectName: "terrainAmbientOcclusionMenuItem"
+            text: qsTr("3D Ambient Occlusion")
+            enabled: terrain3DAvailable
+            checkable: true
+            checked: appConfig.values["display.terrainAmbientOcclusion"] === "true"
+            onTriggered: {
+                if (!appConfig.setValue("display", "terrainAmbientOcclusion", checked ? "true" : "false")) {
+                    console.warn("Unable to change 3D ambient occlusion")
+                    controller.setStatusMessage(qsTr("Unable to change 3D ambient occlusion"))
+                }
+            }
+        }
         ThemedMenu {
             objectName: "terrainAntialiasingMenu"
             theme: menuBar.theme
