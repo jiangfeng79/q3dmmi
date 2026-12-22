@@ -212,7 +212,7 @@ void TerrainRoadGeometry::startGeneration()
     const auto mapProperty = m_terrain->sceneMapProperty();
     const int roadType = m_roadType;
     const float width = roadType == 0 ? 8.0f : roadType == 1 ? 5.0f : roadType == 2 || roadType == 6 ? 14.0f
-                        : busRoute ? 64.0f : 8.0f;
+                        : busRoute ? 32.0f : 8.0f;
     m_runningRevision = m_revision;
     m_cancel = std::make_shared<std::atomic<bool>>(false);
     const auto cancelled = m_cancel;

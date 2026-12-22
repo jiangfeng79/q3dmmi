@@ -128,6 +128,11 @@ in 2D. The **3D** toolbar button (cube icon) appears only in enabled builds and
 toggles the terrain preview. After terrain preparation, zoom toward the sea to
 see the moving navy water. The 3D effect is independent of the **Shader Toys**
 toggle used by 2D; inland water follows the **Water Area** layer setting.
+Screen-space ambient occlusion adds soft contact shading around buildings
+and nearby surfaces. Toggle **Gfx Effect > 3D Ambient Occlusion** to change it
+immediately; the setting is saved and defaults to enabled.
+Neutral ambient fill keeps building faces away from the sun readable rather
+than black, independently of the ambient occlusion setting.
 Enable **Main Roads**, **Minor Roads**, or **Motor Ways** in the Map Filter to
 show roads; these layers are disabled by default. **Aero Ways** controls the
 terrain-draped aeroway lines. Enable **Railways** and
@@ -136,6 +141,7 @@ The fully checked **Railways** filter shows station names when zoomed in.
 Use **Bus > Bus route** and enable **Bus Routes** in the Map Filter to show
 road-routed lines and stops in both directions. The fully checked filter also
 shows stop labels; routes update and clear in the terrain view.
+Terrain bus route ribbons use a narrow, glossy finish with specular highlights.
 The hidden 2D map stops animating, and returning to 2D resumes it without
 resetting the camera or layer settings. The status-bar FPS shows the window
 presentation rate in 3D and returns to the 2D map counter when switching back.
@@ -157,6 +163,10 @@ Quick3DUtils/profiler dependencies in production deployments. The qmake
 executable is named `q3dmmi.exe`; adjust the executable path accordingly.
 These commands package Qt; ensure other application dependencies, including
 the shapelib runtime when dynamically linked, are also available.
+The AppVeyor deployment must scan `hmiios2014` (not only its `qml` directory)
+and package both `sgMap` and `hdb3d`. If using AppVeyor's web configuration,
+update its commands or disable **Ignore appveyor.yml** in the project settings
+to use the repository configuration.
 
 #### Synthetic terrain data model
 

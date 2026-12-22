@@ -239,6 +239,13 @@ Item {
             objectName: "terrainSceneEnvironment"
             backgroundMode: SceneEnvironment.Color
             clearColor: "#071327"
+            aoEnabled: appConfig.values["display.terrainAmbientOcclusion"] === "true"
+            aoStrength: 50
+            aoDistance: 25
+            aoSoftness: 50
+            aoBias: 0.5
+            aoSampleRate: 3
+            aoDither: true
             antialiasingMode: Number(appConfig.values["display.terrainAntialiasing"]) === 0
                               ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
             antialiasingQuality: {
@@ -275,7 +282,9 @@ Item {
         }
 
         DirectionalLight {
+            objectName: "terrainSunLight"
             eulerRotation: Qt.vector3d(-20, -30, 0)
+            ambientColor: "#808080"
             brightness: 2
             castsShadow: false
         }
@@ -330,8 +339,12 @@ Item {
                     }
                     materials: PrincipledMaterial {
                         objectName: "terrainRoadMaterial_" + modelData.name
+                        readonly property bool busRoute: modelData.type === 4 || modelData.type === 5
                         baseColor: controller.terrainLayerColor(modelData.palette)
-                        lighting: PrincipledMaterial.NoLighting
+                        lighting: busRoute ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
+                        roughness: busRoute ? 0.2 : 0
+                        specularAmount: busRoute ? 0.9 : 0.5
+                        clearcoatAmount: busRoute ? 0.6 : 0
                         alphaMode: PrincipledMaterial.Blend
                     }
                 }

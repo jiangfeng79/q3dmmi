@@ -95,6 +95,14 @@
         <translation>3D Antialiasing</translation>
     </message>
     <message>
+        <source>3D Ambient Occlusion</source>
+        <translation>3D Ambient Occlusion</translation>
+    </message>
+    <message>
+        <source>Unable to change 3D ambient occlusion</source>
+        <translation>Unable to change 3D ambient occlusion</translation>
+    </message>
+    <message>
         <source>Off</source>
         <translation>Off</translation>
     </message>

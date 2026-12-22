@@ -40,6 +40,7 @@
 
 #include "MapViewModel.h"
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
+#include <QQuick3DObject>
 #include "TerrainGeometry.h"
 #include "AircraftGeometry.h"
 #include "TerrainFlightTrailGeometry.h"
@@ -107,6 +108,7 @@ private:
         {QStringLiteral("app.language"), QStringLiteral("en")},
         {QStringLiteral("app.theme"), QStringLiteral("dark")},
         {QStringLiteral("display.vsync"), QStringLiteral("true")},
+        {QStringLiteral("display.terrainAmbientOcclusion"), QStringLiteral("true")},
         {QStringLiteral("display.terrainAntialiasing"), QStringLiteral("0")},
     };
 };
@@ -2209,6 +2211,104 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
 }
 #endif
 
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem,
+                                       const std::function<QImage()>& capture)
+{
+    auto* environment = preview->findChild<QObject*>(QStringLiteral("terrainSceneEnvironment"));
+    auto* light = preview->findChild<QObject*>(QStringLiteral("terrainSunLight"));
+    auto* view = preview->findChild<QObject*>(QStringLiteral("terrainPreviewView"));
+    auto* scene = view ? qobject_cast<QQuick3DObject*>(view->property("scene").value<QObject*>()) : nullptr;
+    if (!environment || !light || !scene || !menuItem || !menuItem->property("checked").toBool()
+        || !environment->property("aoEnabled").toBool())
+    {
+        qCritical() << "Terrain ambient occlusion must be enabled";
+        return false;
+    }
+    QQmlComponent component(qmlEngine(preview));
+    component.setData(R"(
+        import QtQuick
+        import QtQuick3D
+        Model {
+            source: "#Cube"
+            y: 50
+            materials: CustomMaterial {
+                fragmentShader: "qrc:/hmiios2014/shaders/hdbBuilding.frag"
+                property color wallColor: "#40a0d0"
+                property color roofColor: "#40a0d0"
+                property color edgeColor: "#40a0d0"
+            }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> occluder(component.create());
+    auto* model = qobject_cast<QQuick3DObject*>(occluder.get());
+    if (!model)
+    {
+        qCritical() << "Cannot create AO test building" << component.errors();
+        return false;
+    }
+    model->setParentItem(scene);
+    const auto target = preview->property("cameraTarget").value<QVector3D>();
+    model->setProperty("x", target.x());
+    model->setProperty("z", target.z());
+    const double zoom = preview->property("zoomScale").toDouble();
+    preview->setProperty("zoomScale", 0.02);
+    QTest::qWait(100);
+    capture();
+    const QImage shaded = capture();
+    if (!QMetaObject::invokeMethod(menuItem, "click") || menuItem->property("checked").toBool()
+        || environment->property("aoEnabled").toBool())
+    {
+        qCritical() << "The AO menu option must disable ambient occlusion immediately";
+        return false;
+    }
+    QTest::qWait(100);
+    capture();
+    const QImage unshaded = capture();
+    const QColor ambient = light->property("ambientColor").value<QColor>();
+    light->setProperty("ambientColor", QColor(Qt::black));
+    QTest::qWait(100);
+    capture();
+    const QImage withoutFill = capture();
+    light->setProperty("ambientColor", ambient);
+    if (!QMetaObject::invokeMethod(menuItem, "click") || !menuItem->property("checked").toBool()
+        || !environment->property("aoEnabled").toBool())
+    {
+        qCritical() << "The AO menu option must enable ambient occlusion immediately";
+        return false;
+    }
+    preview->setProperty("zoomScale", zoom);
+    int darkenedPixels = 0;
+    int filledWallPixels = 0;
+    for (int y = 0; y < shaded.height(); ++y)
+        for (int x = 0; x < shaded.width(); ++x)
+        {
+            const QColor before = unshaded.pixelColor(x, y);
+            const QColor after = shaded.pixelColor(x, y);
+            const QColor unfilled = withoutFill.pixelColor(x, y);
+            if (before.blue() > before.green() * 1.1 && before.green() > before.red() * 1.5
+                && before.green() >= 60 && unfilled.value() < 60
+                && before.green() - unfilled.green() > 20)
+                ++filledWallPixels;
+            if (before.green() > before.red() * 1.5 && before.green() > before.blue() * 1.25
+                && after.green() > after.red() * 1.5 && after.green() > after.blue() * 1.25
+                && before.green() - after.green() > 5)
+                ++darkenedPixels;
+        }
+    if (darkenedPixels < 20)
+    {
+        qCritical() << "Ambient occlusion must visibly shade the ground around a building" << darkenedPixels;
+        return false;
+    }
+    if (filledWallPixels < 20)
+    {
+        qCritical() << "Ambient fill must keep unlit HDB walls from rendering nearly black" << filledWallPixels;
+        return false;
+    }
+    return true;
+}
+#endif
+
 static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem* mapViewport,
                               TestController& controller, const QString& outputImage)
 {
@@ -2324,6 +2424,9 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             qCritical() << "The actual rendered projection must frame all terrain surfaces";
             return 60;
         }
+        if (iteration == 0 && !testTerrainAmbientOcclusion(preview,
+                root->findChild<QObject*>(QStringLiteral("terrainAmbientOcclusionMenuItem")), capture))
+            return 60;
         const auto snapshot = geometry->mesh();
         const QByteArray vertices = geometry->vertexData();
         const QByteArray indices = geometry->indexData();
@@ -2629,6 +2732,18 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
         || firstMaterial->property("baseColor").value<QColor>() != controller.terrainLayerColor(30)
         || secondMaterial->property("baseColor").value<QColor>() != controller.terrainLayerColor(32))
         return false;
+    for (auto* material : {firstMaterial, secondMaterial})
+    {
+        const auto lighting = material->metaObject()->property(material->metaObject()->indexOfProperty("lighting"));
+        if (material->property("lighting").toInt() != lighting.enumerator().keyToValue("FragmentLighting")
+            || material->property("roughness").toFloat() > 0.25f
+            || material->property("specularAmount").toFloat() < 0.8f
+            || material->property("clearcoatAmount").toFloat() < 0.5f)
+        {
+            qCritical() << "Both terrain bus route directions must use glossy, lit materials";
+            return false;
+        }
+    }
 
     BusRoute outbound, inbound;
     outbound.serviceNo = inbound.serviceNo = QStringLiteral("10");
@@ -2712,6 +2827,17 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
     std::memcpy(position, first->vertexData().constData(), sizeof(position));
     float secondPosition[3];
     std::memcpy(secondPosition, second->vertexData().constData(), sizeof(secondPosition));
+    for (const auto* geometry : {first, second})
+    {
+        float vertices[12];
+        std::memcpy(vertices, geometry->vertexData().constData(), sizeof(vertices));
+        const float width = std::hypot(vertices[0] - vertices[6], vertices[2] - vertices[8]);
+        if (std::abs(width - 32.0f) > 0.01f)
+        {
+            qCritical() << "Terrain bus route ribbons must be half their previous 64-unit width" << width;
+            return false;
+        }
+    }
     if (std::abs(position[1] - 4.0f) > 0.001f || std::abs(secondPosition[1] - 5.0f) > 0.001f
         || !firstModel->property("visible").toBool() || !secondModel->property("visible").toBool())
     {
@@ -3487,6 +3613,10 @@ static int runBootstrapTests(int argc, char* argv[])
     if (!translatedAntialiasMenu || translatedAntialiasMenu->property("title").toString()
                                    != QStringLiteral("3D 抗锯齿"))
         return 17;
+    QObject* ambientOcclusionMenuItem = root->findChild<QObject*>(QStringLiteral("terrainAmbientOcclusionMenuItem"));
+    if (!ambientOcclusionMenuItem || ambientOcclusionMenuItem->property("text").toString()
+                                    != QStringLiteral("3D 环境光遮蔽"))
+        return 17;
     QTranslator englishTranslator;
     if (!englishTranslator.load(QStringLiteral(":/hmiios2014/hmiios2014_en.qm")))
     {
@@ -3498,11 +3628,22 @@ static int runBootstrapTests(int argc, char* argv[])
     if (gfxEffectMenu->property("title").toString() != QStringLiteral("Gfx Effect") ||
         autoZoomMenuItem->property("text").toString() != QStringLiteral("Auto Zoom") ||
         autoSwingMenuItem->property("text").toString() != QStringLiteral("Auto Swing") ||
-        shaderToysMenuItem->property("text").toString() != QStringLiteral("Shader Toys"))
+        shaderToysMenuItem->property("text").toString() != QStringLiteral("Shader Toys") ||
+        ambientOcclusionMenuItem->property("text").toString() != QStringLiteral("3D Ambient Occlusion"))
     {
         return 19;
     }
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
+    if (!ambientOcclusionMenuItem->property("enabled").toBool())
+        return 19;
+    for (const bool enabled : {false, true})
+    {
+        if (!QMetaObject::invokeMethod(ambientOcclusionMenuItem, "click")
+            || ambientOcclusionMenuItem->property("checked").toBool() != enabled
+            || config.values().value(QStringLiteral("display.terrainAmbientOcclusion")).toString()
+                   != (enabled ? QStringLiteral("true") : QStringLiteral("false")))
+            return 19;
+    }
     QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
     const std::array<std::pair<const char*, const char*>, 4> antialiasOptions{{
         {"terrainAntialiasingOff", "0"}, {"terrainAntialiasing2x", "2"},
@@ -3527,6 +3668,8 @@ static int runBootstrapTests(int argc, char* argv[])
             return 19;
     }
 #else
+    if (ambientOcclusionMenuItem->property("enabled").toBool())
+        return 19;
     QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
     if (!antialiasMenu || antialiasMenu->property("enabled").toBool()
         || antialiasMenu->property("visible").toBool())

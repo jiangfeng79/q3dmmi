@@ -104,6 +104,13 @@ void onShaderToysChanged(AppConfig::Data& data)
     // </user-code: ShaderToys>
 }
 
+void onTerrainAmbientOcclusionChanged(AppConfig::Data& data)
+{
+    // <user-code: TerrainAmbientOcclusion>
+    (void)data;
+    // </user-code: TerrainAmbientOcclusion>
+}
+
 void onTerrainAntialiasingChanged(AppConfig::Data& data)
 {
     // <user-code: TerrainAntialiasing>
