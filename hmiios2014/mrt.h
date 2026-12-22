@@ -2,6 +2,7 @@
 #define MRT_H
 
 #include <QString>
+#include <QVariantList>
 #include <QVector>
 class WPT
 {
@@ -31,7 +32,7 @@ public:
     QVector<WPT> m_wpts;
 };
 
-WPTS::WPTS()
+inline WPTS::WPTS()
 {
     m_wpts << WPT("MRTALJ", "ALJUNIED MRT", 1.31637, 103.88270) << WPT("MRTAMK", "ANG MO KIO MRT", 1.37, 103.8496);
 }
@@ -255,7 +256,7 @@ static const float mrt[] = {
     103.957900, 1.321700   // TE31 SUNGEI BEDOK
 };
 
-const char* mrt_name[] = {
+static const char* const mrt_name[] = {
     "EW1 Pasir Ris",
     "EW2 Tampines",
     "EW3 Simei",
@@ -438,6 +439,36 @@ const char* mrt_name[] = {
     "TE30 Bedok South",
     "TE31 Sungei Bedok",
 };
+
+struct MrtPointGroup
+{
+    int colorIndex;
+    int first;
+    int count;
+};
+
+static constexpr MrtPointGroup mrtPointGroups[] = {
+    {5, 0, 29}, {3, 29, 25}, {5, 54, 3}, {9, 57, 16}, {7, 73, 31}, {7, 104, 3}, {19, 107, 35}, {21, 142, 31},
+};
+
+static_assert(sizeof(mrt) / sizeof(float) / 2 == sizeof(mrt_name) / sizeof(mrt_name[0]));
+static_assert(mrtPointGroups[7].first + mrtPointGroups[7].count == sizeof(mrt_name) / sizeof(mrt_name[0]));
+
+static inline QVariantList mrtStations()
+{
+    QVariantList stations;
+    stations.reserve(sizeof(mrt_name) / sizeof(mrt_name[0]));
+    for (const auto& group : mrtPointGroups)
+        for (int i = group.first; i < group.first + group.count; ++i)
+            stations.append(QVariantMap{
+                {QStringLiteral("index"), i},
+                {QStringLiteral("longitude"), mrt[i * 2]},
+                {QStringLiteral("latitude"), mrt[i * 2 + 1]},
+                {QStringLiteral("name"), QString::fromLatin1(mrt_name[i])},
+                {QStringLiteral("colorIndex"), group.colorIndex},
+            });
+    return stations;
+}
 
 /*
 

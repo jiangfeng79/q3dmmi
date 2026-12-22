@@ -41,6 +41,11 @@ target_include_directories(mapViewModelTests PRIVATE "${PROJECT_SOURCE_DIR}/hmii
 target_link_libraries(mapViewModelTests PRIVATE Qt6::Core)
 add_test(NAME mapViewModelTests COMMAND mapViewModelTests)
 
+add_executable(eblMeasurementTests eblMeasurementTests.cpp)
+target_include_directories(eblMeasurementTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(eblMeasurementTests PRIVATE Qt6::Gui)
+add_test(NAME eblMeasurementTests COMMAND eblMeasurementTests)
+
 add_executable(syntheticTerrainTests
     syntheticTerrainTests.cpp
     "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
@@ -48,6 +53,15 @@ add_executable(syntheticTerrainTests
 target_include_directories(syntheticTerrainTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
 target_link_libraries(syntheticTerrainTests PRIVATE Qt6::Core Qt6::Gui)
 add_test(NAME syntheticTerrainTests COMMAND syntheticTerrainTests)
+
+add_executable(flatTerrainTests
+    syntheticTerrainTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
+)
+target_include_directories(flatTerrainTests PRIVATE "${PROJECT_SOURCE_DIR}/hmiios2014")
+target_link_libraries(flatTerrainTests PRIVATE Qt6::Core Qt6::Gui)
+target_compile_definitions(flatTerrainTests PRIVATE HMIIOS_DISABLE_RANDOM_TERRAIN)
+add_test(NAME flatTerrainTests COMMAND flatTerrainTests)
 
 add_executable(coastalTerrainTests
     coastalTerrainTests.cpp
@@ -168,9 +182,15 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         "${PROJECT_SOURCE_DIR}/hmiios2014/terrain3d.qrc"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainHdb.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainHdb.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoads.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/busLayerParser.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/roadGraph.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/dbfReader.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainFlightTrailGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainFlightTrailGeometry.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/AircraftGeometry.cpp"
@@ -178,8 +198,19 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/CoastalTerrain.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/polygonTessellator.cpp")
-    target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Quick3D Qt6::Concurrent OpenGL::GLU)
-    target_compile_definitions(qmlBootstrapTests PRIVATE HMIIOS_ENABLE_3D_TERRAIN)
+    target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Quick3D Qt6::Concurrent Qt6::Network OpenGL::GLU)
+    if(SHAPELIB_FOUND)
+        target_include_directories(qmlBootstrapTests PRIVATE "${SHAPELIB_INCLUDE_DIR}")
+        target_link_libraries(qmlBootstrapTests PRIVATE "${SHAPELIB_LIBRARY}")
+    endif()
+    target_compile_definitions(qmlBootstrapTests PRIVATE HMIIOS_ENABLE_3D_TERRAIN HMIIOS_DISABLE_RANDOM_TERRAIN)
+    add_test(NAME hdbStreamingTests COMMAND qmlBootstrapTests --hdb-streaming)
+    add_test(NAME hdbStreamingErrorTests COMMAND qmlBootstrapTests --hdb-streaming-invalid)
+    add_test(NAME hdbStreamingCloseTests COMMAND qmlBootstrapTests --hdb-streaming-close)
+    add_test(NAME terrainBusRouteTests COMMAND qmlBootstrapTests --terrain-bus-routes)
+    set_tests_properties(hdbStreamingTests hdbStreamingErrorTests hdbStreamingCloseTests terrainBusRouteTests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 60)
     add_test(NAME terrainPreviewRenderTests COMMAND qmlBootstrapTests --terrain-preview)
     add_test(NAME terrainPreviewHiDpiRenderTests COMMAND qmlBootstrapTests --terrain-preview)
     set_tests_properties(terrainPreviewRenderTests PROPERTIES
@@ -199,11 +230,7 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         TIMEOUT 90)
     if(SHAPELIB_FOUND)
         target_sources(qmlBootstrapTests PRIVATE
-            "${PROJECT_SOURCE_DIR}/hmiios2014/layerParser.cpp"
-            "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
-            "${PROJECT_SOURCE_DIR}/hmiios2014/dbfReader.cpp")
-        target_include_directories(qmlBootstrapTests PRIVATE "${SHAPELIB_INCLUDE_DIR}")
-        target_link_libraries(qmlBootstrapTests PRIVATE "${SHAPELIB_LIBRARY}")
+            "${PROJECT_SOURCE_DIR}/hmiios2014/layerParser.cpp")
         target_compile_definitions(qmlBootstrapTests PRIVATE HMIIOS_TERRAIN_MAP_TEST)
         add_test(NAME terrainWaterMapRenderTests COMMAND qmlBootstrapTests --terrain-map-water)
         set_tests_properties(terrainWaterMapRenderTests PROPERTIES

@@ -18,6 +18,7 @@
 
 struct BusStopInfo
 {
+    bool operator==(const BusStopInfo&) const = default;
     QString busStopCode;
     QString roadName;
     QString description;
@@ -32,6 +33,7 @@ struct BusStopInfo
 
 struct RouteStop
 {
+    bool operator==(const RouteStop&) const = default;
     int sequence = 0;
     double distance = 0.0;
     BusStopInfo stop;
@@ -47,6 +49,7 @@ struct RouteStop
 
 struct BusRoute
 {
+    bool operator==(const BusRoute&) const = default;
     QString serviceNo;
     int direction = 1;
 

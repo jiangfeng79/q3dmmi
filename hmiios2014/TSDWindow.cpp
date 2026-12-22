@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include "geoTransform.h"
+#include "EblMeasurement.h"
 #include "mrt.h"
 #include "SceneGraphMapRenderer.h"
 
@@ -80,20 +81,27 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
     m_busArrivalTimeLayers = {&m_sgBusVehicles, &m_sgBusWindshields};
 
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
-    for (MapLayer* layer : {&m_sgMainRoads, &m_sgMinorRoads, &m_sgMotorWays, &m_sgMRT})
+    for (MapLayer* layer : {&m_sgMainRoads, &m_sgMinorRoads, &m_sgMotorWays, &m_sgMRT, &m_sgAirWays})
         connect(layer, &MapLayer::geometryPublished, this, &TSDWindow::terrainRoadSourcesChanged, Qt::QueuedConnection);
 #endif
     // Build the road network once so the bus route line parsers can route
     // between consecutive stops along real roads instead of straight lines.
     // The shapefiles are read relative to the working directory (the build
     // bin folder), matching how the other map layers are loaded.
-    if (m_roadGraph.build("./sgMap/singapore.osm-mainroads", "./sgMap/singapore.osm-minorroads",
-                          "./sgMap/singapore.osm-motorways"))
+    if (m_roadGraph->build("./sgMap/singapore.osm-mainroads", "./sgMap/singapore.osm-minorroads",
+                           "./sgMap/singapore.osm-motorways"))
     {
-        static_cast<BusLayerParser*>(m_sgBusRouteLines.parser())->setRoadGraph(&m_roadGraph);
-        static_cast<BusLayerParser*>(m_sgBusRouteLines2.parser())->setRoadGraph(&m_roadGraph);
+        static_cast<BusLayerParser*>(m_sgBusRouteLines.parser())->setRoadGraph(m_roadGraph.get());
+        static_cast<BusLayerParser*>(m_sgBusRouteLines2.parser())->setRoadGraph(m_roadGraph.get());
     }
 
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    m_terrainBusRoutes = std::make_shared<const QList<BusRoute>>(m_busInfoService->activeRoutes());
+    connect(m_busInfoService, &BusInfoService::routesChanged, this, [this] {
+        m_terrainBusRoutes = std::make_shared<const QList<BusRoute>>(m_busInfoService->activeRoutes());
+        emit terrainRoadSourcesChanged();
+    });
+#endif
     connect(m_busInfoService, &BusInfoService::stateChanged, this, [this] {
         rebuildBusRouteLayers();
         rebuildBusArrivalInfoLayers();
@@ -119,8 +127,10 @@ TerrainContours TSDWindow::terrainContours() const
 
 TerrainRoadSources TSDWindow::terrainRoadSources() const
 {
-    return {m_sgMainRoads.geometry(), m_sgMinorRoads.geometry(), m_sgMotorWays.geometry(), m_sgMRT.geometry()};
+    return {m_sgMainRoads.geometry(), m_sgMinorRoads.geometry(), m_sgMotorWays.geometry(), m_sgMRT.geometry(),
+            m_terrainBusRoutes, m_roadGraph, m_sgAirWays.geometry()};
 }
+
 #endif
 
 QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuickWindow* quickWindow)
@@ -231,16 +241,7 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
 
     if (m_displayMask & MRT_POINT)
     {
-        struct MrtPointGroup
-        {
-            int colorIndex;
-            int first;
-            int count;
-        };
-        static constexpr MrtPointGroup groups[] = {
-            {5, 0, 29}, {3, 29, 25}, {5, 54, 3}, {9, 57, 16}, {7, 73, 31}, {7, 104, 3}, {19, 107, 35}, {21, 142, 31},
-        };
-        for (const MrtPointGroup& group : groups)
+        for (const MrtPointGroup& group : mrtPointGroups)
         {
             QVector<QPointF> points;
             points.reserve(group.count);
@@ -366,9 +367,12 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
             const qreal angle = std::atan2(qreal(m_iMousePosY - m_iMouseInitY),
                                            qreal(m_iMousePosX - m_iMouseInitX)) * 180.0
                                 / 3.14159265358979323846 + 90.0;
+            const auto distance = eblDistanceMetres(mapMatrix, property, center,
+                                                     center + QPointF(m_iMouseDeltaX, m_iMouseDeltaY));
             addHudText(m_iMousePosX + 15, m_iMousePosY + 20,
                        QString("Angle: %1, Dist: %2").arg(angle, 5, 'f', 1, QChar('0'))
-                                                     .arg(radius, 6, 'f', 1, QChar('0')));
+                           .arg(distance ? QString::number(*distance, 'f', 1) + QStringLiteral(" m")
+                                         : QStringLiteral("--")));
         }
     }
 

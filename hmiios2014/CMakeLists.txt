@@ -6,6 +6,8 @@ list(REMOVE_ITEM PROJECT_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/SyntheticTerrain.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainGeometry.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainGeometry.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainHdb.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainHdb.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/CoastalTerrain.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/CoastalTerrain.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoads.cpp"
@@ -32,9 +34,9 @@ add_dependencies(HMIIOS generateAppConfig)
 target_include_directories(HMIIOS PRIVATE "${APP_CONFIG_GENERATED_DIR}")
 target_link_libraries(HMIIOS PRIVATE OpenGL::GLU)
 if(HMIIOS_ENABLE_3D_TERRAIN)
-    target_sources(HMIIOS PRIVATE terrain3d.qrc SyntheticTerrain.cpp SyntheticTerrain.h TerrainGeometry.cpp TerrainGeometry.h CoastalTerrain.cpp CoastalTerrain.h TerrainRoads.cpp TerrainRoads.h TerrainRoadGeometry.cpp TerrainRoadGeometry.h TerrainFlightTrailGeometry.cpp TerrainFlightTrailGeometry.h AircraftGeometry.cpp AircraftGeometry.h)
+    target_sources(HMIIOS PRIVATE terrain3d.qrc SyntheticTerrain.cpp SyntheticTerrain.h TerrainGeometry.cpp TerrainGeometry.h TerrainHdb.cpp TerrainHdb.h CoastalTerrain.cpp CoastalTerrain.h TerrainRoads.cpp TerrainRoads.h TerrainRoadGeometry.cpp TerrainRoadGeometry.h TerrainFlightTrailGeometry.cpp TerrainFlightTrailGeometry.h AircraftGeometry.cpp AircraftGeometry.h)
     target_link_libraries(HMIIOS PRIVATE Qt6::Quick3D Qt6::Concurrent)
-    target_compile_definitions(HMIIOS PRIVATE HMIIOS_ENABLE_3D_TERRAIN)
+    target_compile_definitions(HMIIOS PRIVATE HMIIOS_ENABLE_3D_TERRAIN HMIIOS_DISABLE_RANDOM_TERRAIN)
 endif()
 qt_add_shaders(HMIIOS water_shaders
     PREFIX "/hmiios2014/shaders"
@@ -50,6 +52,14 @@ add_custom_command(TARGET HMIIOS POST_BUILD
         ${CMAKE_CURRENT_SOURCE_DIR}/sgMap
         $<TARGET_FILE_DIR:HMIIOS>/sgMap
 )
+
+if(HMIIOS_ENABLE_3D_TERRAIN)
+    add_custom_command(TARGET HMIIOS POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/hdb3d
+            $<TARGET_FILE_DIR:HMIIOS>/hdb3d
+    )
+endif()
 
 # Add shapelib support if found
 if(SHAPELIB_FOUND)

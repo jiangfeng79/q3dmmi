@@ -14,6 +14,7 @@ bool finite(const QVector3D& value)
     return std::isfinite(value.x()) && std::isfinite(value.y()) && std::isfinite(value.z());
 }
 
+#ifndef HMIIOS_DISABLE_RANDOM_TERRAIN
 double gridSeed(int x, int y, std::uint32_t seed)
 {
     std::uint32_t value = seed ^ (static_cast<std::uint32_t>(x) * 0x9e3779b9u)
@@ -35,6 +36,7 @@ double smoothNoise(double x, double y, std::uint32_t seed)
     const double upper = std::lerp(gridSeed(cellX, cellY + 1, seed), gridSeed(cellX + 1, cellY + 1, seed), u);
     return std::lerp(lower, upper, v);
 }
+#endif
 }
 
 TerrainMesh::TerrainMesh(std::vector<TerrainVertex> vertices, std::vector<std::uint32_t> indices,
@@ -203,6 +205,9 @@ float SyntheticTerrain::elevationAt(double mapX, double mapY) const
     const QRectF& bounds = m_parameters.mapBounds;
     if (mapX < bounds.left() || mapX > bounds.right() || mapY < bounds.top() || mapY > bounds.bottom())
         throw std::out_of_range("Terrain sample is outside the map bounds");
+#ifdef HMIIOS_DISABLE_RANDOM_TERRAIN
+    return 0.0f;
+#else
     const double x = (mapX - bounds.left()) / bounds.width();
     const double y = (mapY - bounds.top()) / bounds.height();
     const std::uint32_t seed = m_parameters.seed;
@@ -218,6 +223,7 @@ float SyntheticTerrain::elevationAt(double mapX, double mapY) const
         * (1.0 - 0.9 * hill(2, 0.65, 0.60, 0.22))
         * (1.0 - 0.75 * hill(3, 0.45, 0.80, 0.15));
     return static_cast<float>(m_parameters.maximumElevationMetres * std::clamp(0.15 * noise + 0.85 * hills, 0.0, 1.0));
+#endif
 }
 
 QVector3D SyntheticTerrain::worldPositionAt(double mapX, double mapY) const

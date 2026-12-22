@@ -12,7 +12,6 @@ namespace
 constexpr int gridSize = 128;
 constexpr int shapeArc = 3;
 constexpr double maximumSegmentLength = 50.0;
-constexpr float roadOffset = 2.0f;
 }
 
 namespace
@@ -123,10 +122,12 @@ std::optional<float> terrainSurfaceHeight(const TerrainSurfaceIndex& index, doub
 }
 
 TerrainRoadMesh generateTerrainRoads(const LayerGeometry& roads, const CoastalTerrainMeshes& terrain,
-                                     float width, const std::atomic<bool>* cancelled)
+                                     float width, const std::atomic<bool>* cancelled, float heightOffset)
 {
     if (!std::isfinite(width) || width <= 0)
         throw std::invalid_argument("Road width must be finite and positive");
+    if (!std::isfinite(heightOffset))
+        throw std::invalid_argument("Road height offset must be finite");
     if (!terrain.land)
         throw std::invalid_argument("Road draping requires a published land mesh");
     TerrainSurfaceIndex surface(terrain, cancelled);
@@ -196,7 +197,7 @@ TerrainRoadMesh generateTerrainRoads(const LayerGeometry& roads, const CoastalTe
                         covered = false;
                         break;
                     }
-                    heights[j] = *y + roadOffset;
+                    heights[j] = *y + heightOffset;
                 }
                 if (!covered)
                 {

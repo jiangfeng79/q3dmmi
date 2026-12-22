@@ -67,6 +67,12 @@ int main(int argc, char** argv)
         qCritical() << "Route does not follow the road edge";
         return 5;
     }
+    std::atomic<bool> cancelled{true};
+    if (!graph.routeBetween(start, end, &cancelled).empty())
+    {
+        qCritical() << "Cancelled routing must stop without publishing a path";
+        return 7;
+    }
     if (graph.build(missing, missing, missing) || graph.isValid())
     {
         qCritical() << "Rebuilding without edges should invalidate the graph";

@@ -1,4 +1,5 @@
 #include "TerrainRoadGeometry.h"
+#include "busLayerParser.h"
 
 #include <QDebug>
 #include <QtConcurrent/QtConcurrentRun>
@@ -17,8 +18,14 @@ std::shared_ptr<const LayerGeometry> layerSource(const TerrainRoadSources& sourc
     case 1: return sources.minorRoads;
     case 2: return sources.motorWays;
     case 3: return sources.railways;
+    case 6: return sources.airWays;
     }
     return {};
+}
+
+bool isBusRoute(int type)
+{
+    return type == 4 || type == 5;
 }
 }
 
@@ -124,11 +131,14 @@ void TerrainRoadGeometry::setSources(const QVariant& sources)
     {
         const auto current = m_sources.value<TerrainRoadSources>();
         if (current.mainRoads == next.mainRoads && current.minorRoads == next.minorRoads
-            && current.motorWays == next.motorWays && current.railways == next.railways)
+            && current.motorWays == next.motorWays && current.railways == next.railways
+            && current.busRoutes == next.busRoutes && current.roadGraph == next.roadGraph
+            && current.airWays == next.airWays)
             return;
         const auto currentLayer = layerSource(current, m_roadType);
         const auto nextLayer = layerSource(next, m_roadType);
-        if (currentLayer == nextLayer)
+        if ((!isBusRoute(m_roadType) && currentLayer == nextLayer)
+            || (isBusRoute(m_roadType) && current.busRoutes == next.busRoutes && current.roadGraph == next.roadGraph))
         {
             m_sources = sources;
             emit inputsChanged();
@@ -142,7 +152,7 @@ void TerrainRoadGeometry::setSources(const QVariant& sources)
 
 void TerrainRoadGeometry::setRoadType(int type)
 {
-    if (type < 0 || type > 3)
+    if (type < 0 || type > 6)
     {
         reportError(QStringLiteral("Unknown road layer"));
         return;
@@ -192,21 +202,53 @@ void TerrainRoadGeometry::startGeneration()
         return;
     const auto sources = m_sources.value<TerrainRoadSources>();
     const auto source = layerSource(sources, m_roadType);
-    if (!source)
+    const bool busRoute = isBusRoute(m_roadType);
+    if ((!busRoute && !source) || (busRoute && !sources.busRoutes))
     {
         reportError(QStringLiteral("Road layer snapshot is missing"));
         return;
     }
     const auto terrain = m_terrain->sceneMeshes();
-    const float width = m_roadType == 0 ? 8.0f : m_roadType == 1 ? 5.0f : m_roadType == 2 ? 14.0f : 8.0f;
+    const auto mapProperty = m_terrain->sceneMapProperty();
+    const int roadType = m_roadType;
+    const float width = roadType == 0 ? 8.0f : roadType == 1 ? 5.0f : roadType == 2 || roadType == 6 ? 14.0f
+                        : busRoute ? 64.0f : 8.0f;
     m_runningRevision = m_revision;
     m_cancel = std::make_shared<std::atomic<bool>>(false);
     const auto cancelled = m_cancel;
     m_busy = true;
     emit busyChanged();
-    m_watcher.setFuture(QtConcurrent::run([source, terrain, width, cancelled] {
+    m_watcher.setFuture(QtConcurrent::run([source, sources, terrain, mapProperty, roadType, width, cancelled] {
         TerrainRoadMesh result;
-        try { result = generateTerrainRoads(*source, terrain, width, cancelled.get()); }
+        try
+        {
+            if (isBusRoute(roadType))
+            {
+                QList<BusRoute> directionRoutes;
+                for (const BusRoute& route : *sources.busRoutes)
+                    if (route.direction == roadType - 3)
+                        directionRoutes.append(route);
+                if (directionRoutes.isEmpty())
+                    return result;
+                BusLayerParser parser(BusLayerParser::RouteLines);
+                parser.setRoutes(directionRoutes);
+                parser.setRoadGraph(sources.roadGraph.get());
+                parser.setCancellation(cancelled.get());
+                LayerParser::Options options;
+                options.baseProperty = mapProperty;
+                const auto routed = parser.parse(options);
+                if (cancelled->load())
+                {
+                    result.cancelled = true;
+                    return result;
+                }
+                result = generateTerrainRoads(routed, terrain, width, cancelled.get(),
+                                              roadType == 4 ? 4.0f : 5.0f);
+            }
+            else
+                result = generateTerrainRoads(*source, terrain, width, cancelled.get(),
+                                              roadType == 6 ? 3.0f : 2.0f);
+        }
         catch (const std::invalid_argument& error) { result.error = QString::fromUtf8(error.what()); }
         catch (const std::length_error& error) { result.error = QString::fromUtf8(error.what()); }
         catch (const std::runtime_error& error) { result.error = QString::fromUtf8(error.what()); }

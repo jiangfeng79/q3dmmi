@@ -10,7 +10,7 @@ Item {
     property real cameraPitch: 40
     property real zoomScale: 1
     property vector3d panOffset: Qt.vector3d(0, 0, 0)
-    property bool perspective: false
+    property bool perspective: true
     property bool wireframe: false
     property real waterTime: 0
     property real seaOpacity: 0.92
@@ -19,6 +19,30 @@ Item {
     // JavaScript bitwise operators truncate the 64-bit display mask.
     readonly property bool busTracksEnabled: Math.floor(mapViewModel.displayMask / 274877906944) % 2 !== 0
     readonly property bool busLabelsEnabled: Math.floor(mapViewModel.displayMask / 549755813888) % 2 !== 0
+    readonly property var railwayStations: controller.terrainRailwayStations()
+    readonly property var routeStops: {
+        const stops = []
+        const routes = busInfo ? busInfo.routes : []
+        for (const route of routes) {
+            if (route.direction !== 1 && route.direction !== 2)
+                continue
+            for (const stop of route.stops) {
+                const latitude = Number(stop.latitude)
+                const longitude = Number(stop.longitude)
+                if (!isFinite(latitude) || !isFinite(longitude) || (latitude === 0 && longitude === 0))
+                    continue
+                stops.push({
+                    id: route.serviceNo + "_" + route.direction + "_" + stop.busStopCode + "_" + stop.sequence,
+                    direction: route.direction,
+                    latitude: latitude,
+                    longitude: longitude,
+                    label: "D" + route.direction + ": " + (stop.description || stop.busStopCode)
+                           + " (" + stop.busStopCode + ")"
+                })
+            }
+        }
+        return stops
+    }
     readonly property var trackedBuses: {
         const vehicles = []
         const arrivals = busInfo ? busInfo.arrivals : []
@@ -43,6 +67,7 @@ Item {
     signal terrainError(string message)
     readonly property string terrainGenerationError: terrain.errorString
     readonly property var terrainGeometry: terrain
+    readonly property int renderFps: hud.refreshRate
     readonly property real frameRadius: Math.max(1, terrain.terrainRadius)
     readonly property real fitDistance: frameRadius / Math.sin(22.5 * Math.PI / 180)
                                        / Math.min(1, Math.max(1, sceneView.width) / Math.max(1, sceneView.height)) * 1.1
@@ -52,8 +77,10 @@ Item {
         + Math.cos(cameraPitch * Math.PI / 180)
           * (panOffset.x * Math.sin(cameraYaw * Math.PI / 180)
              + panOffset.z * Math.cos(cameraYaw * Math.PI / 180))
-    // Preserve perspective depth precision when zoomed inside the full map bounds.
-    readonly property real nearPlane: Math.max(cameraDistance * 0.05, sceneDepth - frameRadius * 1.2)
+    // Qt's viewport mapping rejects the small homogeneous coordinates produced by very distant near planes.
+    readonly property real nearPlane: perspective
+        ? Math.min(25000, Math.max(cameraDistance * 0.05, sceneDepth - frameRadius * 1.2))
+        : Math.max(cameraDistance * 0.05, sceneDepth - frameRadius * 1.2)
     readonly property real farPlane: Math.max(nearPlane + 1, sceneDepth + frameRadius * 1.2)
     readonly property real halfHeight: frameRadius * 1.1 * zoomScale
                                       / Math.min(1, Math.max(1, sceneView.width) / Math.max(1, sceneView.height))
@@ -152,6 +179,23 @@ Item {
         return sceneView.mapFrom3DScene(point)
     }
 
+    function hudCoordinates(x, y) {
+        projectionState
+        if (terrain.generationCount === 0 || !isFinite(x) || !isFinite(y)
+                || x < 0 || y < 0 || x >= sceneView.width || y >= sceneView.height)
+            return { visible: false }
+        const origin = sceneView.mapTo3DScene(Qt.vector3d(x, y, 0))
+        const end = sceneView.mapTo3DScene(Qt.vector3d(x, y, farPlane - nearPlane))
+        const direction = end.minus(origin)
+        if (!isFinite(direction.y) || Math.abs(direction.y) < 0.000001)
+            return { visible: false }
+        const t = -origin.y / direction.y
+        if (!isFinite(t) || t < 0 || t > 1)
+            return { visible: false }
+        const point = origin.plus(direction.times(t))
+        return terrain.mapCoordinates(point.x, point.z)
+    }
+
     function pickAt(x, y) {
         if (!navigationInputValid(x, y))
             return { hit: false }
@@ -172,7 +216,7 @@ Item {
         if (result.error) {
             controller.setStatusMessage(qsTr("Unable to pick terrain: %1").arg(result.error))
         } else if (result.hit) {
-            controller.setStatusMessage(qsTr("Longitude %1, latitude %2, synthetic elevation %3 m")
+            controller.setStatusMessage(qsTr("Longitude %1, latitude %2, elevation %3 m")
                 .arg(result.longitude.toFixed(6)).arg(result.latitude.toFixed(6))
                 .arg(result.elevationMetres.toFixed(1)))
         } else {
@@ -192,8 +236,18 @@ Item {
         renderMode: View3D.Offscreen
         camera: root.perspective ? perspectiveCamera : orthographicCamera
         environment: SceneEnvironment {
+            objectName: "terrainSceneEnvironment"
             backgroundMode: SceneEnvironment.Color
             clearColor: "#071327"
+            antialiasingMode: Number(appConfig.values["display.terrainAntialiasing"]) === 0
+                              ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
+            antialiasingQuality: {
+                switch (Number(appConfig.values["display.terrainAntialiasing"])) {
+                case 2: return SceneEnvironment.Medium
+                case 8: return SceneEnvironment.VeryHigh
+                default: return SceneEnvironment.High
+                }
+            }
             debugSettings: DebugSettings { wireframeEnabled: root.wireframe }
         }
 
@@ -244,13 +298,19 @@ Item {
                     if (errorString.length > 0)
                         root.terrainError(errorString)
                 }
+                onHdbError: function(message) {
+                    controller.setStatusMessage(qsTr("Unable to load HDB buildings: %1").arg(message))
+                }
             }
             Repeater3D {
                 model: [
                     { name: "main", type: 0, mask: 4096, palette: 12 },
                     { name: "minor", type: 1, mask: 16384, palette: 14 },
                     { name: "motorway", type: 2, mask: 65536, palette: 16 },
-                    { name: "railway", type: 3, mask: 1048576, palette: 20 }
+                    { name: "aeroway", type: 6, mask: 262144, palette: 18 },
+                    { name: "railway", type: 3, mask: 1048576, palette: 20 },
+                    { name: "busRoute1", type: 4, mask: 1073741824, palette: 30 },
+                    { name: "busRoute2", type: 5, mask: 4294967296, palette: 32 }
                 ]
                 delegate: Model {
                     required property var modelData
@@ -262,7 +322,7 @@ Item {
                         terrain: root.terrainGeometry
                         sources: controller.terrainRoadSources
                         roadType: modelData.type
-                        enabled: (mapViewModel.displayMask & modelData.mask) !== 0
+                        enabled: Math.floor(mapViewModel.displayMask / modelData.mask) % 2 !== 0
                         onErrorChanged: {
                             if (errorString.length > 0)
                                 root.terrainError(errorString)
@@ -283,11 +343,50 @@ Item {
             }
         }
         Repeater3D {
+            model: terrain.hdbBuildings
+            delegate: Model {
+                required property var meshGeometry
+                objectName: "terrainHdbBuildingsModel"
+                visible: terrain.generationCount > 0
+                geometry: meshGeometry
+                materials: CustomMaterial {
+                    objectName: "terrainHdbBuildingMaterial"
+                    fragmentShader: "qrc:/hmiios2014/shaders/hdbBuilding.frag"
+                    property color wallColor: "#D6B38F"
+                    property color roofColor: "#EAD5B6"
+                    property color edgeColor: "#806249"
+                    cullMode: Material.NoCulling
+                }
+            }
+        }
+        Repeater3D {
             model: flightTracking && (mapViewModel.displayMask & 67108864) !== 0 ? flightTracking.aircraft : []
             delegate: AircraftModel {
                 terrain: root.terrainGeometry
                 aircraftMesh: sharedAircraftMesh
                 markerSize: Math.max(150, root.frameRadius * Math.sqrt(root.zoomScale) * 0.22) / 12
+            }
+        }
+        Repeater3D {
+            model: Math.floor(mapViewModel.displayMask / 17179869184) % 2 !== 0
+                   || Math.floor(mapViewModel.displayMask / 68719476736) % 2 !== 0 ? root.routeStops : []
+            delegate: Model {
+                required property var modelData
+                objectName: "terrainBusStop_" + modelData.id
+                readonly property var location: terrain.generationCount > 0
+                    ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
+                readonly property real markerSize: Math.max(12, root.frameRadius * Math.sqrt(root.zoomScale) * 0.004)
+                visible: location.visible && Math.floor(mapViewModel.displayMask
+                         / (modelData.direction === 1 ? 17179869184 : 68719476736)) % 2 !== 0
+                source: "#Sphere"
+                position: location.position ? location.position.plus(Qt.vector3d(0, 4 + markerSize / 2, 0))
+                                            : Qt.vector3d(0, 0, 0)
+                scale: Qt.vector3d(markerSize / 100, markerSize / 100, markerSize / 100)
+                materials: PrincipledMaterial {
+                    baseColor: controller.terrainLayerColor(modelData.direction === 1 ? 34 : 36)
+                    lighting: PrincipledMaterial.NoLighting
+                    alphaMode: PrincipledMaterial.Blend
+                }
             }
         }
         Repeater3D {
@@ -354,6 +453,7 @@ Item {
         objectName: "terrainNavigation"
         anchors.fill: sceneView
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        hoverEnabled: true
         preventStealing: true
         property real previousX
         property real previousY
@@ -384,7 +484,6 @@ Item {
             if (!dragged && mouse.button === Qt.LeftButton)
                 root.pickAt(mouse.x, mouse.y)
         }
-        onDoubleClicked: root.resetCamera()
         onWheel: function(wheel) {
             forceActiveFocus()
             root.zoomBy(wheel.angleDelta.y !== 0 ? wheel.angleDelta.y / 120 : wheel.pixelDelta.y / 40)
@@ -417,6 +516,46 @@ Item {
         anchors.fill: sceneView
         clip: true
         Repeater {
+            model: (mapViewModel.displayMask & 50331648) !== 0 ? root.railwayStations : []
+            delegate: Item {
+                required property var modelData
+                objectName: "terrainRailwayStation_" + modelData.index
+                readonly property var location: terrain.generationCount > 0
+                    ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
+                readonly property vector3d screenPosition: root.projectPoint(
+                    location.position || Qt.vector3d(0, 0, 0))
+                readonly property real mapScale: sceneView.height / (2 * (root.perspective
+                    ? root.cameraDistance * Math.tan(22.5 * Math.PI / 180) : root.halfHeight))
+                width: 12
+                height: 12
+                x: screenPosition.x - width / 2
+                y: screenPosition.y - height / 2
+                visible: location.visible && isFinite(screenPosition.x) && isFinite(screenPosition.y)
+                    && isFinite(screenPosition.z) && screenPosition.z >= 0
+                    && screenPosition.z <= root.farPlane - root.nearPlane
+                    && screenPosition.x >= 0 && screenPosition.x < sceneView.width
+                    && screenPosition.y >= 0 && screenPosition.y < sceneView.height
+                Rectangle {
+                    objectName: "terrainRailwayStationMarker_" + modelData.index
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: controller.terrainLayerColor(modelData.colorIndex)
+                    visible: (mapViewModel.displayMask & 16777216) !== 0
+                }
+                Text {
+                    objectName: "terrainRailwayStationLabel_" + modelData.index
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.top
+                    text: modelData.name
+                    color: "white"
+                    font.pixelSize: 12
+                    style: Text.Outline
+                    styleColor: "#071327"
+                    visible: (mapViewModel.displayMask & 33554432) !== 0 && parent.mapScale > 0.5
+                }
+            }
+        }
+        Repeater {
             model: flightTracking && (mapViewModel.displayMask & 134217728) !== 0 ? flightTracking.aircraft : []
             delegate: TerrainMarkerLabel {
                 required property var modelData
@@ -428,6 +567,22 @@ Item {
                 worldPosition: location.position || Qt.vector3d(0, 0, 0)
                 markerVisible: location.visible
                 text: controller.terrainFlightLabel(modelData.callsign || "", modelData.altitude)
+            }
+        }
+        Repeater {
+            model: Math.floor(mapViewModel.displayMask / 34359738368) % 2 !== 0
+                   || Math.floor(mapViewModel.displayMask / 137438953472) % 2 !== 0 ? root.routeStops : []
+            delegate: TerrainMarkerLabel {
+                required property var modelData
+                objectName: "terrainBusStopLabel_" + modelData.id
+                viewport: root
+                readonly property var location: terrain.generationCount > 0
+                    ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
+                worldPosition: location.position ? location.position.plus(Qt.vector3d(0, 4, 0))
+                                                 : Qt.vector3d(0, 0, 0)
+                markerVisible: location.visible && Math.floor(mapViewModel.displayMask
+                               / (modelData.direction === 1 ? 34359738368 : 137438953472)) % 2 !== 0
+                text: modelData.label
             }
         }
         Repeater {
@@ -459,8 +614,8 @@ Item {
         wrapMode: Text.WordWrap
         color: "#e6edf3"
         text: terrain.busy ? qsTr("Preparing shoreline terrain...")
-                           : qsTr("Synthetic terrain - %1x height\nDrag: pan; Shift drag: orbit; right/middle drag: pan; wheel: zoom; click: coordinates")
-                             .arg(terrain.verticalExaggeration)
+              : terrain.hdbLoading ? qsTr("Loading HDB buildings...")
+              : qsTr("Drag: pan; Shift drag: orbit; right/middle drag: pan; wheel: zoom; click: coordinates")
     }
 
     TerrainCompass {
@@ -470,6 +625,114 @@ Item {
         yaw: root.cameraYaw
         pitch: root.cameraPitch
         visible: sceneView.width >= width && sceneView.height >= height
+    }
+
+    Rectangle {
+        id: hud
+        objectName: "terrainHud"
+        anchors.left: sceneView.left
+        anchors.bottom: sceneView.bottom
+        width: Math.min(330, sceneView.width)
+        height: 88
+        visible: sceneView.width >= 180 && sceneView.height >= 140
+        color: "#80000000"
+        clip: true
+        readonly property var coordinates: navigation.containsMouse
+            ? root.hudCoordinates(navigation.mouseX, navigation.mouseY) : { visible: false }
+        readonly property var scaleCoordinates: terrain.generationCount > 0
+            ? terrain.mapCoordinates(root.cameraTarget.x, root.cameraTarget.z) : { visible: false }
+        readonly property real scalePixels: {
+            root.projectionState
+            if (!scaleCoordinates.visible || scaleCoordinates.metresPerUnit <= 0)
+                return 0
+            const half = 926 / scaleCoordinates.metresPerUnit
+            const yaw = root.cameraYaw * Math.PI / 180
+            const offset = Qt.vector3d(Math.cos(yaw) * half, 0, -Math.sin(yaw) * half)
+            const center = Qt.vector3d(root.cameraTarget.x, 0, root.cameraTarget.z)
+            const a = root.projectPoint(center.minus(offset))
+            const b = root.projectPoint(center.plus(offset))
+            if (!isFinite(a.x) || !isFinite(a.y) || !isFinite(a.z)
+                    || !isFinite(b.x) || !isFinite(b.y) || !isFinite(b.z)
+                    || a.z < 0 || b.z < 0 || a.z > root.farPlane - root.nearPlane
+                    || b.z > root.farPlane - root.nearPlane)
+                return 0
+            const pixels = Math.hypot(b.x - a.x, b.y - a.y)
+            return isFinite(pixels) ? pixels : 0
+        }
+        property int presentedFrames: 0
+        property real sampleStart: Date.now()
+        property int refreshRate: -1
+
+        Connections {
+            target: root.Window.window
+            function onFrameSwapped() { ++hud.presentedFrames }
+        }
+        Timer {
+            interval: 1000
+            running: root.visible
+            repeat: true
+            onTriggered: {
+                const now = Date.now()
+                const elapsed = now - hud.sampleStart
+                hud.refreshRate = elapsed > 0 ? Math.round(hud.presentedFrames * 1000 / elapsed) : -1
+                hud.presentedFrames = 0
+                hud.sampleStart = now
+            }
+        }
+        Column {
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 1
+            Text {
+                objectName: "terrainHudCoordinates"
+                text: hud.coordinates.visible
+                    ? qsTr("Coord: [%1,%2]").arg(hud.coordinates.longitude.toFixed(6))
+                        .arg(hud.coordinates.latitude.toFixed(6))
+                    : qsTr("Coord: --")
+                font.family: "Courier New"
+                font.pixelSize: 16
+                font.bold: true
+                color: "#bfffffff"
+            }
+            Text {
+                objectName: "terrainHudScale"
+                text: hud.scalePixels > 0 ? qsTr("Local scale: %1 px/m").arg((hud.scalePixels / 1852).toFixed(4))
+                                         : qsTr("Local scale: --")
+                font.family: "Courier New"
+                font.pixelSize: 16
+                font.bold: true
+                color: "#bfffffff"
+            }
+            Row {
+                spacing: 8
+                Text {
+                    text: hud.scalePixels <= 0 ? qsTr("1 NM: --")
+                        : hud.scalePixels < 2 ? qsTr("1 NM: < 2 px")
+                        : hud.scalePixels > hud.width - 80 ? qsTr("1 NM: off scale") : qsTr("1 NM:")
+                    font.family: "Courier New"
+                    font.pixelSize: 16
+                    font.bold: true
+                    color: "#bfffffff"
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: hud.scalePixels >= 2 && hud.scalePixels <= hud.width - 80
+                    width: visible ? hud.scalePixels : 0
+                    height: 1
+                    color: "#bfffffff"
+                }
+            }
+            Text {
+                objectName: "terrainHudRefreshRate"
+                text: hud.refreshRate >= 0 ? qsTr("Refresh Rate: %1").arg(hud.refreshRate)
+                                           : qsTr("Refresh Rate: --")
+                font.family: "Courier New"
+                font.pixelSize: 16
+                font.bold: true
+                color: "#bfffffff"
+            }
+        }
     }
 
     Row {

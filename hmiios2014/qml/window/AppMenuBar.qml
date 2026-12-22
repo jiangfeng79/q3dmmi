@@ -10,6 +10,15 @@ MenuBar {
     signal busTrackRequested()
     signal configurationRequested()
 
+    function setTerrainAntialiasing(samples) {
+        if (!appConfig.setValue("display", "terrainAntialiasing", String(samples))) {
+            console.warn("Unable to change 3D antialiasing")
+            controller.setStatusMessage(qsTr("Unable to change 3D antialiasing"))
+        }
+    }
+
+    ButtonGroup { id: antialiasingGroup }
+
     palette {
         window: theme.surfaceColor
         windowText: theme.textColor
@@ -86,6 +95,44 @@ MenuBar {
             checkable: true
             checked: mapViewModel.shaderToys
             onTriggered: appConfig.setValue("display", "shaderToys", checked ? "true" : "false")
+        }
+        ThemedMenu {
+            objectName: "terrainAntialiasingMenu"
+            theme: menuBar.theme
+            title: qsTr("3D Antialiasing")
+            enabled: terrain3DAvailable
+            MenuItem {
+                objectName: "terrainAntialiasingOff"
+                text: qsTr("Off")
+                checkable: true
+                ButtonGroup.group: antialiasingGroup
+                checked: Number(appConfig.values["display.terrainAntialiasing"]) === 0
+                onTriggered: menuBar.setTerrainAntialiasing(0)
+            }
+            MenuItem {
+                objectName: "terrainAntialiasing2x"
+                text: qsTr("MSAA 2x")
+                checkable: true
+                ButtonGroup.group: antialiasingGroup
+                checked: Number(appConfig.values["display.terrainAntialiasing"]) === 2
+                onTriggered: menuBar.setTerrainAntialiasing(2)
+            }
+            MenuItem {
+                objectName: "terrainAntialiasing4x"
+                text: qsTr("MSAA 4x")
+                checkable: true
+                ButtonGroup.group: antialiasingGroup
+                checked: Number(appConfig.values["display.terrainAntialiasing"]) === 4
+                onTriggered: menuBar.setTerrainAntialiasing(4)
+            }
+            MenuItem {
+                objectName: "terrainAntialiasing8x"
+                text: qsTr("MSAA 8x")
+                checkable: true
+                ButtonGroup.group: antialiasingGroup
+                checked: Number(appConfig.values["display.terrainAntialiasing"]) === 8
+                onTriggered: menuBar.setTerrainAntialiasing(8)
+            }
         }
     }
 

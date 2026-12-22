@@ -3,6 +3,7 @@
 
 #include "SyntheticTerrain.h"
 #include "CoastalTerrain.h"
+#include "TerrainHdb.h"
 
 #include <QQuick3DGeometry>
 #include <QFutureWatcher>
@@ -23,8 +24,8 @@ class TerrainGeometry : public QQuick3DGeometry
     Q_PROPERTY(float verticalExaggeration READ verticalExaggeration WRITE setVerticalExaggeration NOTIFY parametersChanged)
     Q_PROPERTY(int gridResolution READ gridResolution WRITE setGridResolution NOTIFY parametersChanged)
     Q_PROPERTY(quint32 seed READ seed WRITE setSeed NOTIFY parametersChanged)
-    Q_PROPERTY(QVector3D terrainCenter READ terrainCenter NOTIFY meshChanged)
-    Q_PROPERTY(float terrainRadius READ terrainRadius NOTIFY meshChanged)
+    Q_PROPERTY(QVector3D terrainCenter READ terrainCenter NOTIFY boundsChanged)
+    Q_PROPERTY(float terrainRadius READ terrainRadius NOTIFY boundsChanged)
     Q_PROPERTY(int generationCount READ generationCount NOTIFY meshChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorChanged)
     Q_PROPERTY(QVariant contours READ contours WRITE setContours NOTIFY contoursChanged)
@@ -34,6 +35,8 @@ class TerrainGeometry : public QQuick3DGeometry
     Q_PROPERTY(QQuick3DGeometry* inlandWaterGeometry READ inlandWaterGeometry CONSTANT)
     Q_PROPERTY(bool hasSea READ hasSea NOTIFY meshChanged)
     Q_PROPERTY(bool hasInlandWater READ hasInlandWater NOTIFY meshChanged)
+    Q_PROPERTY(QAbstractItemModel* hdbBuildings READ hdbBuildings CONSTANT)
+    Q_PROPERTY(bool hdbLoading READ hdbLoading NOTIFY hdbLoadingChanged)
 
 public:
     explicit TerrainGeometry(QQuick3DObject* parent = nullptr);
@@ -44,6 +47,7 @@ public:
     float terrainRadius() const;
     Q_INVOKABLE QVariantMap pickRay(const QVector3D& origin, const QVector3D& direction,
                                    double maximumDistance) const;
+    Q_INVOKABLE QVariantMap mapCoordinates(double x, double z) const;
     Q_INVOKABLE QVariantMap flightPosition(double latitude, double longitude, double altitudeFeet) const;
     Q_INVOKABLE QVariantMap groundPosition(double latitude, double longitude) const;
     std::optional<QVector3D> flightWorldPosition(double latitude, double longitude, double altitudeFeet) const;
@@ -51,6 +55,7 @@ public:
     QString errorString() const { return m_error; }
     const std::shared_ptr<const TerrainMesh>& mesh() const { return m_mesh; }
     CoastalTerrainMeshes sceneMeshes() const { return m_scene; }
+    MapProperty sceneMapProperty() const { return m_sceneMapProperty; }
     void setVerticalExaggeration(float value);
     void setGridResolution(int value);
     void setSeed(quint32 value);
@@ -63,14 +68,19 @@ public:
     QQuick3DGeometry* inlandWaterGeometry() const { return m_inlandWaterGeometry; }
     bool hasSea() const { return bool(m_scene.sea); }
     bool hasInlandWater() const { return bool(m_scene.inlandWater); }
+    QAbstractItemModel* hdbBuildings() { return m_hdb.model(); }
+    bool hdbLoading() const { return m_hdb.isLoading(); }
     ~TerrainGeometry() override;
 
 signals:
     void parametersChanged();
     void meshChanged();
+    void boundsChanged();
     void errorChanged();
     void contoursChanged();
     void busyChanged();
+    void hdbLoadingChanged();
+    void hdbError(const QString& message);
 
 protected:
     void componentComplete() override;
@@ -105,6 +115,8 @@ private:
     float m_sceneExaggeration = 1;
     QQuick3DGeometry* m_seaGeometry;
     QQuick3DGeometry* m_inlandWaterGeometry;
+    TerrainHdb m_hdb;
+    std::pair<QVector3D, QVector3D> m_lastSceneBounds;
 };
 
 #endif

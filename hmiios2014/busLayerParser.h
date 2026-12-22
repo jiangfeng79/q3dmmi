@@ -59,6 +59,7 @@ public:
     // bus stops along real roads instead of straight lines. When null (or
     // invalid), RouteLines falls back to connecting stops directly.
     void setRoadGraph(const RoadGraph* a_roadGraph) { m_roadGraph = a_roadGraph; }
+    void setCancellation(const std::atomic<bool>* cancelled) { m_cancelled = cancelled; }
 
     LayerGeometry parse(const Options& a_options) override;
     void freeMemory() override {}
@@ -110,6 +111,7 @@ private:
     std::atomic<std::shared_ptr<const BusStopSnapshot>> m_snapshot{std::make_shared<const BusStopSnapshot>()};
     std::atomic<float> m_scale{1.0f};
     const RoadGraph* m_roadGraph = nullptr;  // set once before any parse()
+    const std::atomic<bool>* m_cancelled = nullptr;
 
     // Populated by the Vehicles parse(); published atomically for the UI.
     std::atomic<std::shared_ptr<const std::vector<TrackedBusInfo>>> m_busInfos{

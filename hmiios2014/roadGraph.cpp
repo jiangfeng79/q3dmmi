@@ -465,10 +465,10 @@ int RoadGraph::snapToward(double x, double y, double dirX, double dirY, double m
     return bestNode;
 }
 
-RoadGraph::Polyline RoadGraph::routeBetween(int startNode, int goalNode) const
+RoadGraph::Polyline RoadGraph::routeBetween(int startNode, int goalNode, const std::atomic<bool>* cancelled) const
 {
     Polyline result;
-    if (m_nodes.empty() || startNode < 0 || goalNode < 0 ||
+    if ((cancelled && cancelled->load()) || m_nodes.empty() || startNode < 0 || goalNode < 0 ||
         startNode >= static_cast<int>(m_nodes.size()) || goalNode >= static_cast<int>(m_nodes.size()))
     {
         return result;
@@ -488,6 +488,8 @@ RoadGraph::Polyline RoadGraph::routeBetween(int startNode, int goalNode) const
 
     while (!pq.empty())
     {
+        if (cancelled && cancelled->load())
+            return {};
         const auto [d, u] = pq.top();
         pq.pop();
         if (visited[u])

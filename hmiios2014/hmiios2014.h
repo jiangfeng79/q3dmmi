@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE QString savedAccountKey() const;
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     Q_INVOKABLE QVariant terrainContours() const;
+    Q_INVOKABLE QVariantList terrainRailwayStations() const;
     QVariant terrainRoadSources() const;
     Q_INVOKABLE QColor terrainLayerColor(int index) const;
     Q_INVOKABLE QString terrainFlightLabel(const QString& callsign, int altitudeFeet) const;

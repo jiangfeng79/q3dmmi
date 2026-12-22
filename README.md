@@ -34,6 +34,8 @@ sparse sun glints, generated in one shader pass without textures or simulation b
 Smooth, non-repeating noise layers at different scales and drift speeds drive surface
 lighting, wave-curvature caustic focusing, and sun glints, without frame-to-frame random flicker.
 Inland water follows the Water Area layer visibility setting.
+The 2D **EBL** tool displays distance in metres as an approximate great-circle
+distance between the selected map positions.
 
 ### Frame scheduling and render performance
 
@@ -77,43 +79,68 @@ labeled zoomed view remains slower and is not yet certified for legacy parity.
 ### Optional 3D test viewport
 
 The [3D terrain task plan](3D_TERRAIN_TASKS.md) records the 2D baseline and the
-implementation checkpoints. The optional viewport renders synthetic relief
-clipped to the existing geographic land contours, with flat sea/inland-water
-surfaces, animated water shading, draped roads and railways, live aircraft and
-buses with labels, a top-right spherical compass, and a wireframe toggle.
-Buildings, other markers and their labels are not yet rendered in 3D.
+implementation checkpoints. The optional viewport renders flat land and water
+surfaces, animated water shading, draped roads and railways, HDB buildings,
+live aircraft and buses with labels, a spherical compass, and a wireframe toggle.
 
-Quick 3D is enabled by default. To configure from a Qt-configured developer
-shell:
+Quick 3D is disabled by default. The repository includes Singapore 3D building
+data at [hmiios2014/hdb3d/hdb.obj](hmiios2014/hdb3d/hdb.obj) and
+[hmiios2014/hdb3d/hdb.json](hmiios2014/hdb3d/hdb.json) instead of inventing
+Singapore land relief. These 2019 HDB LoD1.2 building meshes cover 12,119
+public-housing and related blocks; they are building data, not a terrain mesh.
+Application builds define `HMIIOS_DISABLE_RANDOM_TERRAIN`, which compiles out
+random height generation; Singapore's ground mesh remains flat.
+
+The terrain preview uses the local HDB OBJ building mesh, not terrain elevation
+data. Terrain appears first, followed by building batches as they load in the
+background. Buildings remain visible when water or terrain settings change.
+HDB loading and batch management are implemented in
+[TerrainHdb](hmiios2014/TerrainHdb.cpp).
+HDB buildings are opaque, with warm stylized walls, roofs and facade outlines.
+Use **Gfx Effect > 3D Antialiasing** to select
+Off, 2x, 4x, or 8x MSAA for the 3D view; the choice is saved. Actual MSAA
+support depends on the graphics hardware and backend.
+To enable the preview from a Qt-configured developer shell:
 
 ```powershell
-cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release -DHMIIOS_ENABLE_3D_TERRAIN=ON
 cmake --build build\terrain3d --config Release --target HMIIOS qmlBootstrapTests coastalTerrainTests syntheticTerrainTests
 ctest --test-dir build\terrain3d -C Release --output-on-failure -R "^(qmlBootstrapTests|terrainPreviewRenderTests|terrainPreviewHiDpiRenderTests|terrainWaterMapRenderTests|syntheticTerrainTests|coastalTerrainTests|coastalTerrainMapTests)$"
 ```
 
-For qmake, the feature is also enabled by default when generating the Makefile
-from [q3dmmi.pro](hmiios2014/q3dmmi.pro). Use `CONFIG+=no_terrain3d` to disable
-it. Use the make tool matching the Qt kit (`nmake` for MSVC, `mingw32-make` for
+For qmake, enable the experimental feature explicitly with `CONFIG+=terrain3d`
+when generating the Makefile from [q3dmmi.pro](hmiios2014/q3dmmi.pro). Use the
+make tool matching the Qt kit (`nmake` for MSVC, `mingw32-make` for
 MinGW). The feature requires the Qt Quick 3D and Qt Concurrent development/runtime
-modules; missing modules stop configuration explicitly.
+modules; missing modules stop configuration explicitly. Run qmake builds with
+`hmiios2014` as the working directory, or copy both `sgMap` and `hdb3d` into
+the working directory.
 
 Qt Quick 3D is [GPLv3 or commercially licensed](https://doc.qt.io/archives/qt-6.9/qtquick3d-index.html#licenses-and-attributions),
 not an LGPL-only dependency. Check the applicable requirements before
 distributing an enabled build; this feature does not change the project license.
 
 Run `HMIIOS.exe` from its `build\terrain3d\bin` directory in a Qt-configured
-environment so the executable can find Qt and `sgMap`. The application starts
+environment so the executable can find Qt, `sgMap`, and `hdb3d`. The application starts
 in 2D. The **3D** toolbar button (cube icon) appears only in enabled builds and
 toggles the terrain preview. After terrain preparation, zoom toward the sea to
 see the moving navy water. The 3D effect is independent of the **Shader Toys**
 toggle used by 2D; inland water follows the **Water Area** layer setting.
-Enable **Main Roads**, **Minor Roads** or **Motor Ways** in the Map Filter to
-show roads; these layers are disabled by default. Enable **Railways** and
-**Flights** there to show railway lines and live aircraft markers.
+Enable **Main Roads**, **Minor Roads**, or **Motor Ways** in the Map Filter to
+show roads; these layers are disabled by default. **Aero Ways** controls the
+terrain-draped aeroway lines. Enable **Railways** and
+**Flights** there to show railway lines, stations and live aircraft markers.
+The fully checked **Railways** filter shows station names when zoomed in.
+Use **Bus > Bus route** and enable **Bus Routes** in the Map Filter to show
+road-routed lines and stops in both directions. The fully checked filter also
+shows stop labels; routes update and clear in the terrain view.
 The hidden 2D map stops animating, and returning to 2D resumes it without
-resetting the camera or layer settings. The FPS display remains the 2D map
-counter, not a benchmark of the 3D scene. Preview loading or terrain generation
+resetting the camera or layer settings. The status-bar FPS shows the window
+presentation rate in 3D and returns to the 2D map counter when switching back.
+The terrain HUD shows the cursor's
+intersection with the sea-level plane (not building roofs), approximate local
+scale at the camera target, a 1 NM scale bar when it fits, and the actual
+window presentation rate while the 3D view is active. Preview loading or terrain generation
 failures report an error and restore the 2D map.
 
 For Windows deployment, scan both QML directories in enabled builds:
@@ -132,7 +159,8 @@ the shapelib runtime when dynamically linked, are also available.
 #### Synthetic terrain data model
 
 Stage 3 adds [SyntheticTerrain](hmiios2014/SyntheticTerrain.h): deterministic
-seeded heights from smooth noise and broad hills, metre-based map/world
+seeded heights from smooth noise and broad hills when random terrain is enabled,
+metre-based map/world
 conversion, and owned, validated indexed mesh data with optional UVs.
 Defaults are a 50 km square, 129 x 129 samples, and nominal heights bounded by
 0-150 m. World coordinates are `(mapX, height * exaggeration, -mapY)`;
@@ -142,8 +170,8 @@ Nominal heights remain independent of exaggeration and grid resolution.
 CPU regressions require only Qt Core/Gui and run even with Quick 3D disabled:
 
 ```powershell
-cmake --build build\performance --config Release --target syntheticTerrainTests
-ctest --test-dir build\performance -C Release --output-on-failure -R "^syntheticTerrainTests$"
+cmake --build build\performance --config Release --target syntheticTerrainTests flatTerrainTests
+ctest --test-dir build\performance -C Release --output-on-failure -R "^(syntheticTerrainTests|flatTerrainTests)$"
 ```
 
 Stage 4 adds `generateMesh()` and [TerrainGeometry](hmiios2014/TerrainGeometry.h),
@@ -160,8 +188,8 @@ reread shapefiles for 3D. The domain encloses those land contours with padding.
 Land cells are polygon-clipped before tessellation, preserving holes and
 sub-grid islands rather than filtering triangles by their centroids.
 
-Synthetic heights taper over a nominal 1 km shoreline influence toward sea
-level zero and each lake's local flat level. Lake levels use the minimum nominal
+When enabled, synthetic heights taper over a nominal 1 km shoreline influence
+toward sea level zero and each lake's local flat level. Lake levels use the minimum nominal
 boundary sample; coastal-connected water uses zero. Inland-water holes retain
 their land islands. The **Water Area** layer setting controls lake surfaces and
 land cutouts together; disabling it fills those areas with synthetic land.
@@ -222,8 +250,11 @@ does not guarantee that ribbons never intersect steep terrain. Pieces outside
 the available terrain are skipped and reported. Camera movement and visibility
 toggles do not regenerate an unchanged road mesh.
 
-Railways use the same draping method and the existing railway color and
-visibility setting. Aircraft use a shared, stylized twin-engine airliner model
+Aeroways reuse the 2D map's line data, color, and filter. Railways use the same
+draping method and the existing railway color and
+visibility setting. Station markers use the 2D map's coordinates and line
+colors; their labels appear when the railway filter is fully checked and the
+view is sufficiently zoomed in. Aircraft use a shared, stylized twin-engine airliner model
 with swept wings and slimmer, tapered wing roots; zooming in reveals more detail.
 Models are oriented by the reported
 track, or by recent movement when track is unavailable; they point north until
@@ -257,7 +288,7 @@ below the terrain. Its red arrow points north and its heading readout wraps at
 360 degrees. Like the 2D compass, it stays screen-sized while zooming and panning;
 dragging over it still navigates the terrain.
 
-Stage 6 starts in a tilted **orthographic** view; **Perspective** switches
+The terrain view starts in a tilted **perspective** view; **Perspective** switches
 projection without replacing the terrain buffers. The initial camera fits
 the full land/sea/water bounds. Orthographic magnification and input use the
 logical canvas dimensions, with device-pixel conversion handled by Qt.
@@ -271,7 +302,7 @@ They hide below 80 logical pixels of preview height; keyboard/wheel controls rem
 | Wheel/trackpad scroll; `+` / `-` | Zoom |
 | Arrow keys; Shift + arrow keys | Orbit; pan |
 | `P`; Perspective checkbox | Switch projection |
-| `R`, double-click, Reset button | Reset camera |
+| `R`, Reset button | Reset camera |
 | Left click | Show longitude, latitude and synthetic elevation in the status bar |
 
 Keyboard navigation requires focus in the canvas. Existing `F`/fullscreen
@@ -283,8 +314,9 @@ to twice the scene radius.
 Ground-plane panning uses unclipped camera rays so it can recover even when
 the target plane lies before the near clip plane. Near/far planes track the
 scene bounds and camera offset.
-The near plane also scales with camera distance so zoomed perspective views
-retain depth precision instead of showing land/water and road z-fighting.
+The near plane scales with camera distance to retain depth precision when
+zoomed in, with a perspective limit that keeps Qt's viewport mapping usable
+at the full-map scale.
 
 Picking intersects the retained indexed land, sea and inland-water triangles,
 choosing the nearest front-facing hit inside the camera's clipping range.

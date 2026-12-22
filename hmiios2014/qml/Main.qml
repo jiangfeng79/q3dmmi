@@ -156,6 +156,9 @@ Item {
 
         StatusBar {
             theme: appTheme
+            renderFps: terrainLoader.active
+                       ? (terrainLoader.item ? terrainLoader.item.renderFps : -1)
+                       : controller.fps
         }
     }
 
