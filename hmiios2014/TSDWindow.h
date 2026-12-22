@@ -144,6 +144,9 @@ private:
     LiveMapLayer m_sgFlightTrails;
     LiveMapLayer m_sgFlightMarkers;
 
+    // Kept alive until the route-layer workers have stopped.
+    std::shared_ptr<RoadGraph> m_roadGraph = std::make_shared<RoadGraph>();
+
     // Live bus route and vehicle tracking layers.
     LiveMapLayer m_sgBusRouteLines;
     LiveMapLayer m_sgBusRouteLines2;
@@ -161,10 +164,9 @@ private:
     BusInfoService* m_busInfoService;
     FlightTrackingService* m_flightTrackingService;
 
-    // Road network used to route bus lines between stops along real roads.
-    // Built once from the OSM road shapefiles and shared with the bus route
-    // line parsers.
-    RoadGraph m_roadGraph;
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    std::shared_ptr<const QList<BusRoute>> m_terrainBusRoutes = std::make_shared<const QList<BusRoute>>();
+#endif
 
     void rebuildBusRouteLayers();
     void rebuildBusArrivalInfoLayers();

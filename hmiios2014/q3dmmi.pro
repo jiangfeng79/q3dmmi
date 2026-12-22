@@ -2,14 +2,13 @@ QT += core gui widgets network opengl qml quick quickwidgets
 greaterThan(QT_MAJOR_VERSION, 5): QT += openglwidgets
 
 CONFIG += qt c++20 warn_on
-!contains(CONFIG, no_terrain3d): CONFIG += terrain3d
 contains(CONFIG, terrain3d) {
     !qtHaveModule(quick3d): error(Qt Quick 3D is required for CONFIG+=terrain3d)
     QT += quick3d concurrent
-    DEFINES += HMIIOS_ENABLE_3D_TERRAIN
+    DEFINES += HMIIOS_ENABLE_3D_TERRAIN HMIIOS_DISABLE_RANDOM_TERRAIN
     RESOURCES += terrain3d.qrc
-    SOURCES += SyntheticTerrain.cpp TerrainGeometry.cpp CoastalTerrain.cpp TerrainRoads.cpp TerrainRoadGeometry.cpp TerrainFlightTrailGeometry.cpp AircraftGeometry.cpp
-    HEADERS += SyntheticTerrain.h TerrainGeometry.h CoastalTerrain.h TerrainRoads.h TerrainRoadGeometry.h TerrainFlightTrailGeometry.h AircraftGeometry.h
+    SOURCES += SyntheticTerrain.cpp TerrainGeometry.cpp TerrainHdb.cpp CoastalTerrain.cpp TerrainRoads.cpp TerrainRoadGeometry.cpp TerrainFlightTrailGeometry.cpp AircraftGeometry.cpp
+    HEADERS += SyntheticTerrain.h TerrainGeometry.h TerrainHdb.h CoastalTerrain.h TerrainRoads.h TerrainRoadGeometry.h TerrainFlightTrailGeometry.h AircraftGeometry.h
 }
 
 # The following define makes your compiler emit warnings if you use
@@ -51,6 +50,7 @@ SOURCES += \
     ../build/generated/appConfig/appConfigView.cpp
 
 HEADERS += \
+    EblMeasurement.h \
     liveMarkerLabels.h \
     AppConfigService.h \
     BusInfoService.h \

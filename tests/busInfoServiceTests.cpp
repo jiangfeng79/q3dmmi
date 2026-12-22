@@ -13,6 +13,8 @@ int main(int argc, char* argv[])
 {
     QCoreApplication application(argc, argv);
     BusInfoService service;
+    int routeChanges = 0;
+    QObject::connect(&service, &BusInfoService::routesChanged, [&] { ++routeChanges; });
 
     BusRoute firstRoute;
     firstRoute.serviceNo = QStringLiteral("36");
@@ -41,9 +43,13 @@ int main(int argc, char* argv[])
     {
         return 4;
     }
-    if (service.activeRouteCount() != 2 || service.qmlRoutes().size() != 2)
+    if (service.activeRouteCount() != 2 || service.qmlRoutes().size() != 2 || routeChanges != 3)
     {
         return 5;
+    }
+    if (!deliverRoute(service, QStringLiteral("36"), {replacementRoute}) || routeChanges != 3)
+    {
+        return 11;
     }
 
     bool replacedRouteFound = false;
@@ -73,7 +79,8 @@ int main(int argc, char* argv[])
     if (service.currentStopCode() != QStringLiteral("12345") || service.arrivalServiceCount() != 1 ||
         arrivals.size() != 1 ||
         arrivals.first().toMap().value(QStringLiteral("nextBus")).toMap()
-                .value(QStringLiteral("estimatedArrival")).toString() != QStringLiteral("2026-01-01T00:00:00"))
+                .value(QStringLiteral("estimatedArrival")).toString() != QStringLiteral("2026-01-01T00:00:00")
+        || routeChanges != 3)
     {
         return 8;
     }
@@ -84,7 +91,7 @@ int main(int argc, char* argv[])
     {
         return 9;
     }
-    if (!service.qmlRoutes().isEmpty() || !service.qmlArrivals().isEmpty())
+    if (!service.qmlRoutes().isEmpty() || !service.qmlArrivals().isEmpty() || routeChanges != 4)
     {
         return 10;
     }

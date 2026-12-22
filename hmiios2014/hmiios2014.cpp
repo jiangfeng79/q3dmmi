@@ -29,6 +29,7 @@
 #include "TerrainFlightTrailGeometry.h"
 #include "TerrainRoadGeometry.h"
 #include "SceneGraphMapRenderer.h"
+#include "mrt.h"
 #endif
 
 hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
@@ -172,6 +173,11 @@ QVariant hmiios2014::terrainContours() const
 QVariant hmiios2014::terrainRoadSources() const
 {
     return QVariant::fromValue(m_tsd ? m_tsd->terrainRoadSources() : TerrainRoadSources{});
+}
+
+QVariantList hmiios2014::terrainRailwayStations() const
+{
+    return mrtStations();
 }
 
 QColor hmiios2014::terrainLayerColor(int index) const

@@ -6,5 +6,6 @@
         <file alias="qml3d/TerrainMarkerLabel.qml">qml3d/TerrainMarkerLabel.qml</file>
         <file alias="qml3d/TerrainCompass.qml">qml3d/TerrainCompass.qml</file>
         <file alias="hmiios2014/shaders/terrainWater.frag">shaders/terrainWater.frag</file>
+        <file alias="hmiios2014/shaders/hdbBuilding.frag">shaders/hdbBuilding.frag</file>
     </qresource>
 </RCC>

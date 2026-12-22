@@ -14,10 +14,12 @@
 
 TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
     : QQuick3DGeometry(parent), m_seaGeometry(new QQuick3DGeometry(this)),
-      m_inlandWaterGeometry(new QQuick3DGeometry(this))
+      m_inlandWaterGeometry(new QQuick3DGeometry(this)), m_hdb(this)
 {
     m_parameters.verticalExaggeration = 5;
-    for (auto* geometry : std::array<QQuick3DGeometry*, 3>{this, m_seaGeometry, m_inlandWaterGeometry})
+    m_parameters.maximumElevationMetres = 0;
+    for (auto* geometry : std::array<QQuick3DGeometry*, 3>{
+         this, m_seaGeometry, m_inlandWaterGeometry})
     {
         geometry->setStride(8 * sizeof(float));
         geometry->setPrimitiveType(PrimitiveType::Triangles);
@@ -79,8 +81,25 @@ TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
             m_error.clear();
             emit errorChanged();
         }
+        m_lastSceneBounds = sceneBounds();
         emit busyChanged();
         emit meshChanged();
+        emit boundsChanged();
+        m_hdb.load(m_sceneMapProperty);
+    });
+    connect(&m_hdb, &TerrainHdb::loadingChanged, this, &TerrainGeometry::hdbLoadingChanged);
+    connect(&m_hdb, &TerrainHdb::error, this, &TerrainGeometry::hdbError);
+    connect(&m_hdb, &TerrainHdb::meshesCleared, this, [this] {
+        m_lastSceneBounds = sceneBounds();
+        emit boundsChanged();
+    });
+    connect(&m_hdb, &TerrainHdb::meshAdded, this, [this] {
+        const auto bounds = sceneBounds();
+        if (bounds != m_lastSceneBounds)
+        {
+            m_lastSceneBounds = bounds;
+            emit boundsChanged();
+        }
     });
 }
 
@@ -288,6 +307,8 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
         sample(m_scene.land, QStringLiteral("land"));
         sample(m_scene.sea, QStringLiteral("sea"));
         sample(m_scene.inlandWater, QStringLiteral("inlandWater"));
+        for (const auto& building : m_hdb.meshes())
+            sample(building, QStringLiteral("hdbBuilding"));
         if (!nearest)
             return {{QStringLiteral("hit"), false}};
         const auto& property = m_sceneMapProperty;
@@ -300,7 +321,10 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
                 {QStringLiteral("mapPosition"), map},
                 {QStringLiteral("longitude"), property.centerX + map.x() / property.mapBuildScale},
                 {QStringLiteral("latitude"), WGS84WEBMERCATOR_TO_WGS84(property.centerY + map.y() / property.mapBuildScale)},
-                {QStringLiteral("elevationMetres"), nearest->position.y() / m_sceneExaggeration},
+                {QStringLiteral("elevationMetres"),
+                 surface == QStringLiteral("hdbBuilding")
+                     ? nearest->position.y()
+                     : nearest->position.y() / m_sceneExaggeration},
                 {QStringLiteral("surface"), surface}};
     }
     catch (const std::invalid_argument& error)
@@ -308,6 +332,28 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
         qWarning() << "Unable to pick terrain:" << error.what();
         return {{QStringLiteral("hit"), false}, {QStringLiteral("error"), QString::fromUtf8(error.what())}};
     }
+}
+
+QVariantMap TerrainGeometry::mapCoordinates(double x, double z) const
+{
+    if (!m_mesh || !m_surfaceIndex || !std::isfinite(x) || !std::isfinite(z))
+        return {{QStringLiteral("visible"), false}};
+    if (!terrainSurfaceHeight(*m_surfaceIndex, x, z))
+        return {{QStringLiteral("visible"), false}};
+    const auto& property = m_sceneMapProperty;
+    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0
+        || !std::isfinite(property.centerX) || !std::isfinite(property.centerY))
+    {
+        qWarning() << "Invalid map transform for terrain coordinates";
+        return {{QStringLiteral("visible"), false}};
+    }
+    const double latitude = WGS84WEBMERCATOR_TO_WGS84(property.centerY - z / property.mapBuildScale);
+    const double metresPerUnit = 111319.4907777778 * std::cos(latitude * std::acos(-1.0) / 180.0)
+                                 / property.mapBuildScale;
+    return {{QStringLiteral("visible"), true},
+            {QStringLiteral("longitude"), property.centerX + x / property.mapBuildScale},
+            {QStringLiteral("latitude"), latitude},
+            {QStringLiteral("metresPerUnit"), metresPerUnit}};
 }
 
 QVariantMap TerrainGeometry::flightPosition(double latitude, double longitude, double altitudeFeet) const
@@ -402,5 +448,11 @@ std::pair<QVector3D, QVector3D> TerrainGeometry::sceneBounds() const
                 minimum[axis] = std::min(minimum[axis], mesh->boundsMinimum()[axis]);
                 maximum[axis] = std::max(maximum[axis], mesh->boundsMaximum()[axis]);
             }
+    for (const auto& mesh : m_hdb.meshes())
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            minimum[axis] = std::min(minimum[axis], mesh->boundsMinimum()[axis]);
+            maximum[axis] = std::max(maximum[axis], mesh->boundsMaximum()[axis]);
+        }
     return {minimum, maximum};
 }

@@ -318,7 +318,8 @@ bool testMap()
     struct RoadLayer { const char* path; float width; };
     for (const RoadLayer layer : {RoadLayer{"./sgMap/singapore.osm-mainroads", 8},
                                   RoadLayer{"./sgMap/singapore.osm-minorroads", 5},
-                                  RoadLayer{"./sgMap/singapore.osm-motorways", 14}})
+                                  RoadLayer{"./sgMap/singapore.osm-motorways", 14},
+                                  RoadLayer{"./sgMap/singapore.osm-aeroways", 14}})
     {
         ShapefileLayerParser parser(layer.path);
         const auto roadSource = parser.parse(options);

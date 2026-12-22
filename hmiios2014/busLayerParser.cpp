@@ -283,6 +283,8 @@ LayerGeometry BusLayerParser::buildRouteLines(const Options& a_options,
     int idx = 0;
     for (const BusRoute& route : *routes)
     {
+        if (m_cancelled && m_cancelled->load())
+            return geo;
         // Collect the valid stops (non-zero coordinates) for this route.
         QList<const RouteStop*> valid;
         for (const RouteStop& rstop : route.stops)
@@ -303,6 +305,8 @@ LayerGeometry BusLayerParser::buildRouteLines(const Options& a_options,
         {
             for (int i = 0; i < valid.size(); ++i)
             {
+                if (m_cancelled && m_cancelled->load())
+                    return geo;
                 const QPointF p = toMercator(valid[i]->stop.longitude, valid[i]->stop.latitude);
                 double dx = 0.0, dy = 0.0;
                 if (i + 2 < valid.size())
@@ -335,6 +339,8 @@ LayerGeometry BusLayerParser::buildRouteLines(const Options& a_options,
         int start = idx;
         for (int i = 0; i < valid.size(); ++i)
         {
+            if (m_cancelled && m_cancelled->load())
+                return geo;
             const RouteStop& rstop = *valid[i];
 
             if (i == 0)
@@ -354,7 +360,9 @@ LayerGeometry BusLayerParser::buildRouteLines(const Options& a_options,
                 RoadGraph::Polyline path;
                 if (useRoads && nodes[i - 1] >= 0 && nodes[i] >= 0)
                 {
-                    path = m_roadGraph->routeBetween(nodes[i - 1], nodes[i]);
+                    path = m_roadGraph->routeBetween(nodes[i - 1], nodes[i], m_cancelled);
+                    if (m_cancelled && m_cancelled->load())
+                        return geo;
                     if (path.size() >= 2)
                     {
                         // Pin the endpoints to the actual stop positions so the

@@ -62,11 +62,19 @@ bool testHeightField()
             maximum = std::max(maximum, height);
             different |= std::abs(height - otherSeed.elevationAt(mapX, mapY)) > 1;
         }
+#ifdef HMIIOS_DISABLE_RANDOM_TERRAIN
+    if (different || minimum != 0 || maximum != 0)
+    {
+        qCritical() << "Disabled random terrain must remain flat for all seeds";
+        return false;
+    }
+#else
     if (!different || maximum - minimum < 50 || maximum < 100)
     {
         qCritical() << "Synthetic terrain must contain broad relief and respond to its seed";
         return false;
     }
+#endif
     for (int frequency : {3, 7, 15})
     {
         const double boundary = -16000.0 + 32000.0 / frequency;

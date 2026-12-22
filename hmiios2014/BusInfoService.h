@@ -17,7 +17,7 @@ class BusInfoService : public QObject
     Q_PROPERTY(QString currentStopCode READ currentStopCode NOTIFY stateChanged)
     Q_PROPERTY(int activeRouteCount READ activeRouteCount NOTIFY stateChanged)
     Q_PROPERTY(int arrivalServiceCount READ arrivalServiceCount NOTIFY stateChanged)
-    Q_PROPERTY(QVariantList routes READ qmlRoutes NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList routes READ qmlRoutes NOTIFY routesChanged)
     Q_PROPERTY(QVariantList arrivals READ qmlArrivals NOTIFY stateChanged)
 
 public:
@@ -41,6 +41,7 @@ public slots:
 
 signals:
     void stateChanged();
+    void routesChanged();
     void busArrivalSnapshotUpdated(const BusStopSnapshot& snapshot);
     void busInfoCleared();
 

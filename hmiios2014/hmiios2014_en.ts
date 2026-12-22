@@ -91,6 +91,30 @@
         <translation>Shader Toys</translation>
     </message>
     <message>
+        <source>3D Antialiasing</source>
+        <translation>3D Antialiasing</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Off</translation>
+    </message>
+    <message>
+        <source>MSAA 2x</source>
+        <translation>MSAA 2x</translation>
+    </message>
+    <message>
+        <source>MSAA 4x</source>
+        <translation>MSAA 4x</translation>
+    </message>
+    <message>
+        <source>MSAA 8x</source>
+        <translation>MSAA 8x</translation>
+    </message>
+    <message>
+        <source>Unable to change 3D antialiasing</source>
+        <translation>Unable to change 3D antialiasing</translation>
+    </message>
+    <message>
         <source>Language</source>
         <translation type="unfinished">Language</translation>
     </message>

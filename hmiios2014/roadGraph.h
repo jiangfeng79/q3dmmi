@@ -4,6 +4,7 @@
 #include <QPointF>
 #include <QString>
 
+#include <atomic>
 #include <vector>
 
 // ---------------------------------------------------------------------------
@@ -55,8 +56,9 @@ public:
 
     // Route between two already-snapped road nodes. The returned polyline
     // starts at the start node and ends at the goal node, following the road
-    // network. Falls back to a straight segment when no route exists.
-    Polyline routeBetween(int startNode, int goalNode) const;
+    // network. Falls back to a straight segment when no route exists, or
+    // returns empty when cancelled.
+    Polyline routeBetween(int startNode, int goalNode, const std::atomic<bool>* cancelled = nullptr) const;
 
 private:
     // Add one shapefile (Web Mercator metres) to the graph. `roadClass` tags

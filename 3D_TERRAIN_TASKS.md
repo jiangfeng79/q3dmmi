@@ -6,7 +6,7 @@ Explore a genuine 3D map using artificial land elevations while preserving the
 existing 2D renderer, its appearance, and its performance optimizations.
 
 **Status:** Stages 1-7 are implemented and locally validated. The optional
-viewport renders synthetic relief clipped to land contours, with separate sea
+experimental viewport renders synthetic relief clipped to land contours, with separate sea
 and inland-water surfaces, with orthographic/perspective navigation and triangle
 picking. Animated navy water is rendered through a separate world-space Quick 3D
 custom material. Stages 8-10 have not started.
@@ -124,7 +124,8 @@ tests. The existing missing aeroways DBF warning remains unrelated.
 
 ### Implemented viewport and verification
 
-- CMake option: `HMIIOS_ENABLE_3D_TERRAIN`; default is ON.
+- CMake option: `HMIIOS_ENABLE_3D_TERRAIN`; default is OFF. Experimental
+  synthetic terrain must not be presented as measured Singapore terrain.
 - qmake enables terrain by default; use `CONFIG+=no_terrain3d` to disable it.
 - The terrain resource is included in default builds and excluded when terrain
   support is disabled. Main.qml lazily loads the scene only after the 3D button

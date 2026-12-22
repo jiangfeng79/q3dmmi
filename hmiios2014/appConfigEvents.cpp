@@ -2,6 +2,7 @@
 // <user-code: headers>
 // When config.json changes, review the generated field placeholders below and
 // update hmiios2014.cpp runtime synchronization where needed.
+#include <QDebug>
 // </user-code: headers>
 
 void onFullscreenChanged(AppConfig::Data& data)
@@ -101,6 +102,18 @@ void onShaderToysChanged(AppConfig::Data& data)
     // <user-code: ShaderToys>
     (void)data;
     // </user-code: ShaderToys>
+}
+
+void onTerrainAntialiasingChanged(AppConfig::Data& data)
+{
+    // <user-code: TerrainAntialiasing>
+    if (data.terrainAntialiasing != 0 && data.terrainAntialiasing != 2
+        && data.terrainAntialiasing != 4 && data.terrainAntialiasing != 8)
+    {
+        qWarning() << "Invalid 3D antialiasing sample count:" << data.terrainAntialiasing;
+        data.terrainAntialiasing = 0;
+    }
+    // </user-code: TerrainAntialiasing>
 }
 
 void onVsyncChanged(AppConfig::Data& data)

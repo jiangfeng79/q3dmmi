@@ -1,8 +1,12 @@
 #include <QColor>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QMetaObject>
+#include <QMetaProperty>
+#include <QMetaEnum>
 #include <QMatrix4x4>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -10,13 +14,18 @@
 #include <QJSValue>
 #include <QObject>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSGRendererInterface>
 #include <QSurfaceFormat>
 #include <QTranslator>
+#include <QTemporaryDir>
+#include <QThreadPool>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QUrl>
@@ -25,6 +34,7 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <limits>
 
@@ -34,8 +44,12 @@
 #include "AircraftGeometry.h"
 #include "TerrainFlightTrailGeometry.h"
 #include "TerrainRoadGeometry.h"
+#include "busRoute.h"
+#include "roadGraph.h"
 #include "geoTransform.h"
 #include "liveMarkerLabels.h"
+#include "mrt.h"
+#include <shapefil.h>
 #endif
 #ifdef HMIIOS_TERRAIN_MAP_TEST
 #include "layerParser.h"
@@ -93,6 +107,7 @@ private:
         {QStringLiteral("app.language"), QStringLiteral("en")},
         {QStringLiteral("app.theme"), QStringLiteral("dark")},
         {QStringLiteral("display.vsync"), QStringLiteral("true")},
+        {QStringLiteral("display.terrainAntialiasing"), QStringLiteral("0")},
     };
 };
 
@@ -100,6 +115,7 @@ class TestBusService : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList arrivals READ arrivals NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList routes READ routes NOTIFY routesChanged)
     Q_PROPERTY(QString currentStopCode READ currentStopCode CONSTANT)
 
 public:
@@ -117,6 +133,12 @@ public:
         }
     }
     QVariantList arrivals() const { return m_arrivals; }
+    QVariantList routes() const { return m_routes; }
+    void setRoutes(const QVariantList& routes)
+    {
+        m_routes = routes;
+        emit routesChanged();
+    }
     void setArrivals(const QVariantList& arrivals)
     {
         m_arrivals = arrivals;
@@ -129,8 +151,10 @@ public:
     Q_INVOKABLE void clearBusInfo() {}
 signals:
     void stateChanged();
+    void routesChanged();
 private:
     QVariantList m_arrivals;
+    QVariantList m_routes;
 };
 
 class TestFlightService : public QObject
@@ -159,7 +183,7 @@ class TestController : public QObject
     Q_PROPERTY(bool maximized READ maximized CONSTANT)
     Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
-    Q_PROPERTY(QVariant terrainRoadSources READ terrainRoadSources CONSTANT)
+    Q_PROPERTY(QVariant terrainRoadSources READ terrainRoadSources NOTIFY terrainRoadSourcesChanged)
 #endif
 
 public:
@@ -171,9 +195,16 @@ public:
         roads->rings = {0, 2};
         roads->renderType = {3};
         const auto empty = std::make_shared<const LayerGeometry>();
-        m_roadSources = {roads, empty, empty, roads};
+        m_roadSources = {roads, empty, empty, roads, std::make_shared<const QList<BusRoute>>(), {}, roads};
     }
     QVariant terrainRoadSources() const { return QVariant::fromValue(m_roadSources); }
+    Q_INVOKABLE QVariantList terrainRailwayStations() const { return mrtStations(); }
+    void setBusRoutes(const QList<BusRoute>& routes, std::shared_ptr<const RoadGraph> graph = {})
+    {
+        m_roadSources.busRoutes = std::make_shared<const QList<BusRoute>>(routes);
+        m_roadSources.roadGraph = std::move(graph);
+        emit terrainRoadSourcesChanged();
+    }
     Q_INVOKABLE QString terrainFlightLabel(const QString& callsign, int altitudeFeet) const
     {
         return flightMarkerLabel(callsign, altitudeFeet);
@@ -185,11 +216,20 @@ public:
     }
     Q_INVOKABLE QColor terrainLayerColor(int index) const
     {
+        if (index == 3) return QColor::fromRgbF(0.9, 0.1, 0.2, 0.7);
+        if (index == 5) return QColor::fromRgbF(0.0, 0.7, 0.0, 0.7);
+        if (index == 7) return QColor::fromRgbF(0.8, 0.4, 0.2, 0.7);
+        if (index == 9) return QColor::fromRgbF(0.8, 0.1, 0.4, 0.7);
+        if (index == 19) return QColor::fromRgbF(0.1, 0.1, 0.9, 0.7);
+        if (index == 21) return QColor::fromRgbF(0.24, 0.14, 0.08, 0.7);
         if (index == 12) return QColor::fromRgbF(0.7, 0.7, 0.7, 0.5);
         if (index == 14) return QColor::fromRgbF(0.9, 0.9, 0.1, 0.3);
+        if (index == 18) return QColor::fromRgbF(0.1, 0.1, 0.2, 0.1);
         if (index == 20) return QColor::fromRgbF(0.0, 1.0, 0.0, 0.6);
         if (index == 26) return QColor::fromRgbF(1.0, 0.65, 0.0, 0.92);
         if (index == 28) return QColor::fromRgbF(1.0, 0.65, 0.0, 0.5);
+        if (index == 30) return QColor::fromRgbF(0.0, 0.85, 0.85, 0.9);
+        if (index == 32) return QColor::fromRgbF(0.75, 0.0, 0.0, 0.7);
         return QColor::fromRgbF(0.7, 0.7, 0.7, 0.7);
     }
 #endif
@@ -253,6 +293,8 @@ public:
         m_roadSources.minorRoads = std::make_shared<const LayerGeometry>(minorRoads.parse(options));
         ShapefileLayerParser motorways("./sgMap/singapore.osm-motorways");
         m_roadSources.motorWays = std::make_shared<const LayerGeometry>(motorways.parse(options));
+        ShapefileLayerParser airWays("./sgMap/singapore.osm-aeroways");
+        m_roadSources.airWays = std::make_shared<const LayerGeometry>(airWays.parse(options));
         options.useWgs84BuildTransform = true;
         ShapefileLayerParser railways("./sgMap/railways");
         m_roadSources.railways = std::make_shared<const LayerGeometry>(railways.parse(options));
@@ -287,6 +329,9 @@ public:
     Q_INVOKABLE bool saveAccountKey(const QString&) { return true; }
 
 signals:
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    void terrainRoadSourcesChanged();
+#endif
     void settingsChanged();
 
 private:
@@ -377,12 +422,26 @@ static bool terrainFitsCamera(QQuickItem* preview, const TerrainGeometry& geomet
     return true;
 }
 
-static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview,
+static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewModel& map,
                              const std::function<QImage()>& capture)
 {
+    struct RestoreMask {
+        MapViewModel& map;
+        std::uint64_t mask;
+        ~RestoreMask() { map.setDisplayMask(mask); }
+    } restore{map, map.displayMask()};
+    map.setDisplayMask(restore.mask & ~((1ULL << 24) | (1ULL << 25)));
     auto* animation = preview->findChild<QObject*>(QStringLiteral("waterAnimation"));
     if (!animation || !animation->setProperty("running", false))
         return false;
+    const auto originalPerspective = preview->property("perspective");
+    // The pixel-shift comparison below assumes an orthographic projection.
+    preview->setProperty("perspective", false);
+    QTest::qWait(100);
+    auto* hud = preview->findChild<QQuickItem*>(QStringLiteral("terrainHud"));
+    if (!hud)
+        return false;
+    const QRectF hudRect(hud->mapToItem(preview, QPointF()), hud->size());
     const auto frame = [&](double time, double seaOpacity, double inlandOpacity) {
         preview->setProperty("waterTime", time);
         preview->setProperty("seaOpacity", seaOpacity);
@@ -413,6 +472,8 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview,
     for (int y = 0; y < empty.height(); ++y)
         for (int x = 0; x < empty.width(); ++x)
         {
+            if (hud->isVisible() && hudRect.contains(QPointF(x, y)))
+                continue;
             const QRgb background = empty.pixel(x, y);
             const QRgb full = opaque.pixel(x, y);
             const int delta = difference(background, full);
@@ -459,6 +520,8 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview,
     for (int y = 1; y < empty.height() - 1; ++y)
         for (int x = 9; x < empty.width() - 9; ++x)
         {
+            if (hud->isVisible() && (hudRect.contains(QPointF(x, y)) || hudRect.contains(QPointF(x + 8, y))))
+                continue;
             if (difference(empty.pixel(x, y), opaque.pixel(x, y)) <= 12
                 || difference(empty.pixel(x - 8, y), opaque.pixel(x - 8, y)) <= 12
                 || difference(empty.pixel(x - 1, y), opaque.pixel(x - 1, y)) <= 12
@@ -487,13 +550,15 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview,
     int automaticChanges = 0;
     for (int y = 0; y < empty.height(); ++y)
         for (int x = 0; x < empty.width(); ++x)
-            if (difference(empty.pixel(x, y), opaque.pixel(x, y)) > 12)
+            if ((!hud->isVisible() || !hudRect.contains(QPointF(x, y)))
+                && difference(empty.pixel(x, y), opaque.pixel(x, y)) > 12)
                 automaticChanges += difference(automaticStart.pixel(x, y), automaticEnd.pixel(x, y)) > 2;
     if (automaticChanges < std::max(10, seaPixels / 200))
     {
         qCritical() << "The running water animation must visibly change sea pixels:" << automaticChanges << seaPixels;
         return false;
     }
+    preview->setProperty("perspective", originalPerspective);
     return true;
 }
 
@@ -599,6 +664,105 @@ static bool testTerrainRoads(QQuickItem* preview, MapViewModel& map,
     QMetaObject::invokeMethod(preview, "resetCamera");
     animation->setProperty("running", true);
     QTest::qWait(100);
+    return true;
+}
+
+static bool testTerrainAeroways(QQuickItem* preview, MapViewModel& map,
+                                const std::function<QImage()>& capture)
+{
+    constexpr std::uint64_t aerowayMask = 1ULL << 18;
+    const auto originalMask = map.displayMask();
+    auto* road = preview->findChild<TerrainRoadGeometry*>(QStringLiteral("terrainRoadGeometry_aeroway"));
+    auto* model = preview->findChild<QObject*>(QStringLiteral("terrainRoadModel_aeroway"));
+    auto* material = preview->findChild<QObject*>(QStringLiteral("terrainRoadMaterial_aeroway"));
+    auto* terrain = preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry"));
+    auto* animation = preview->findChild<QObject*>(QStringLiteral("waterAnimation"));
+    if (!road || !model || !material || !terrain || !animation
+        || material->property("baseColor").value<QColor>() != QColor::fromRgbF(0.1, 0.1, 0.2, 0.1))
+    {
+        qCritical() << "Aeroways must use the existing 2D layer color";
+        return false;
+    }
+    animation->setProperty("running", false);
+    map.setDisplayLayer(aerowayMask, true);
+    if (!QTest::qWaitFor([&] { return !road->busy() && road->generationCount() > 0; }, 30000)
+        || road->vertexData().isEmpty() || road->indexData().isEmpty() || !model->property("visible").toBool())
+    {
+        qCritical() << "Enabled aeroways must produce visible draped geometry" << road->errorString();
+        return false;
+    }
+    const int generation = road->generationCount();
+    const QByteArray vertices = road->vertexData();
+    const QByteArray indices = road->indexData();
+    const auto center = terrain->terrainCenter();
+    QVector3D closest;
+    double best = std::numeric_limits<double>::max();
+    for (qsizetype i = 0; i + 6 * qsizetype(sizeof(float)) <= vertices.size(); i += 6 * sizeof(float))
+    {
+        float packed[6];
+        std::memcpy(packed, vertices.constData() + i, sizeof(packed));
+        const double distance = std::hypot(double(packed[0]) - center.x(), double(packed[2]) - center.z());
+        if (distance < best)
+        {
+            best = distance;
+            closest = QVector3D(packed[0], packed[1], packed[2]);
+        }
+    }
+    if (std::abs(closest.y() - 3.0f) > 0.001f)
+    {
+        qCritical() << "Aeroways must be draped above the terrain";
+        return false;
+    }
+    preview->setProperty("zoomScale", 0.01);
+    preview->setProperty("panOffset", QVariant::fromValue(closest - center));
+    map.setDisplayLayer(aerowayMask, false);
+    QTest::qWait(150);
+    const QImage withoutAeroways = capture();
+    map.setDisplayLayer(aerowayMask, true);
+    QTest::qWait(150);
+    const QImage withAeroways = capture();
+    int changedPixels = 0;
+    for (int y = 0; y < withAeroways.height(); ++y)
+        for (int x = 0; x < withAeroways.width(); ++x)
+            changedPixels += withAeroways.pixel(x, y) != withoutAeroways.pixel(x, y);
+    if (changedPixels < 5 || road->busy() || road->generationCount() != generation
+        || road->vertexData() != vertices || road->indexData() != indices)
+    {
+        qCritical() << "Aeroway visibility must render and reuse its mesh" << changedPixels;
+        return false;
+    }
+
+    const auto originalSources = road->sources().value<TerrainRoadSources>();
+    auto updated = originalSources;
+    updated.busRoutes = std::make_shared<const QList<BusRoute>>();
+    road->setSources(QVariant::fromValue(updated));
+    if (road->busy() || road->generationCount() != generation)
+    {
+        qCritical() << "Bus updates must not regenerate aeroways";
+        return false;
+    }
+    auto shifted = std::make_shared<LayerGeometry>(*originalSources.airWays);
+    for (auto& vertex : shifted->vertices)
+        vertex.x += 100;
+    updated.airWays = shifted;
+    road->setSources(QVariant::fromValue(updated));
+    if (!QTest::qWaitFor([&] { return !road->busy() && road->generationCount() > generation; }, 30000)
+        || road->vertexData() == vertices)
+    {
+        qCritical() << "An updated aeroway snapshot must replace the draped mesh";
+        return false;
+    }
+    const int updatedGeneration = road->generationCount();
+    road->setSources(QVariant::fromValue(originalSources));
+    if (!QTest::qWaitFor([&] { return !road->busy() && road->generationCount() > updatedGeneration; }, 30000)
+        || road->vertexData() != vertices)
+    {
+        qCritical() << "Restoring aeroways must restore their geometry";
+        return false;
+    }
+    map.setDisplayMask(originalMask);
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    animation->setProperty("running", true);
     return true;
 }
 
@@ -945,6 +1109,110 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
     return true;
 }
 
+static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map,
+                                       const std::function<QImage()>& capture)
+{
+    constexpr std::uint64_t points = 1ULL << 24;
+    constexpr std::uint64_t labels = 1ULL << 25;
+    const auto originalMask = map.displayMask();
+    const auto stations = mrtStations();
+    if (stations.size() != 173 || stations[0].toMap().value(QStringLiteral("name")) != QStringLiteral("EW1 Pasir Ris")
+        || stations[0].toMap().value(QStringLiteral("colorIndex")).toInt() != 5
+        || stations[29].toMap().value(QStringLiteral("colorIndex")).toInt() != 3)
+    {
+        qCritical() << "Terrain stations must use the 2D station names and line colors";
+        return false;
+    }
+    int stationIndex = -1;
+    for (int i = 0; i < stations.size(); ++i)
+        if (stations[i].toMap().value(QStringLiteral("name")) == QStringLiteral("NS17 Bishan"))
+            stationIndex = i;
+    auto* terrain = preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry"));
+    if (!terrain || stationIndex < 0)
+        return false;
+    const auto station = stations[stationIndex].toMap();
+    const auto location = terrain->groundPosition(station.value(QStringLiteral("latitude")).toDouble(),
+                                                   station.value(QStringLiteral("longitude")).toDouble());
+    if (!location.value(QStringLiteral("visible")).toBool())
+        return false;
+    const auto position = location.value(QStringLiteral("position")).value<QVector3D>();
+    const auto center = terrain->terrainCenter();
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    preview->setProperty("zoomScale", 0.001);
+    preview->setProperty("panOffset", QVariant::fromValue(QVector3D(position.x() - center.x(), position.y() - center.y(),
+                                                                      position.z() - center.z())));
+    map.setDisplayMask((originalMask | points) & ~labels);
+    const QString suffix = QString::number(stationIndex);
+    const QString itemName = QStringLiteral("terrainRailwayStation_") + suffix;
+    const QString pointName = QStringLiteral("terrainRailwayStationMarker_") + suffix;
+    const QString labelName = QStringLiteral("terrainRailwayStationLabel_") + suffix;
+    if (!QTest::qWaitFor([&] {
+            const auto* marker = terrainLabel(preview, pointName);
+            return marker && marker->isVisible();
+        }, 3000))
+    {
+        qCritical() << "An enabled station must appear at its terrain location";
+        return false;
+    }
+    auto* item = terrainLabel(preview, itemName);
+    auto* marker = terrainLabel(preview, pointName);
+    auto* label = terrainLabel(preview, labelName);
+    if (!item || !marker || !label || marker->width() != 12 || marker->height() != 12
+        || marker->property("color").value<QColor>() != QColor::fromRgbF(0.9, 0.1, 0.2, 0.7)
+        || label->isVisible() || label->property("text").toString() != QStringLiteral("NS17 Bishan")
+        || item->property("location").toMap().value(QStringLiteral("position")).value<QVector3D>() != position)
+    {
+        qCritical() << "Station marker, name or geographic position does not match the 2D data";
+        return false;
+    }
+    QTest::qWait(100);
+    const QImage withPoints = capture();
+    map.setDisplayMask(originalMask & ~(points | labels));
+    QTest::qWait(100);
+    const QImage withoutPoints = capture();
+    int changedPixels = 0;
+    for (int y = 0; y < withPoints.height(); ++y)
+        for (int x = 0; x < withPoints.width(); ++x)
+            changedPixels += withPoints.pixel(x, y) != withoutPoints.pixel(x, y);
+    if (changedPixels < 20 || terrainLabel(preview, itemName))
+    {
+        qCritical() << "Station markers must render and disappear with the railway filter" << changedPixels;
+        return false;
+    }
+    map.setDisplayMask((originalMask | labels) & ~points);
+    if (!QTest::qWaitFor([&] {
+            const auto* name = terrainLabel(preview, labelName);
+            return name && name->isVisible();
+        }, 3000))
+    {
+        qCritical() << "Station labels must appear independently when zoomed in";
+        return false;
+    }
+    marker = terrainLabel(preview, pointName);
+    if (!marker || marker->isVisible())
+        return false;
+    preview->setProperty("perspective", true);
+    QTest::qWait(100);
+    label = terrainLabel(preview, labelName);
+    if (!label || !label->isVisible())
+    {
+        qCritical() << "Station labels must remain projected in perspective view";
+        return false;
+    }
+    preview->setProperty("perspective", false);
+    preview->setProperty("zoomScale", 1.0);
+    QTest::qWait(50);
+    label = terrainLabel(preview, labelName);
+    if (!label || label->property("visible").toBool())
+    {
+        qCritical() << "Station labels must be hidden when zoomed out";
+        return false;
+    }
+    map.setDisplayMask(originalMask);
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    return true;
+}
+
 static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map, TestFlightService& flights,
                                          const std::function<QImage()>& capture)
 {
@@ -960,6 +1228,8 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
     if (!railway || !terrain || !animation || !trails)
         return false;
     animation->setProperty("running", false);
+    if (!testTerrainRailwayStations(preview, map, capture))
+        return false;
     map.setDisplayLayer(labelMask, false);
     map.setDisplayLayer(railwayMask, true);
     if (!QTest::qWaitFor([&] { return !railway->busy() && railway->generationCount() > 0; }, 60000)
@@ -1424,6 +1694,141 @@ static bool testTerrainCompass(QQuickItem* preview, const std::function<QImage()
     return true;
 }
 
+static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* preview, TerrainGeometry& geometry)
+{
+    auto* hud = preview->findChild<QQuickItem*>(QStringLiteral("terrainHud"));
+    auto* canvas = preview->findChild<QQuickItem*>(QStringLiteral("terrainPreviewView"));
+    auto* coordinates = preview->findChild<QObject*>(QStringLiteral("terrainHudCoordinates"));
+    auto* refresh = preview->findChild<QObject*>(QStringLiteral("terrainHudRefreshRate"));
+    auto* status = root->findChild<QObject*>(QStringLiteral("renderFpsStatus"));
+    auto* fpsLabel = root->findChild<QObject*>(QStringLiteral("renderFpsLabel"));
+    if (!hud || !canvas || !coordinates || !refresh || !status || !fpsLabel || !hud->isVisible())
+    {
+        qCritical() << "Terrain HUD must be visible and expose its values"
+                    << hud << canvas << coordinates << refresh << (hud && hud->isVisible())
+                    << preview->size();
+        return false;
+    }
+    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button,
+                           Qt::MouseButtons buttons) {
+        QMouseEvent event(type, point, window.mapToGlobal(point.toPoint()), button, buttons, Qt::NoModifier);
+        QCoreApplication::sendEvent(&window, &event);
+    };
+    const auto callCoordinates = [&](double x, double y) {
+        QVariant value;
+        if (!QMetaObject::invokeMethod(preview, "hudCoordinates", Q_RETURN_ARG(QVariant, value),
+                                       Q_ARG(QVariant, QVariant(x)), Q_ARG(QVariant, QVariant(y))))
+            return QVariantMap{};
+        return value.metaType() == QMetaType::fromType<QJSValue>()
+            ? value.value<QJSValue>().toVariant().toMap() : value.toMap();
+    };
+    for (const bool perspective : {false, true})
+    {
+        QMetaObject::invokeMethod(preview, "resetCamera");
+        preview->setProperty("perspective", perspective);
+        QTest::qWait(50);
+        window.grabWindow();
+        const auto expected = geometry.mapCoordinates(5000, -5000);
+        const auto surface = geometry.pickRay({5000, 10000, -5000}, {0, -1, 0}, 20000);
+        QVariant projected;
+        QMetaObject::invokeMethod(preview, "projectPoint", Q_RETURN_ARG(QVariant, projected),
+                                  Q_ARG(QVariant, QVariant::fromValue(QVector3D(5000, 0, -5000))));
+        const auto point = projected.value<QVector3D>();
+        const auto actual = callCoordinates(point.x(), point.y());
+        if (!expected.value(QStringLiteral("visible")).toBool()
+            || !actual.value(QStringLiteral("visible")).toBool()
+            || !surface.value(QStringLiteral("hit")).toBool()
+            || std::abs(expected.value(QStringLiteral("longitude")).toDouble()
+                        - surface.value(QStringLiteral("longitude")).toDouble()) > 0.000001
+            || std::abs(expected.value(QStringLiteral("latitude")).toDouble()
+                        - surface.value(QStringLiteral("latitude")).toDouble()) > 0.000001
+            || std::abs(actual.value(QStringLiteral("longitude")).toDouble()
+                        - expected.value(QStringLiteral("longitude")).toDouble()) > 0.00001
+            || std::abs(actual.value(QStringLiteral("latitude")).toDouble()
+                        - expected.value(QStringLiteral("latitude")).toDouble()) > 0.00001
+            || callCoordinates(-1, -1).value(QStringLiteral("visible")).toBool()
+            || geometry.mapCoordinates(1e9, 1e9).value(QStringLiteral("visible")).toBool())
+        {
+            qCritical() << "HUD coordinates must follow the visible sea-level projection" << perspective << actual;
+            return false;
+        }
+        const auto scenePoint = canvas->mapToScene(QPointF(point.x(), point.y()));
+        mouse(QEvent::MouseMove, scenePoint, Qt::NoButton, Qt::NoButton);
+        const auto hoverValue = hud->property("coordinates");
+        const auto hover = hoverValue.metaType() == QMetaType::fromType<QJSValue>()
+            ? hoverValue.value<QJSValue>().toVariant().toMap() : hoverValue.toMap();
+        if (!hover.value(QStringLiteral("visible")).toBool()
+            || std::abs(hover.value(QStringLiteral("longitude")).toDouble()
+                        - expected.value(QStringLiteral("longitude")).toDouble()) > 0.00001
+            || !coordinates->property("text").toString().startsWith(QStringLiteral("Coord: [")))
+        {
+            qCritical() << "HUD coordinates must update on mouse hover" << coordinates->property("text");
+            return false;
+        }
+        const double initialScale = hud->property("scalePixels").toDouble();
+        preview->setProperty("zoomScale", 0.5);
+        QTest::qWait(50);
+        window.grabWindow();
+        const double zoomedScale = hud->property("scalePixels").toDouble();
+        if (initialScale <= 0 || std::abs(zoomedScale / initialScale - 2) > 0.02)
+        {
+            qCritical() << "HUD local scale must follow camera zoom" << perspective << initialScale << zoomedScale;
+            return false;
+        }
+    }
+    if (!QTest::qWaitFor([&] { return hud->property("refreshRate").toInt() > 0; }, 2500))
+    {
+        qCritical() << "HUD must count presented frames" << refresh->property("text");
+        return false;
+    }
+    for (const int rate : {-1, 37, 53})
+    {
+        hud->setProperty("refreshRate", rate);
+        const QString value = rate < 0 ? QStringLiteral("--") : QString::number(rate);
+        if (status->property("renderFps").toInt() != rate
+            || !fpsLabel->property("text").toString().endsWith(value))
+        {
+            qCritical() << "Status-bar FPS must follow the terrain presentation rate" << rate
+                        << status->property("renderFps") << fpsLabel->property("text");
+            return false;
+        }
+    }
+    hud->setProperty("refreshRate", -1);
+    if (!QTest::qWaitFor([&] {
+            const int rate = hud->property("refreshRate").toInt();
+            return rate > 0 && status->property("renderFps").toInt() == rate;
+        }, 2500))
+    {
+        qCritical() << "Terrain presentation must update the status-bar FPS";
+        return false;
+    }
+    preview->setProperty("perspective", false);
+    preview->setProperty("cameraPitch", 0);
+    QTest::qWait(50);
+    window.grabWindow();
+    if (callCoordinates(canvas->width() / 2, canvas->height() / 2)
+            .value(QStringLiteral("visible")).toBool())
+    {
+        qCritical() << "A ray parallel to the sea-level plane must not produce HUD coordinates";
+        return false;
+    }
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    preview->setProperty("perspective", false);
+    QTest::qWait(50);
+    const auto start = hud->mapToScene(QPointF(30, 30));
+    const auto before = preview->property("panOffset").value<QVector3D>();
+    mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+    mouse(QEvent::MouseMove, start + QPointF(20, 10), Qt::NoButton, Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, start + QPointF(20, 10), Qt::LeftButton, Qt::NoButton);
+    if ((preview->property("panOffset").value<QVector3D>() - before).length() < 0.1)
+    {
+        qCritical() << "HUD must not block terrain navigation";
+        return false;
+    }
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    return true;
+}
+
 static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuickItem* preview,
                                   TerrainGeometry& geometry, TestController& controller)
 {
@@ -1597,6 +2002,19 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
     QCoreApplication::sendEvent(&window, &wheel);
     if (preview->property("zoomScale").toDouble() >= 1)
         return false;
+    const double yawBeforeDoubleClick = preview->property("cameraYaw").toDouble();
+    const double zoomBeforeDoubleClick = preview->property("zoomScale").toDouble();
+    mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, start, Qt::LeftButton, Qt::NoButton);
+    mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+    mouse(QEvent::MouseButtonDblClick, start, Qt::LeftButton, Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, start, Qt::LeftButton, Qt::NoButton);
+    if (preview->property("cameraYaw").toDouble() != yawBeforeDoubleClick
+        || preview->property("zoomScale").toDouble() != zoomBeforeDoubleClick)
+    {
+        qCritical() << "Double-clicking must not reset the camera";
+        return false;
+    }
     QKeyEvent reset(QEvent::KeyPress, Qt::Key_R, Qt::NoModifier);
     QCoreApplication::sendEvent(&window, &reset);
     if (preview->property("cameraYaw").toDouble() != 35 || preview->property("zoomScale").toDouble() != 1)
@@ -1669,11 +2087,62 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
         const QRectF rectangle(mapViewport->mapToScene(QPointF()), mapViewport->size());
         return image.copy(rectangle.toAlignedRect()).convertToFormat(QImage::Format_RGB32);
     };
+    if (!preview->property("perspective").toBool())
+    {
+        qCritical() << "Bundled-map terrain must start in perspective";
+        return 78;
+    }
+    QTest::qWait(100);
+    capture();
+    const auto initialPan = preview->property("panOffset").value<QVector3D>();
+    QMetaObject::invokeMethod(preview, "panBy", Q_ARG(QVariant, QVariant(8)), Q_ARG(QVariant, QVariant(0)));
+    if ((preview->property("panOffset").value<QVector3D>() - initialPan).length() < 0.1)
+    {
+        qCritical() << "Perspective panning must work on the bundled map";
+        return 78;
+    }
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    QTest::qWait(100);
+    capture();
+    const auto location = geometry->groundPosition(1.285, 103.82);
+    const auto position = location.value(QStringLiteral("position")).value<QVector3D>();
+    QVariant screenResult;
+    if (!location.value(QStringLiteral("visible")).toBool()
+        || !QMetaObject::invokeMethod(preview, "projectPoint", Q_RETURN_ARG(QVariant, screenResult),
+                                      Q_ARG(QVariant, QVariant::fromValue(position))))
+        return 78;
+    const auto screen = screenResult.value<QVector3D>();
+    QVariant coordinatesResult;
+    if (!QMetaObject::invokeMethod(preview, "hudCoordinates", Q_RETURN_ARG(QVariant, coordinatesResult),
+                                   Q_ARG(QVariant, QVariant(screen.x())), Q_ARG(QVariant, QVariant(screen.y()))))
+        return 78;
+    const auto coordinates = coordinatesResult.metaType() == QMetaType::fromType<QJSValue>()
+        ? coordinatesResult.value<QJSValue>().toVariant().toMap() : coordinatesResult.toMap();
+    QVariant pickResult;
+    if (!coordinates.value(QStringLiteral("visible")).toBool()
+        || std::abs(coordinates.value(QStringLiteral("latitude")).toDouble() - 1.285) > 0.0001
+        || std::abs(coordinates.value(QStringLiteral("longitude")).toDouble() - 103.82) > 0.0001
+        || !QMetaObject::invokeMethod(preview, "pickAt", Q_RETURN_ARG(QVariant, pickResult),
+                                      Q_ARG(QVariant, QVariant(screen.x())), Q_ARG(QVariant, QVariant(screen.y()))))
+    {
+        qCritical() << "Perspective projection and HUD coordinates must work on the bundled map" << screen
+                    << coordinates;
+        return 78;
+    }
+    const auto picked = pickResult.metaType() == QMetaType::fromType<QJSValue>()
+        ? pickResult.value<QJSValue>().toVariant().toMap() : pickResult.toMap();
+    if (!picked.value(QStringLiteral("hit")).toBool())
+    {
+        qCritical() << "Perspective picking must work on the bundled map" << screen << picked;
+        return 78;
+    }
     if (!testTerrainCompass(preview, capture))
         return 76;
-    if (!testTerrainWater(window, preview, capture))
+    if (!testTerrainWater(window, preview, map, capture))
         return 71;
     if (!testTerrainRoads(preview, map, capture))
+        return 73;
+    if (!testTerrainAeroways(preview, map, capture))
         return 73;
     auto* flights = qobject_cast<TestFlightService*>(root->property("flights").value<QObject*>());
     if (!flights || !testTerrainRailwaysAndFlights(preview, map, *flights, capture))
@@ -1756,7 +2225,9 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
     resizeRoot();
     auto* loader = root->findChild<QQuickItem*>(QStringLiteral("terrain3DLoader"));
     auto* button = root->findChild<QQuickItem*>(QStringLiteral("terrain3DToolButton"));
+    auto* fpsStatus = root->findChild<QObject*>(QStringLiteral("renderFpsStatus"));
     if (!root->property("terrain3DSupported").toBool() || !loader || !button || !button->isVisible()
+        || !fpsStatus || fpsStatus->property("renderFps").toInt() != controller.fps()
         || loader->property("active").toBool() || !mapViewport->isVisible())
     {
         qCritical() << "3D must be available but inactive at startup";
@@ -1787,6 +2258,16 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             || mapViewport->isVisible())
         {
             qCritical() << "3D preview must replace, not overlay, the 2D map";
+            return 53;
+        }
+        auto* projectionToggle = preview->findChild<QObject*>(QStringLiteral("terrainPerspectiveToggle"));
+        auto* sceneView = preview->findChild<QObject*>(QStringLiteral("terrainPreviewView"));
+        auto* perspectiveCamera = preview->findChild<QObject*>(QStringLiteral("terrainPerspectiveCamera"));
+        if (!preview->property("perspective").toBool() || !projectionToggle
+            || !projectionToggle->property("checked").toBool() || !sceneView || !perspectiveCamera
+            || sceneView->property("camera").value<QObject*>() != perspectiveCamera)
+        {
+            qCritical() << "Terrain must open with the perspective camera selected";
             return 53;
         }
         auto* seaMaterial = preview->findChild<QObject*>(QStringLiteral("navySeaCustomMaterial"));
@@ -1895,9 +2376,11 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         }
         if (iteration == 0 && !testTerrainCompass(preview, capture))
             return 76;
-        if (iteration == 0 && !testTerrainWater(window, preview, capture))
+        if (iteration == 0 && (!mapState || !testTerrainWater(window, preview, *mapState, capture)))
             return 69;
         if (iteration == 0 && (!mapState || !testTerrainRoads(preview, *mapState, capture)))
+            return 73;
+        if (iteration == 0 && (!mapState || !testTerrainAeroways(preview, *mapState, capture)))
             return 73;
         auto* flights = qobject_cast<TestFlightService*>(root->property("flights").value<QObject*>());
         if (iteration == 0 && (!mapState || !flights || !testTerrainRailwaysAndFlights(preview, *mapState, *flights, capture)))
@@ -1972,6 +2455,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             preview->setProperty("wireframe", false);
         }
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
+        if (iteration == 0 && !testTerrainHud(window, root, preview, *geometry))
+            return 78;
         if (iteration == 0 && !testTerrainNavigation(window, root, preview, *geometry, controller))
         {
             qCritical() << "3D controls, picking and fullscreen must preserve navigation and camera framing";
@@ -1986,7 +2471,7 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         QObject::disconnect(connection);
         geometry->setSeed(42);
         if (!QTest::qWaitFor([&] { return !geometry->busy() && geometry->generationCount() == 2; }, 20000)
-            || geometry->vertexData() == vertices
+            || geometry->vertexData() != vertices
             || geometry->mesh() == snapshot)
         {
             qCritical() << "Changed terrain inputs must replace geometry while retaining the previous immutable snapshot";
@@ -2028,6 +2513,7 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             TerrainParameters expectedParameters;
             expectedParameters.columns = expectedParameters.rows = 257;
             expectedParameters.verticalExaggeration = 5;
+            expectedParameters.maximumElevationMetres = 0;
             expectedParameters.seed = 45;
             const auto expected = CoastalTerrain(expectedParameters,
                 controller.terrainContours().value<TerrainContours>()).generateMeshes();
@@ -2046,6 +2532,7 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         if (!QMetaObject::invokeMethod(button, "click")
             || !QTest::qWaitFor([&] { return !loader->property("item").value<QObject*>()
                                             && mapViewport->isVisible(); }, 2000)
+            || fpsStatus->property("renderFps").toInt() != controller.fps()
             || capture() != baseline)
         {
             qCritical() << "Switching back must unload 3D and preserve the 2D viewport";
@@ -2119,6 +2606,532 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
     return 0;
 }
 
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, TestController& controller,
+                                 TestBusService& buses, MapViewModel& map)
+{
+    if (!preview)
+        return false;
+    constexpr std::uint64_t route1 = 1ULL << 30;
+    constexpr std::uint64_t route2 = 1ULL << 32;
+    constexpr std::uint64_t stop1 = 1ULL << 34;
+    constexpr std::uint64_t stop2 = 1ULL << 36;
+    constexpr std::uint64_t label1 = 1ULL << 35;
+    constexpr std::uint64_t label2 = 1ULL << 37;
+    const std::uint64_t water = map.displayMask() & (1ULL << 8);
+    auto* first = preview->findChild<TerrainRoadGeometry*>(QStringLiteral("terrainRoadGeometry_busRoute1"));
+    auto* second = preview->findChild<TerrainRoadGeometry*>(QStringLiteral("terrainRoadGeometry_busRoute2"));
+    auto* firstModel = preview->findChild<QObject*>(QStringLiteral("terrainRoadModel_busRoute1"));
+    auto* secondModel = preview->findChild<QObject*>(QStringLiteral("terrainRoadModel_busRoute2"));
+    auto* firstMaterial = preview->findChild<QObject*>(QStringLiteral("terrainRoadMaterial_busRoute1"));
+    auto* secondMaterial = preview->findChild<QObject*>(QStringLiteral("terrainRoadMaterial_busRoute2"));
+    if (!first || !second || !firstModel || !secondModel || !firstMaterial || !secondMaterial
+        || firstMaterial->property("baseColor").value<QColor>() != controller.terrainLayerColor(30)
+        || secondMaterial->property("baseColor").value<QColor>() != controller.terrainLayerColor(32))
+        return false;
+
+    BusRoute outbound, inbound;
+    outbound.serviceNo = inbound.serviceNo = QStringLiteral("10");
+    outbound.direction = 1;
+    inbound.direction = 2;
+    QVariantList qmlStops;
+    for (int i = 0; i < 3; ++i)
+    {
+        RouteStop stop;
+        stop.sequence = i + 1;
+        stop.stop.busStopCode = QString::number(10001 + i);
+        stop.stop.description = QStringLiteral("Stop %1").arg(i + 1);
+        stop.stop.latitude = 1.35 + i * 0.001;
+        stop.stop.longitude = 103.85 + i * 0.001;
+        outbound.stops.append(stop);
+        inbound.stops.prepend(stop);
+        qmlStops.append(QVariantMap{
+            {QStringLiteral("sequence"), stop.sequence},
+            {QStringLiteral("busStopCode"), stop.stop.busStopCode},
+            {QStringLiteral("description"), stop.stop.description},
+            {QStringLiteral("latitude"), stop.stop.latitude},
+            {QStringLiteral("longitude"), stop.stop.longitude},
+        });
+    }
+    qmlStops.append(QVariantMap{{QStringLiteral("latitude"), 0}, {QStringLiteral("longitude"), 0}});
+    QTemporaryDir roadDirectory;
+    if (!roadDirectory.isValid())
+        return false;
+    const auto property = terrain->sceneMapProperty();
+    const double detourLongitude = 103.8505;
+    const double detourLatitude = 1.352;
+    const double roadX[] = {103.85 * property.mapBuildScale, detourLongitude * property.mapBuildScale,
+                            103.851 * property.mapBuildScale, 103.852 * property.mapBuildScale};
+    const double roadY[] = {WGS84_TO_WGS84WEBMERCATOR(1.35) * property.mapBuildScale,
+                            WGS84_TO_WGS84WEBMERCATOR(detourLatitude) * property.mapBuildScale,
+                            WGS84_TO_WGS84WEBMERCATOR(1.351) * property.mapBuildScale,
+                            WGS84_TO_WGS84WEBMERCATOR(1.352) * property.mapBuildScale};
+    const QString roadPath = roadDirectory.filePath(QStringLiteral("route"));
+    SHPHandle file = SHPCreate(roadPath.toLocal8Bit().constData(), SHPT_ARC);
+    if (!file)
+        return false;
+    SHPObject* shape = SHPCreateSimpleObject(SHPT_ARC, 4, roadX, roadY, nullptr);
+    const bool written = shape && SHPWriteObject(file, -1, shape) >= 0;
+    if (shape)
+        SHPDestroyObject(shape);
+    SHPClose(file);
+    auto graph = std::make_shared<RoadGraph>();
+    const QString missing = roadDirectory.filePath(QStringLiteral("missing"));
+    if (!written || !graph->build(roadPath, missing, missing))
+    {
+        qCritical() << "Unable to build the route test road network";
+        return false;
+    }
+    map.setDisplayMask(water | (1ULL << 6));
+    buses.setRoutes({
+        QVariantMap{{QStringLiteral("serviceNo"), QStringLiteral("10")},
+                    {QStringLiteral("direction"), 1}, {QStringLiteral("stops"), qmlStops}},
+        QVariantMap{{QStringLiteral("serviceNo"), QStringLiteral("10")},
+                    {QStringLiteral("direction"), 2}, {QStringLiteral("stops"), qmlStops}},
+    });
+    controller.setBusRoutes({outbound, inbound}, graph);
+    if (first->enabled() || second->enabled()
+        || preview->findChild<QObject*>(QStringLiteral("terrainBusStop_10_1_10001_1")))
+    {
+        qCritical() << "Unrelated mask bits must not enable bus routes or stops";
+        return false;
+    }
+
+    map.setDisplayMask(water | route1 | route2 | stop1 | stop2);
+    if (!QTest::qWaitFor([&] {
+            return !first->busy() && !second->busy() && first->generationCount() > 0
+                && second->generationCount() > 0 && !first->vertexData().isEmpty()
+                && !second->vertexData().isEmpty();
+        }, 30000))
+    {
+        qCritical() << "Both bus route directions must produce terrain geometry" << first->errorString()
+                    << second->errorString();
+        return false;
+    }
+    float position[3];
+    std::memcpy(position, first->vertexData().constData(), sizeof(position));
+    float secondPosition[3];
+    std::memcpy(secondPosition, second->vertexData().constData(), sizeof(secondPosition));
+    if (std::abs(position[1] - 4.0f) > 0.001f || std::abs(secondPosition[1] - 5.0f) > 0.001f
+        || !firstModel->property("visible").toBool() || !secondModel->property("visible").toBool())
+    {
+        qCritical() << "Bus routes must be draped above the road surface";
+        return false;
+    }
+    const double expectedX = X_WGS84_BUILD_COORD_TO_MAP_COORD(detourLongitude, property);
+    const double expectedZ = -Y_WGS84_BUILD_COORD_TO_MAP_COORD(detourLatitude, property);
+    double nearestDetour = std::numeric_limits<double>::max();
+    const QByteArray routeVertices = first->vertexData();
+    for (qsizetype offset = 0; offset < routeVertices.size(); offset += 6 * sizeof(float))
+    {
+        float point[3];
+        std::memcpy(point, routeVertices.constData() + offset, sizeof(point));
+        nearestDetour = std::min(nearestDetour, std::hypot(point[0] - expectedX, point[2] - expectedZ));
+    }
+    if (nearestDetour > 40.0)
+    {
+        qCritical() << "Bus route must follow the road-network detour rather than connect stops directly"
+                    << nearestDetour;
+        return false;
+    }
+    const int firstRouteGeneration = first->generationCount();
+    const int secondRouteGeneration = second->generationCount();
+    const auto routeSources = first->sources().value<TerrainRoadSources>();
+    auto otherAeroways = routeSources;
+    otherAeroways.airWays = std::make_shared<const LayerGeometry>();
+    first->setSources(QVariant::fromValue(otherAeroways));
+    second->setSources(QVariant::fromValue(otherAeroways));
+    if (first->busy() || second->busy() || first->generationCount() != firstRouteGeneration
+        || second->generationCount() != secondRouteGeneration)
+    {
+        qCritical() << "Aeroway updates must not regenerate bus routes";
+        return false;
+    }
+    first->setSources(QVariant::fromValue(routeSources));
+    second->setSources(QVariant::fromValue(routeSources));
+    auto* firstStop = preview->findChild<QObject*>(QStringLiteral("terrainBusStop_10_1_10001_1"));
+    auto* secondStop = preview->findChild<QObject*>(QStringLiteral("terrainBusStop_10_2_10001_1"));
+    if (!firstStop || !secondStop || !firstStop->property("visible").toBool()
+        || !secondStop->property("visible").toBool()
+        || preview->findChildren<QObject*>(QRegularExpression(QStringLiteral("^terrainBusStop_"))).size() != 6
+        || terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_1_10001_1")))
+    {
+        qCritical() << "Enabled directions must show valid stops without labels";
+        return false;
+    }
+    map.setDisplayMask(water | route1 | route2 | stop1 | stop2 | label1 | label2);
+    if (!QTest::qWaitFor([&] {
+            return terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_1_10001_1"))
+                && terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_2_10001_1"));
+        }, 3000))
+    {
+        qCritical() << "Checked bus route filters must create stop labels";
+        return false;
+    }
+    auto* firstLabel = terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_1_10001_1"));
+    auto* secondLabel = terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_2_10001_1"));
+    if (!firstLabel || !secondLabel || !firstLabel->property("markerVisible").toBool()
+        || firstLabel->property("text").toString() != QStringLiteral("D1: Stop 1 (10001)"))
+    {
+        qCritical() << "Checked bus route filters must show stop labels";
+        return false;
+    }
+    const int firstGeneration = first->generationCount();
+    map.setDisplayMask(water | route1 | stop1 | label1);
+    if (!first->enabled() || second->enabled() || secondModel->property("visible").toBool()
+        || secondStop->property("visible").toBool()
+        || secondLabel->property("markerVisible").toBool() || first->generationCount() != firstGeneration)
+    {
+        qCritical() << "Direction filters must operate independently";
+        return false;
+    }
+
+    outbound.stops[0].stop.longitude += 0.003;
+    QVariantMap movedStop = qmlStops[0].toMap();
+    movedStop[QStringLiteral("longitude")] = outbound.stops[0].stop.longitude;
+    qmlStops[0] = movedStop;
+    buses.setRoutes({QVariantMap{{QStringLiteral("serviceNo"), QStringLiteral("10")},
+                                 {QStringLiteral("direction"), 1}, {QStringLiteral("stops"), qmlStops}}});
+    controller.setBusRoutes({outbound}, graph);
+    if (!QTest::qWaitFor([&] {
+            return !first->busy() && first->generationCount() > firstGeneration
+                && first->vertexData() != routeVertices;
+        }, 30000))
+    {
+        qCritical() << "Changing a bus route must replace its terrain geometry";
+        return false;
+    }
+    const int updatedGeneration = first->generationCount();
+    controller.setBusRoutes({inbound, outbound}, graph);
+    controller.setBusRoutes({}, graph);
+    buses.setRoutes({});
+    if (!QTest::qWaitFor([&] {
+            return !first->busy() && first->generationCount() > updatedGeneration
+                && first->vertexData().isEmpty();
+        }, 30000)
+        || preview->findChild<QObject*>(QStringLiteral("terrainBusStop_10_1_10001_1"))
+        || terrain->generationCount() != 1)
+    {
+        qCritical() << "Clearing routes must remove lines and stops without rebuilding terrain";
+        return false;
+    }
+    return true;
+}
+
+static bool testHdbRestart(const MapProperty& initial)
+{
+    TerrainGeometry owner;
+    TerrainHdb hdb(&owner);
+    auto intermediate = initial;
+    intermediate.centerX += 0.01f;
+    auto latest = initial;
+    latest.centerX += 0.02f;
+    bool restarted = false;
+    QString error;
+    QObject::connect(&hdb, &TerrainHdb::error, &hdb, [&](const QString& message) { error = message; });
+    QObject::connect(&hdb, &TerrainHdb::loadingChanged, &hdb, [&] {
+        if (hdb.isLoading() && !restarted)
+        {
+            restarted = true;
+            hdb.load(intermediate);
+            hdb.load(latest);
+        }
+    });
+    hdb.load(initial);
+    auto* model = hdb.model();
+    if (!QTest::qWaitFor([&] { return restarted && !hdb.isLoading() && model->rowCount() == 3; }, 30000)
+        || !error.isEmpty())
+    {
+        qCritical() << "HDB loading must restart with the latest map transform" << error;
+        return false;
+    }
+    const auto* geometry = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
+    if (!geometry || geometry->vertexData().size() < qsizetype(sizeof(float)))
+        return false;
+    float x = 0;
+    std::memcpy(&x, geometry->vertexData().constData(), sizeof(x));
+    const double expected = X_WGS84_BUILD_COORD_TO_MAP_COORD(103.83333333333333, latest);
+    if (std::abs(x - expected) > 0.1)
+    {
+        qCritical() << "A cancelled HDB load must not publish the old map transform" << x << expected;
+        return false;
+    }
+    hdb.load(latest);
+    if (hdb.isLoading() || model->rowCount() != 3)
+    {
+        qCritical() << "An unchanged HDB transform must not restart loading";
+        return false;
+    }
+    return true;
+}
+
+static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = false,
+                            bool busRouteTest = false)
+{
+    QTemporaryDir temporary;
+    if (!temporary.isValid())
+        return 1;
+    const QString previousDirectory = QDir::currentPath();
+    struct RestoreDirectory {
+        QString path;
+        ~RestoreDirectory() { QDir::setCurrent(path); }
+    } restore{previousDirectory};
+    if (!realData)
+    {
+        if (!QDir().mkpath(temporary.path() + QStringLiteral("/hdb3d"))
+            || !QDir::setCurrent(temporary.path()))
+            return 1;
+        QFile file(QStringLiteral("hdb3d/hdb.obj"));
+        if (!file.open(QIODevice::WriteOnly))
+            return 1;
+        file.write("v 28001.642 38744.572 20\n"
+                   "v 28011.642 38744.572 20\n"
+                   "v 28001.642 38754.572 20\n");
+        QByteArray faces;
+        for (int i = 0; i < 16385; ++i)
+            faces += "f 1 2 3\n";
+        if (invalidData)
+            faces += "f 1 2 999\n";
+        if (file.write(faces) != faces.size())
+            return 1;
+        file.close();
+    }
+
+    qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
+    qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
+    qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
+    QQmlEngine engine;
+    TestController controller;
+    TestConfigService config;
+    TestBusService buses;
+    TestFlightService flights;
+    MapViewModel map;
+    engine.rootContext()->setContextProperty(QStringLiteral("controller"), &controller);
+    engine.rootContext()->setContextProperty(QStringLiteral("appConfig"), &config);
+    engine.rootContext()->setContextProperty(QStringLiteral("busInfo"), &buses);
+    engine.rootContext()->setContextProperty(QStringLiteral("flightTracking"), &flights);
+    engine.rootContext()->setContextProperty(QStringLiteral("mapViewModel"), &map);
+    QStringList warnings;
+    QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError>& errors) {
+        for (const auto& error : errors)
+            warnings.append(error.toString());
+    });
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml3d/TerrainPreview.qml")));
+    std::unique_ptr<QObject> object(component.create());
+    auto* terrain = object ? object->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry")) : nullptr;
+    if (!terrain)
+    {
+        qCritical() << component.errors();
+        return 1;
+    }
+    auto* environment = object->findChild<QObject*>(QStringLiteral("terrainSceneEnvironment"));
+    if (!environment)
+        return 1;
+    const int modeProperty = environment->metaObject()->indexOfProperty("antialiasingMode");
+    const int qualityProperty = environment->metaObject()->indexOfProperty("antialiasingQuality");
+    if (modeProperty < 0 || qualityProperty < 0)
+        return 1;
+    const QMetaEnum modes = environment->metaObject()->property(modeProperty).enumerator();
+    const QMetaEnum qualities = environment->metaObject()->property(qualityProperty).enumerator();
+    for (const auto& option : {std::pair{0, "High"}, std::pair{2, "Medium"},
+                               std::pair{4, "High"}, std::pair{8, "VeryHigh"}})
+    {
+        if (!config.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"),
+                             QString::number(option.first))
+            || environment->property("antialiasingMode").toInt()
+                   != modes.keyToValue(option.first == 0 ? "NoAA" : "MSAA")
+            || environment->property("antialiasingQuality").toInt() != qualities.keyToValue(option.second))
+        {
+            qCritical() << "3D antialiasing option did not update the scene:" << option.first;
+            return 1;
+        }
+    }
+    auto* model = terrain->hdbBuildings();
+    int publications = 0;
+    bool publishedWhileLoading = true;
+    bool closed = false;
+    QString error;
+    QObject::connect(model, &QAbstractItemModel::rowsInserted, &engine,
+                     [&](const QModelIndex&, int first, int last) {
+        publications += last - first + 1;
+        publishedWhileLoading &= terrain->hdbLoading() && !terrain->busy()
+            && terrain->generationCount() > 0
+            && !object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingsModel")).isEmpty();
+        if (closeEarly && publications == 1)
+            QTimer::singleShot(0, &engine, [&] {
+                object.reset();
+                closed = true;
+            });
+    });
+    QObject::connect(terrain, &TerrainGeometry::hdbError, &engine,
+                     [&](const QString& message) { error = message; });
+    if (closeEarly)
+    {
+        if (!QTest::qWaitFor([&] { return closed; }, 30000)
+            || !QThreadPool::globalInstance()->waitForDone(10000))
+        {
+            qCritical() << "Closing the preview must stop the HDB loader";
+            return 1;
+        }
+        QCoreApplication::processEvents();
+        return 0;
+    }
+    if (!QTest::qWaitFor([&] {
+            return terrain->generationCount() > 0 && !terrain->hdbLoading();
+        }, realData ? 120000 : 30000))
+    {
+        qCritical() << "HDB loading did not complete";
+        return 1;
+    }
+    if (!publishedWhileLoading || publications < 2 || model->rowCount() != publications
+        || invalidData == error.isEmpty() || !warnings.isEmpty())
+    {
+        qCritical() << "HDB batches or errors were not published progressively"
+                    << publications << publishedWhileLoading << error << warnings;
+        return 1;
+    }
+    const auto renderedModels = object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingsModel"));
+    if (renderedModels.size() != publications)
+    {
+        qCritical() << "Every streamed HDB batch must create a visible model";
+        return 1;
+    }
+    for (auto* renderedModel : renderedModels)
+        if (!renderedModel->property("geometry").value<QObject*>()
+            || !renderedModel->property("visible").toBool())
+        {
+            qCritical() << "A streamed HDB model is not visible or has no geometry";
+            return 1;
+        }
+    const auto materials = object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingMaterial"));
+    if (materials.size() != publications)
+        return 1;
+    for (auto* material : materials)
+    {
+        const int property = material->metaObject()->indexOfProperty("sourceBlend");
+        if (property < 0
+            || material->property("fragmentShader").toUrl()
+                   != QUrl(QStringLiteral("qrc:/hmiios2014/shaders/hdbBuilding.frag"))
+            || material->property("sourceBlend").toInt()
+                   != material->metaObject()->property(property).enumerator().keyToValue("NoBlend")
+            || material->property("destinationBlend").toInt()
+                   != material->metaObject()->property(property).enumerator().keyToValue("NoBlend"))
+        {
+            qCritical() << "HDB buildings must use the opaque stylized shader";
+            return 1;
+        }
+    }
+    qsizetype triangles = 0;
+    for (int i = 0; i < model->rowCount(); ++i)
+    {
+        auto* geometry = model->index(i, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
+        if (!geometry || geometry->vertexData().isEmpty() || geometry->indexData().isEmpty())
+            return 1;
+        triangles += geometry->indexData().size() / (3 * sizeof(std::uint32_t));
+        if (!realData)
+        {
+            const QByteArray data = geometry->vertexData();
+            for (qsizetype vertex = 0; vertex < data.size() / (8 * sizeof(float)); ++vertex)
+            {
+                float uv[2];
+                std::memcpy(uv, data.constData() + (vertex * 8 + 6) * sizeof(float), sizeof(uv));
+                if (uv[0] != (vertex % 3 == 0 ? 1.0f : 0.0f)
+                    || uv[1] != (vertex % 3 == 1 ? 1.0f : 0.0f))
+                {
+                    qCritical() << "HDB triangles must carry barycentric coordinates for facade edges";
+                    return 1;
+                }
+            }
+        }
+    }
+    if (!realData && triangles != (invalidData ? 16384 : 16385))
+    {
+        qCritical() << "HDB triangle count differs from the fixture:" << triangles;
+        return 1;
+    }
+    if (!realData && !invalidData)
+    {
+        auto* geometry = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
+        if (!geometry || geometry->vertexData().size() < 24 * qsizetype(sizeof(float)))
+            return 1;
+        float vertices[24];
+        std::memcpy(vertices, geometry->vertexData().constData(), sizeof(vertices));
+        const QVector3D origin((vertices[0] + vertices[8] + vertices[16]) / 3, 100,
+                               (vertices[2] + vertices[10] + vertices[18]) / 3);
+        const auto hit = terrain->pickRay(origin, {0, -1, 0}, 200);
+        if (hit.value(QStringLiteral("surface")) != QStringLiteral("hdbBuilding")
+            || std::abs(hit.value(QStringLiteral("elevationMetres")).toDouble() - 20) > 0.01
+            || std::abs(terrain->terrainCenter().y() - 10) > 0.01)
+        {
+            qCritical() << "HDB buildings must contribute to picking and scene bounds" << hit;
+            return 1;
+        }
+        if (!testHdbRestart(terrain->sceneMapProperty()))
+            return 1;
+    }
+    if (realData && triangles < 600000)
+    {
+        qCritical() << "The downloaded HDB dataset was not completely loaded:" << triangles;
+        return 1;
+    }
+    if (busRouteTest)
+    {
+        if (!testTerrainBusRoutes(qobject_cast<QQuickItem*>(object.get()), terrain, controller, buses, map))
+            return 1;
+        if (!warnings.isEmpty())
+        {
+            qCritical() << "Terrain bus routes must not emit QML warnings" << warnings;
+            return 1;
+        }
+    }
+    if (!realData && !invalidData)
+    {
+        const auto first = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
+        const int generation = terrain->generationCount();
+        terrain->setInlandWaterEnabled(false);
+        if (!QTest::qWaitFor([&] { return !terrain->busy() && terrain->generationCount() > generation; }, 30000)
+            || terrain->hdbLoading() || model->rowCount() != publications
+            || model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>() != first)
+        {
+            qCritical() << "Changing water visibility must not reload the HDB buildings";
+            return 1;
+        }
+        float originalX = 0;
+        std::memcpy(&originalX, first->vertexData().constData(), sizeof(originalX));
+        auto contours = controller.terrainContours().value<TerrainContours>();
+        auto changedCoast = std::make_shared<LayerGeometry>(*contours.coast);
+        changedCoast->property.centerX += 0.01f;
+        contours.coast = changedCoast;
+        const int beforeChange = terrain->generationCount();
+        terrain->setContours(QVariant::fromValue(contours));
+        if (!QTest::qWaitFor([&] {
+                return !terrain->busy() && terrain->generationCount() > beforeChange
+                    && !terrain->hdbLoading() && model->rowCount() == 3 && publications >= 6;
+            }, 30000))
+        {
+            qCritical() << "Changing the map transform must reload HDB batches";
+            return 1;
+        }
+        auto* transformed = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
+        float transformedX = 0;
+        if (!transformed)
+            return 1;
+        std::memcpy(&transformedX, transformed->vertexData().constData(), sizeof(transformedX));
+        if (std::abs((transformedX - originalX)
+                     + (changedCoast->property.centerX - controller.terrainContours()
+                           .value<TerrainContours>().coast->property.centerX)
+                         * changedCoast->property.mapBuildScale) > 0.1)
+        {
+            qCritical() << "Reloaded HDB batches must use the new map transform";
+            return 1;
+        }
+    }
+    qInfo() << "HDB batches:" << publications << "triangles:" << triangles;
+    return 0;
+}
+#endif
+
 static int runBootstrapTests(int argc, char* argv[])
 {
     if (std::any_of(argv + 1, argv + argc, [](const char* argument) {
@@ -2136,6 +3149,18 @@ static int runBootstrapTests(int argc, char* argv[])
     }
     QGuiApplication application(argc, argv);
     const QStringList arguments = application.arguments();
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    if (arguments.contains(QStringLiteral("--hdb-streaming")))
+        return testHdbStreaming(false, false);
+    if (arguments.contains(QStringLiteral("--hdb-streaming-invalid")))
+        return testHdbStreaming(false, true);
+    if (arguments.contains(QStringLiteral("--hdb-streaming-close")))
+        return testHdbStreaming(false, false, true);
+    if (arguments.contains(QStringLiteral("--hdb-streaming-real")))
+        return testHdbStreaming(true, false);
+    if (arguments.contains(QStringLiteral("--terrain-bus-routes")))
+        return testHdbStreaming(false, false, false, true);
+#endif
     const bool terrainTest = arguments.contains(QStringLiteral("--terrain-preview"));
     const bool terrainMapTest = arguments.contains(QStringLiteral("--terrain-map-water"));
 #ifndef HMIIOS_TERRAIN_MAP_TEST
@@ -2458,6 +3483,10 @@ static int runBootstrapTests(int argc, char* argv[])
     {
         return 17;
     }
+    QObject* translatedAntialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
+    if (!translatedAntialiasMenu || translatedAntialiasMenu->property("title").toString()
+                                   != QStringLiteral("3D 抗锯齿"))
+        return 17;
     QTranslator englishTranslator;
     if (!englishTranslator.load(QStringLiteral(":/hmiios2014/hmiios2014_en.qm")))
     {
@@ -2473,6 +3502,36 @@ static int runBootstrapTests(int argc, char* argv[])
     {
         return 19;
     }
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
+    const std::array<std::pair<const char*, const char*>, 4> antialiasOptions{{
+        {"terrainAntialiasingOff", "0"}, {"terrainAntialiasing2x", "2"},
+        {"terrainAntialiasing4x", "4"}, {"terrainAntialiasing8x", "8"}}};
+    if (!antialiasMenu || antialiasMenu->property("title").toString() != QStringLiteral("3D Antialiasing")
+        || antialiasMenu->property("visible").toBool() || !antialiasMenu->property("enabled").toBool())
+        return 19;
+    for (const auto& option : antialiasOptions)
+    {
+        QObject* selected = root->findChild<QObject*>(QString::fromLatin1(option.first));
+        if (!selected || !QMetaObject::invokeMethod(selected, "click")
+            || config.values().value(QStringLiteral("display.terrainAntialiasing")).toString()
+                   != QString::fromLatin1(option.second))
+            return 19;
+        for (const auto& candidate : antialiasOptions)
+        {
+            QObject* item = root->findChild<QObject*>(QString::fromLatin1(candidate.first));
+            if (!item || item->property("checked").toBool() != (item == selected))
+                return 19;
+        }
+        if (!QMetaObject::invokeMethod(selected, "click") || !selected->property("checked").toBool())
+            return 19;
+    }
+#else
+    QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
+    if (!antialiasMenu || antialiasMenu->property("enabled").toBool()
+        || antialiasMenu->property("visible").toBool())
+        return 19;
+#endif
     const QColor menuTextColor = QQmlProperty(windowMenu, QStringLiteral("palette.windowText"))
                                      .read().value<QColor>();
     if (menuTextColor.lightness() < 150)

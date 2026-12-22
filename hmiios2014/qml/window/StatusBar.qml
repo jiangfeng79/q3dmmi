@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Rectangle {
     id: statusBar
     required property var theme
+    required property int renderFps
+    objectName: "renderFpsStatus"
 
     Layout.fillWidth: true
     height: 28
@@ -22,7 +24,8 @@ Rectangle {
             elide: Text.ElideRight
         }
         Label {
-            text: qsTr("Render FPS: %1").arg(controller.fps)
+            objectName: "renderFpsLabel"
+            text: qsTr("Render FPS: %1").arg(statusBar.renderFps >= 0 ? statusBar.renderFps : "--")
             color: statusBar.theme.textColor
         }
     }

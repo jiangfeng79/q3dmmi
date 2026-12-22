@@ -131,6 +131,17 @@ void BusInfoService::fetchBusRoute(const QString& busNo, const QString& accountK
 void BusInfoService::onBusRouteReady(const QString& busNo, const QList<BusRoute>& routes)
 {
     m_currentBusNo = busNo;
+    QList<BusRoute> previousRoutes;
+    for (const BusRoute& route : m_activeRoutes)
+    {
+        if (route.serviceNo.compare(busNo, Qt::CaseInsensitive) == 0)
+            previousRoutes.append(route);
+    }
+    if (previousRoutes == routes)
+    {
+        emit stateChanged();
+        return;
+    }
 
     for (int i = m_activeRoutes.size() - 1; i >= 0; --i)
     {
@@ -140,6 +151,7 @@ void BusInfoService::onBusRouteReady(const QString& busNo, const QList<BusRoute>
         }
     }
     m_activeRoutes.append(routes);
+    emit routesChanged();
     emit stateChanged();
 }
 
@@ -159,7 +171,10 @@ void BusInfoService::trackBusStop(const QString& stopCode, const QString& accoun
     startThread(m_busWorker.get());
     startThread(m_routeWorker.get());
 
+    const bool hadRoutes = !m_activeRoutes.isEmpty();
     m_activeRoutes.clear();
+    if (hadRoutes)
+        emit routesChanged();
     emit stateChanged();
 
     const QString key = m_accountKey;
@@ -192,8 +207,11 @@ void BusInfoService::clearBusInfo()
     QMetaObject::invokeMethod(routeWorker, &BusRouteWorker::stop, Qt::QueuedConnection);
 
     m_currentBusNo.clear();
+    const bool hadRoutes = !m_activeRoutes.isEmpty();
     m_activeRoutes.clear();
     m_currentSnapshot = BusStopSnapshot();
+    if (hadRoutes)
+        emit routesChanged();
     emit stateChanged();
     emit busInfoCleared();
 }
