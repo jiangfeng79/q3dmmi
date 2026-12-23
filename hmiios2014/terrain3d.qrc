@@ -5,7 +5,14 @@
         <file alias="qml3d/BusModel.qml">qml3d/BusModel.qml</file>
         <file alias="qml3d/TerrainMarkerLabel.qml">qml3d/TerrainMarkerLabel.qml</file>
         <file alias="qml3d/TerrainCompass.qml">qml3d/TerrainCompass.qml</file>
-        <file alias="hmiios2014/shaders/terrainWater.frag">shaders/terrainWater.frag</file>
+        <file alias="ocean_fft/spectrum_0.comp.glsl">ocean_fft/shaders/spectrum_0.comp.glsl</file>
+        <file alias="ocean_fft/spectrum_t.comp.glsl">ocean_fft/shaders/spectrum_t.comp.glsl</file>
+        <file alias="ocean_fft/fft_rows.comp.glsl">ocean_fft/shaders/fft_rows.comp.glsl</file>
+        <file alias="ocean_fft/fft_columns.comp.glsl">ocean_fft/shaders/fft_columns.comp.glsl</file>
+        <file alias="ocean_fft/normal.comp.glsl">ocean_fft/shaders/normal.comp.glsl</file>
+        <file alias="ocean_fft/ocean.vert">ocean_fft/shaders/ocean.vert</file>
+        <file alias="ocean_fft/ocean.frag">ocean_fft/shaders/ocean.frag</file>
+        <file alias="ocean_fft/oceanWire.frag">ocean_fft/shaders/oceanWire.frag</file>
         <file alias="hmiios2014/shaders/hdbBuilding.frag">shaders/hdbBuilding.frag</file>
     </qresource>
 </RCC>

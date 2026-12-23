@@ -35,7 +35,7 @@ set(PROJECT_LIB_PATH ${CMAKE_BINARY_DIR}/lib)
 
 find_package(Qt6 COMPONENTS Widgets Quick Qml QuickWidgets ShaderTools REQUIRED)
 if(HMIIOS_ENABLE_3D_TERRAIN)
-    find_package(Qt6 COMPONENTS Quick3D Concurrent REQUIRED)
+    find_package(Qt6 COMPONENTS Quick3D Concurrent OpenGL REQUIRED)
 endif()
 find_package(OpenGL REQUIRED)
 if(NOT TARGET OpenGL::GLU)

@@ -45,7 +45,7 @@ public:
     const QVector3D& boundsMinimum() const { return m_boundsMinimum; }
     const QVector3D& boundsMaximum() const { return m_boundsMaximum; }
     std::optional<TerrainRayHit> intersectRay(const QVector3D& origin, const QVector3D& direction,
-                                            double maximumDistance) const;
+                                            double maximumDistance, bool doubleSided = false) const;
 
 private:
     std::vector<TerrainVertex> m_vertices;

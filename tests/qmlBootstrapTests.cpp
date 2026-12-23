@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QElapsedTimer>
 #include <QImageReader>
 #include <QMetaObject>
 #include <QMetaProperty>
@@ -42,9 +43,11 @@
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 #include <QQuick3DObject>
 #include "TerrainGeometry.h"
+#include "ocean_fft/OceanFftTexture.h"
 #include "AircraftGeometry.h"
 #include "TerrainFlightTrailGeometry.h"
 #include "TerrainRoadGeometry.h"
+#include "TerrainRoads.h"
 #include "busRoute.h"
 #include "roadGraph.h"
 #include "geoTransform.h"
@@ -110,6 +113,14 @@ private:
         {QStringLiteral("display.vsync"), QStringLiteral("true")},
         {QStringLiteral("display.terrainAmbientOcclusion"), QStringLiteral("true")},
         {QStringLiteral("display.terrainAntialiasing"), QStringLiteral("0")},
+        {QStringLiteral("display.terrainWaves"), QStringLiteral("true")},
+        {QStringLiteral("terrainCamera.panX"), QStringLiteral("0")},
+        {QStringLiteral("terrainCamera.panY"), QStringLiteral("0")},
+        {QStringLiteral("terrainCamera.panZ"), QStringLiteral("0")},
+        {QStringLiteral("terrainCamera.pitch"), QStringLiteral("40")},
+        {QStringLiteral("terrainCamera.roll"), QStringLiteral("0")},
+        {QStringLiteral("terrainCamera.yaw"), QStringLiteral("35")},
+        {QStringLiteral("terrainCamera.zoomScale"), QStringLiteral("1")},
     };
 };
 
@@ -424,143 +435,268 @@ static bool terrainFitsCamera(QQuickItem* preview, const TerrainGeometry& geomet
     return true;
 }
 
-static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewModel& map,
-                             const std::function<QImage()>& capture)
+static bool isFlatOceanTexture(const QByteArray& data)
 {
+    if (data.size() != 256 * 256 * 4 * int(sizeof(float)))
+        return false;
+    for (int i = 0; i < 256 * 256; ++i)
+    {
+        std::array<float, 4> pixel;
+        std::memcpy(pixel.data(), data.constData() + i * 4 * sizeof(float), 4 * sizeof(float));
+        if (pixel != std::array<float, 4>{0, 1, 0, 0})
+            return false;
+    }
+    return true;
+}
+
+static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewModel& map, QObject* wavesMenu,
+                             const std::function<QImage()>& capture, bool verifyCloseUp = true)
+{
+    Q_UNUSED(window);
     struct RestoreMask {
         MapViewModel& map;
         std::uint64_t mask;
         ~RestoreMask() { map.setDisplayMask(mask); }
     } restore{map, map.displayMask()};
     map.setDisplayMask(restore.mask & ~((1ULL << 24) | (1ULL << 25)));
-    auto* animation = preview->findChild<QObject*>(QStringLiteral("waterAnimation"));
-    if (!animation || !animation->setProperty("running", false))
+    auto* animation = preview->findChild<OceanFftTexture*>(QStringLiteral("waterAnimation"));
+    auto* terrain = preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry"));
+    if (!animation || !terrain || !terrain->sceneMeshes().sea || !wavesMenu)
         return false;
-    const auto originalPerspective = preview->property("perspective");
-    // The pixel-shift comparison below assumes an orthographic projection.
+    for (const auto& pair : {std::pair{terrain->seaGeometry(), terrain->seaWireGeometry()},
+                             std::pair{terrain->inlandWaterGeometry(), terrain->inlandWaterWireGeometry()}})
+    {
+        const auto triangles = pair.first->indexData();
+        const auto lines = pair.second->indexData();
+        if (pair.second->primitiveType() != QQuick3DGeometry::PrimitiveType::Lines
+            || lines.size() != triangles.size() * 2 || pair.first->vertexData() != pair.second->vertexData())
+        {
+            qCritical() << "Water wireframe must use the rendered water mesh";
+            return false;
+        }
+        for (qsizetype i = 0; i < triangles.size(); i += 3 * sizeof(std::uint32_t))
+        {
+            std::array<std::uint32_t, 3> triangle;
+            std::array<std::uint32_t, 6> edges;
+            std::memcpy(triangle.data(), triangles.constData() + i, sizeof(triangle));
+            std::memcpy(edges.data(), lines.constData() + i * 2, sizeof(edges));
+            if (edges != std::array<std::uint32_t, 6>{triangle[0], triangle[1], triangle[1],
+                                                       triangle[2], triangle[2], triangle[0]})
+            {
+                qCritical() << "Water wireframe must show the triangle edges";
+                return false;
+            }
+        }
+    }
+    const auto& sea = *terrain->sceneMeshes().sea;
+    QVector3D sample;
+    double largestRadius = 0;
+    for (size_t i = 0; i < sea.indices().size(); i += 3)
+    {
+        const auto a = sea.vertices()[sea.indices()[i]].position;
+        const auto b = sea.vertices()[sea.indices()[i + 1]].position;
+        const auto c = sea.vertices()[sea.indices()[i + 2]].position;
+        const double perimeter = (b - a).length() + (c - b).length() + (a - c).length();
+        const double radius = std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
+                                     - (double(b.z()) - a.z()) * (double(c.x()) - a.x())) / perimeter;
+        if (radius > largestRadius)
+        {
+            largestRadius = radius;
+            sample = (a + b + c) / 3;
+        }
+    }
+    if (largestRadius < 10)
+        return false;
+    const auto seaVertices = terrain->seaGeometry()->vertexData();
+    const auto seaIndices = terrain->seaGeometry()->indexData();
+    const auto perspective = preview->property("perspective");
+    animation->setProperty("running", false);
     preview->setProperty("perspective", false);
-    QTest::qWait(100);
-    auto* hud = preview->findChild<QQuickItem*>(QStringLiteral("terrainHud"));
-    if (!hud)
-        return false;
-    const QRectF hudRect(hud->mapToItem(preview, QPointF()), hud->size());
-    const auto frame = [&](double time, double seaOpacity, double inlandOpacity) {
-        preview->setProperty("waterTime", time);
-        preview->setProperty("seaOpacity", seaOpacity);
-        preview->setProperty("inlandWaterOpacity", inlandOpacity);
-        QTest::qWait(60);
-        return capture();
-    };
-    const auto difference = [](QRgb a, QRgb b) {
-        return std::abs(qRed(a) - qRed(b)) + std::abs(qGreen(a) - qGreen(b))
-             + std::abs(qBlue(a) - qBlue(b));
-    };
-    const QImage empty = frame(0, 0, 0);
-    const QImage opaque = frame(0, 1, 0);
-    const QImage half = frame(0, 0.5, 0);
-    const QImage still = frame(0, 1, 0);
-    const QImage moved = frame(30, 1, 0);
-    const QImage beforeLoop = frame(119.99, 1, 0);
-    const QImage looped = frame(120, 1, 0);
-    const QImage inland = frame(0, 0, 1);
-    const QImage inlandHalf = frame(0, 0, 0.5);
-    if (empty.isNull() || opaque.size() != empty.size() || half.size() != empty.size()
-        || still.size() != empty.size() || moved.size() != empty.size()
-        || beforeLoop.size() != empty.size() || looped.size() != empty.size()
-        || inland.size() != empty.size() || inlandHalf.size() != empty.size())
-        return false;
-    int seaPixels = 0, animatedPixels = 0, blendedPixels = 0, inlandPixels = 0, inlandBlended = 0;
-    qint64 stableError = 0, loopError = 0, seamError = 0;
-    for (int y = 0; y < empty.height(); ++y)
-        for (int x = 0; x < empty.width(); ++x)
-        {
-            if (hud->isVisible() && hudRect.contains(QPointF(x, y)))
-                continue;
-            const QRgb background = empty.pixel(x, y);
-            const QRgb full = opaque.pixel(x, y);
-            const int delta = difference(background, full);
-            if (delta > 12)
-            {
-                ++seaPixels;
-                animatedPixels += difference(full, moved.pixel(x, y)) > 5;
-                const int fromBackground = difference(background, half.pixel(x, y));
-                const int fromFull = difference(full, half.pixel(x, y));
-                blendedPixels += fromBackground > 2 && fromFull > 2
-                    && fromBackground < delta && fromFull < delta;
-                stableError += difference(full, still.pixel(x, y));
-                loopError += difference(full, looped.pixel(x, y));
-                seamError += difference(full, beforeLoop.pixel(x, y));
-            }
-            const int inlandDelta = difference(background, inland.pixel(x, y));
-            if (inlandDelta > 12)
-            {
-                ++inlandPixels;
-                const int fromBackground = difference(background, inlandHalf.pixel(x, y));
-                const int fromFull = difference(inland.pixel(x, y), inlandHalf.pixel(x, y));
-                inlandBlended += fromBackground > 2 && fromFull > 2
-                    && fromBackground < inlandDelta && fromFull < inlandDelta;
-            }
-        }
-    if (seaPixels < 200 || animatedPixels < seaPixels / 8 || blendedPixels < seaPixels / 2
-        || inlandPixels < 10 || inlandBlended < inlandPixels / 2
-        || stableError > seaPixels || loopError > seaPixels * 2 || seamError > seaPixels * 2)
-    {
-        qCritical() << "3D water pixels must render, animate, loop smoothly and blend:"
-                    << seaPixels << animatedPixels << blendedPixels << inlandPixels << inlandBlended
-                    << stableError << loopError << seamError;
-        return false;
-    }
-
-    frame(0, 1, 0);
-    if (!QMetaObject::invokeMethod(preview, "panBy", Q_ARG(QVariant, QVariant(8)),
-                                   Q_ARG(QVariant, QVariant(0))))
-        return false;
-    QTest::qWait(100);
-    const QImage panned = capture();
-    qint64 anchoredError = 0, screenError = 0;
-    int compared = 0;
-    for (int y = 1; y < empty.height() - 1; ++y)
-        for (int x = 9; x < empty.width() - 9; ++x)
-        {
-            if (hud->isVisible() && (hudRect.contains(QPointF(x, y)) || hudRect.contains(QPointF(x + 8, y))))
-                continue;
-            if (difference(empty.pixel(x, y), opaque.pixel(x, y)) <= 12
-                || difference(empty.pixel(x - 8, y), opaque.pixel(x - 8, y)) <= 12
-                || difference(empty.pixel(x - 1, y), opaque.pixel(x - 1, y)) <= 12
-                || difference(empty.pixel(x + 1, y), opaque.pixel(x + 1, y)) <= 12
-                || difference(empty.pixel(x, y - 1), opaque.pixel(x, y - 1)) <= 12
-                || difference(empty.pixel(x, y + 1), opaque.pixel(x, y + 1)) <= 12)
-                continue;
-            anchoredError += difference(opaque.pixel(x, y), panned.pixel(x + 8, y));
-            screenError += difference(opaque.pixel(x, y), panned.pixel(x, y));
-            ++compared;
-        }
-    QMetaObject::invokeMethod(preview, "resetCamera");
-    preview->setProperty("seaOpacity", 0.92);
-    preview->setProperty("inlandWaterOpacity", 0.78);
-    animation->setProperty("running", true);
-    QTest::qWait(150);
-    const QImage automaticStart = capture();
+    preview->setProperty("cameraPitch", 60);
+    preview->setProperty("zoomScale", 0.01);
+    preview->setProperty("panOffset", QVariant::fromValue(sample - terrain->terrainCenter()));
     QTest::qWait(1000);
-    const QImage automaticEnd = capture();
-    if (compared < 100 || anchoredError >= screenError / 2)
+    if (terrain->seaGeometry()->vertexData() != seaVertices || terrain->seaGeometry()->indexData() != seaIndices)
     {
-        qCritical() << "Water pattern must stay attached to the world when panning:"
-                    << compared << anchoredError << screenError;
+        qCritical() << "Camera movement must not create dense sea patches";
         return false;
     }
-    int automaticChanges = 0;
-    for (int y = 0; y < empty.height(); ++y)
-        for (int x = 0; x < empty.width(); ++x)
-            if ((!hud->isVisible() || !hudRect.contains(QPointF(x, y)))
-                && difference(empty.pixel(x, y), opaque.pixel(x, y)) > 12)
-                automaticChanges += difference(automaticStart.pixel(x, y), automaticEnd.pixel(x, y)) > 2;
-    if (automaticChanges < std::max(10, seaPixels / 200))
+    const QImage solidWater = capture();
+    preview->setProperty("wireframe", true);
+    QTest::qWait(150);
+    const QImage wireframe = capture();
+    int wirePixels = 0;
+    for (int y = wireframe.height() / 2 - 100; y < wireframe.height() / 2 + 100; ++y)
+        for (int x = wireframe.width() / 2 - 100; x < wireframe.width() / 2 + 100; ++x)
+        {
+            const QColor color = wireframe.pixelColor(x, y);
+            const QColor solid = solidWater.pixelColor(x, y);
+            wirePixels += color.blue() > 120 && color.green() > 100 && color.green() > color.red() * 1.3
+                       && color.green() > solid.green() + 40;
+        }
+    if (wirePixels < 20)
     {
-        qCritical() << "The running water animation must visibly change sea pixels:" << automaticChanges << seaPixels;
+        qCritical() << "Water wireframe must visibly render triangle edges" << wirePixels;
         return false;
     }
-    preview->setProperty("perspective", originalPerspective);
+    preview->setProperty("wireframe", false);
+    preview->setProperty("zoomScale", 0.08);
+    preview->setProperty("seaOpacity", 0.0);
+    QTest::qWait(150);
+    const QImage empty = capture();
+    preview->setProperty("seaOpacity", 0.5);
+    QTest::qWait(100);
+    const QImage half = capture();
+    preview->setProperty("seaOpacity", 1.0);
+    QTest::qWait(100);
+    const QImage before = capture();
+    int blendedPixels = 0;
+    for (int y = before.height() / 2 - 50; y < before.height() / 2 + 50; ++y)
+        for (int x = before.width() / 2 - 50; x < before.width() / 2 + 50; ++x)
+        {
+            const QColor a = empty.pixelColor(x, y), b = half.pixelColor(x, y), c = before.pixelColor(x, y);
+            if (c.blue() - a.blue() > 10 && b.blue() > a.blue() && b.blue() < c.blue())
+                ++blendedPixels;
+        }
+    if (blendedPixels < 100)
+    {
+        qCritical() << "The FFT sea material must retain blended opacity" << blendedPixels;
+        return false;
+    }
+    animation->setProperty("running", true);
+    if (!QTest::qWaitFor([&] { return animation->ready() || !animation->errorString().isEmpty(); }, 15000))
+    {
+        qCritical() << "Ocean FFT did not start";
+        return false;
+    }
+    if (animation->ready())
+    {
+        if (!QMetaObject::invokeMethod(wavesMenu, "click") || animation->wavesEnabled()
+            || animation->ready() || !isFlatOceanTexture(animation->textureData()))
+        {
+            qCritical() << "Disabling sea waves must show flat water";
+            return false;
+        }
+        QTest::qWait(250);
+        if (!isFlatOceanTexture(animation->textureData())
+            || !QMetaObject::invokeMethod(wavesMenu, "click") || !animation->wavesEnabled()
+            || !QTest::qWaitFor([&] { return animation->ready() || !animation->errorString().isEmpty(); }, 15000)
+            || !animation->ready())
+        {
+            qCritical() << "Re-enabling sea waves must resume FFT frames";
+            return false;
+        }
+        if (verifyCloseUp)
+        {
+        auto* seaMaterial = preview->findChild<QObject*>(QStringLiteral("terrainSeaMaterial"));
+        if (!seaMaterial)
+            return false;
+        animation->setRunning(false);
+        preview->setProperty("zoomScale", 0.001);
+        preview->setProperty("cameraPitch", 20);
+        preview->setProperty("wireframe", true);
+        preview->setProperty("seaOpacity", 0.0);
+        QTest::qWait(250);
+        const auto vertices = terrain->seaGeometry()->vertexData();
+        const auto frozenTexture = animation->textureData();
+        const auto frozenDisplacement = animation->displacementTexture()->textureData();
+        if (isFlatOceanTexture(frozenTexture))
+            return false;
+        seaMaterial->setProperty("waveStrength", 0.0);
+        animation->displacementTexture()->setTextureData(QByteArray(frozenDisplacement.size(), '\0'));
+        animation->displacementTexture()->update();
+        QTest::qWait(150);
+        const QImage flatWire = capture();
+        seaMaterial->setProperty("waveStrength", 8.0);
+        QTest::qWait(150);
+        const QImage displacedWire = capture();
+        int displacedPixels = 0;
+        const auto isWire = [](const QColor &color) {
+            return color.blue() > 120 && color.green() > 100 && color.green() > color.red() * 1.3;
+        };
+        for (int y = flatWire.height() / 2 - 90; y < flatWire.height() / 2 + 10; ++y)
+            for (int x = flatWire.width() / 2 - 90; x < flatWire.width() / 2 + 90; ++x)
+                displacedPixels += isWire(flatWire.pixelColor(x, y)) != isWire(displacedWire.pixelColor(x, y));
+        if (vertices != terrain->seaGeometry()->vertexData() || frozenTexture != animation->textureData() ||
+            displacedPixels < 100)
+        {
+            qCritical() << "FFT heights must visibly displace water vertices" << displacedPixels;
+            return false;
+        }
+        animation->displacementTexture()->setTextureData(frozenDisplacement);
+        animation->displacementTexture()->update();
+        QTest::qWait(150);
+        const QImage choppyWire = capture();
+        int horizontalPixels = 0;
+        for (int y = displacedWire.height() / 2 - 90; y < displacedWire.height() / 2 + 10; ++y)
+            for (int x = displacedWire.width() / 2 - 90; x < displacedWire.width() / 2 + 90; ++x)
+                horizontalPixels += isWire(displacedWire.pixelColor(x, y)) != isWire(choppyWire.pixelColor(x, y));
+        if (horizontalPixels < 100 || vertices != terrain->seaGeometry()->vertexData() ||
+            frozenTexture != animation->textureData() ||
+            frozenDisplacement != animation->displacementTexture()->textureData())
+        {
+            qCritical() << "FFT horizontal displacement must move wireframe vertices" << horizontalPixels;
+            return false;
+        }
+        animation->setRunning(true);
+        QTest::qWait(1200);
+        if (!QTest::qWaitFor([&] { return animation->textureData() != frozenTexture; }, 5000))
+        {
+            qCritical() << "FFT texture did not advance while wireframe was visible";
+            return false;
+        }
+        const QImage animatedWire = capture();
+        int movingWirePixels = 0;
+        for (int y = displacedWire.height() / 2 - 90; y < displacedWire.height() / 2 + 10; ++y)
+            for (int x = displacedWire.width() / 2 - 90; x < displacedWire.width() / 2 + 90; ++x)
+                movingWirePixels += isWire(choppyWire.pixelColor(x, y)) != isWire(animatedWire.pixelColor(x, y));
+        if (vertices != terrain->seaGeometry()->vertexData() || movingWirePixels < 100)
+        {
+            qCritical() << "FFT must animate water wireframe vertices" << movingWirePixels;
+            return false;
+        }
+        preview->setProperty("wireframe", false);
+        preview->setProperty("cameraPitch", 60);
+        preview->setProperty("seaOpacity", 1.0);
+        }
+        for (const auto &view : {std::pair{0.08, false}, std::pair{0.03, true}})
+        {
+            preview->setProperty("zoomScale", view.first);
+            preview->setProperty("perspective", view.second);
+            QTest::qWait(200);
+            const QImage first = capture();
+            const auto firstTexture = animation->textureData();
+            QTest::qWait(1200);
+            if (!QTest::qWaitFor([&] { return animation->textureData() != firstTexture; }, 5000))
+            {
+                qCritical() << "FFT texture did not advance after resuming";
+                return false;
+            }
+            const QImage second = capture();
+            int motion = 0;
+            const int centerX = first.width() / 2, centerY = first.height() / 2;
+            for (int y = centerY - 65; y < centerY + 20; ++y)
+                for (int x = centerX - 100; x < centerX + 100; ++x)
+                {
+                    const QColor a = first.pixelColor(x, y), b = second.pixelColor(x, y);
+                    motion += std::abs(a.red() - b.red()) + std::abs(a.green() - b.green())
+                            + std::abs(a.blue() - b.blue()) > 8;
+                }
+            if (motion < 100)
+            {
+                qCritical() << "FFT waves must visibly animate" << view.first << view.second << motion;
+                return false;
+            }
+        }
+    }
+    else if (!animation->errorString().contains(QStringLiteral("OpenGL 4.3")))
+    {
+        qCritical() << "Unexpected ocean FFT failure:" << animation->errorString();
+        return false;
+    }
+    preview->setProperty("seaOpacity", 0.92);
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    preview->setProperty("perspective", perspective);
     return true;
 }
 
@@ -576,7 +712,6 @@ static bool testTerrainRoads(QQuickItem* preview, MapViewModel& map,
         return false;
     }
     animation->setProperty("running", false);
-    preview->setProperty("waterTime", 0);
     map.setDisplayLayer(4096, true);
     if (!QTest::qWaitFor([&] { return !road->busy() && road->generationCount() == 1; }, 20000)
         || road->vertexData().isEmpty() || road->indexData().isEmpty())
@@ -710,7 +845,9 @@ static bool testTerrainAeroways(QQuickItem* preview, MapViewModel& map,
             closest = QVector3D(packed[0], packed[1], packed[2]);
         }
     }
-    if (std::abs(closest.y() - 3.0f) > 0.001f)
+    const auto surfaceIndex = buildTerrainSurfaceIndex(terrain->sceneMeshes());
+    const auto surfaceHeight = terrainSurfaceHeight(*surfaceIndex, closest.x(), closest.z());
+    if (!surfaceHeight || std::abs(closest.y() - *surfaceHeight - 3.0f) > 0.001f)
     {
         qCritical() << "Aeroways must be draped above the terrain";
         return false;
@@ -1159,7 +1296,7 @@ static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map,
     auto* item = terrainLabel(preview, itemName);
     auto* marker = terrainLabel(preview, pointName);
     auto* label = terrainLabel(preview, labelName);
-    if (!item || !marker || !label || marker->width() != 12 || marker->height() != 12
+    if (!item || !marker || !label || marker->width() != 6 || marker->height() != 6
         || marker->property("color").value<QColor>() != QColor::fromRgbF(0.9, 0.1, 0.2, 0.7)
         || label->isVisible() || label->property("text").toString() != QStringLiteral("NS17 Bishan")
         || item->property("location").toMap().value(QStringLiteral("position")).value<QVector3D>() != position)
@@ -2073,22 +2210,51 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
     }
     auto* loader = root->findChild<QQuickItem*>(QStringLiteral("terrain3DLoader"));
     auto* button = root->findChild<QQuickItem*>(QStringLiteral("terrain3DToolButton"));
+    QElapsedTimer terrainLoadTimer;
+    terrainLoadTimer.start();
     if (!loader || !button || !QMetaObject::invokeMethod(button, "click")
         || !QTest::qWaitFor([&] { return loader->property("status").toInt() == 1; }, 3000))
         return 70;
     auto* preview = qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>());
     auto* geometry = preview ? preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry")) : nullptr;
-    if (!geometry || !QTest::qWaitFor([&] { return !geometry->busy() && geometry->generationCount() == 1; }, 60000)
-        || !geometry->hasSea() || !geometry->hasInlandWater())
-    {
-        qCritical() << "Bundled map terrain and water failed to load";
+    if (!geometry)
         return 70;
-    }
     const auto capture = [&] {
         const QImage image = window.grabWindow().scaled(window.size());
         const QRectF rectangle(mapViewport->mapToScene(QPointF()), mapViewport->size());
         return image.copy(rectangle.toAlignedRect()).convertToFormat(QImage::Format_RGB32);
     };
+    QObject streamingObserver;
+    bool streamedLandVisible = false;
+    qint64 firstLandMilliseconds = 0;
+    QObject::connect(geometry, &TerrainGeometry::landPatchesChanged, &streamingObserver, [&] {
+        if (streamedLandVisible || !geometry->busy() || !geometry->landPatchCount()
+            || geometry->generationCount() != 0)
+            return;
+        const QImage partial = capture();
+        int greenPixels = 0;
+        for (int y = 0; y < partial.height(); ++y)
+            for (int x = 0; x < partial.width(); ++x)
+            {
+                const QColor color = partial.pixelColor(x, y);
+                greenPixels += color.green() > 20 && color.green() > color.red() * 1.3
+                    && color.green() > color.blue() * 1.3;
+            }
+        if (greenPixels >= 20)
+        {
+            streamedLandVisible = true;
+            firstLandMilliseconds = terrainLoadTimer.elapsed();
+        }
+    });
+    if (!QTest::qWaitFor([&] { return !geometry->busy() && geometry->generationCount() == 1; }, 60000)
+        || !geometry->hasSea() || !geometry->hasInlandWater() || !streamedLandVisible
+        || geometry->landPatchCount() != 0 || firstLandMilliseconds >= terrainLoadTimer.elapsed())
+    {
+        qCritical() << "Bundled map must render land patches before complete terrain is ready";
+        return 70;
+    }
+    qInfo() << "First streamed land ms:" << firstLandMilliseconds
+            << "Complete terrain ms:" << terrainLoadTimer.elapsed();
     if (!preview->property("perspective").toBool())
     {
         qCritical() << "Bundled-map terrain must start in perspective";
@@ -2140,7 +2306,7 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
     }
     if (!testTerrainCompass(preview, capture))
         return 76;
-    if (!testTerrainWater(window, preview, map, capture))
+    if (!testTerrainWater(window, preview, map, root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem")), capture, false))
         return 71;
     if (!testTerrainRoads(preview, map, capture))
         return 73;
@@ -2326,6 +2492,16 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
     auto* loader = root->findChild<QQuickItem*>(QStringLiteral("terrain3DLoader"));
     auto* button = root->findChild<QQuickItem*>(QStringLiteral("terrain3DToolButton"));
     auto* fpsStatus = root->findChild<QObject*>(QStringLiteral("renderFpsStatus"));
+    auto* toolbar = root->findChild<QQuickItem*>(QStringLiteral("sideToolbar"));
+    auto* wireframeToggle = toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainWireframeToggle")) : nullptr;
+    auto* projectionToggle = toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainPerspectiveToggle")) : nullptr;
+    auto* resetButton = toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainResetButton")) : nullptr;
+    if (!wireframeToggle || !projectionToggle || !resetButton
+        || wireframeToggle->isVisible() || projectionToggle->isVisible() || resetButton->isVisible())
+    {
+        qCritical() << "Terrain sidebar controls must be hidden in 2D mode";
+        return 50;
+    }
     if (!root->property("terrain3DSupported").toBool() || !loader || !button || !button->isVisible()
         || !fpsStatus || fpsStatus->property("renderFps").toInt() != controller.fps()
         || loader->property("active").toBool() || !mapViewport->isVisible())
@@ -2360,7 +2536,6 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             qCritical() << "3D preview must replace, not overlay, the 2D map";
             return 53;
         }
-        auto* projectionToggle = preview->findChild<QObject*>(QStringLiteral("terrainPerspectiveToggle"));
         auto* sceneView = preview->findChild<QObject*>(QStringLiteral("terrainPreviewView"));
         auto* perspectiveCamera = preview->findChild<QObject*>(QStringLiteral("terrainPerspectiveCamera"));
         if (!preview->property("perspective").toBool() || !projectionToggle
@@ -2370,36 +2545,59 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             qCritical() << "Terrain must open with the perspective camera selected";
             return 53;
         }
-        auto* seaMaterial = preview->findChild<QObject*>(QStringLiteral("navySeaCustomMaterial"));
-        auto* inlandMaterial = preview->findChild<QObject*>(QStringLiteral("navyInlandWaterCustomMaterial"));
-        if (!seaMaterial || !inlandMaterial
-            || !seaMaterial->property("uTime").isValid()
-            || !seaMaterial->property("uOpacity").isValid()
-            || !inlandMaterial->property("uTime").isValid()
-            || !inlandMaterial->property("uOpacity").isValid()
-            || seaMaterial->property("uOpacity").toFloat() != 0.92f
-            || inlandMaterial->property("uOpacity").toFloat() != 0.78f)
+        if (!wireframeToggle->isVisible() || !projectionToggle->isVisible() || !resetButton->isVisible()
+            || preview->findChild<QObject*>(QStringLiteral("terrainControls"))
+            || sceneView->property("height").toDouble() != preview->height()
+            || !QMetaObject::invokeMethod(wireframeToggle, "click") || !preview->property("wireframe").toBool())
         {
-            qCritical() << "3D sea and inland water must expose the navy custom material";
+            qCritical() << "Terrain controls must move to the sidebar and release the bottom viewport space";
+            return 53;
+        }
+        preview->setProperty("wireframe", false);
+        if (wireframeToggle->property("checked").toBool()
+            || !QMetaObject::invokeMethod(projectionToggle, "click") || preview->property("perspective").toBool()
+            || sceneView->property("camera").value<QObject*>() == perspectiveCamera
+            || !QMetaObject::invokeMethod(projectionToggle, "click") || !preview->property("perspective").toBool())
+        {
+            qCritical() << "Sidebar wireframe and perspective toggles must stay synchronized with terrain";
+            return 53;
+        }
+        preview->setProperty("cameraYaw", 99.0);
+        preview->setProperty("cameraPitch", 17.0);
+        preview->setProperty("cameraRoll", 12.0);
+        preview->setProperty("zoomScale", 0.5);
+        preview->setProperty("panOffset", QVariant::fromValue(QVector3D(1200, 0, 840)));
+        if (!QMetaObject::invokeMethod(resetButton, "click")
+            || preview->property("cameraYaw").toDouble() != 35
+            || preview->property("cameraPitch").toDouble() != 40
+            || preview->property("cameraRoll").toDouble() != 0
+            || preview->property("zoomScale").toDouble() != 1
+            || preview->property("panOffset").value<QVector3D>() != QVector3D())
+        {
+            qCritical() << "Sidebar reset must restore the terrain camera";
+            return 53;
+        }
+        auto* seaMaterial = preview->findChild<QObject*>(QStringLiteral("terrainSeaMaterial"));
+        auto* inlandMaterial = preview->findChild<QObject*>(QStringLiteral("terrainInlandWaterMaterial"));
+        auto* underLandMaterial = preview->findChild<QObject*>(QStringLiteral("terrainWaterUnderLandMaterial"));
+        if (!seaMaterial || !inlandMaterial || !underLandMaterial
+            || std::abs(seaMaterial->property("waterOpacity").toFloat() - 0.92) > 0.005
+            || std::abs(inlandMaterial->property("waterOpacity").toFloat() - 0.78) > 0.005
+            || underLandMaterial->property("fragmentShader").isValid())
+        {
+            qCritical() << "3D water must use FFT materials without an animated under-land shader";
             return 53;
         }
         preview->setProperty("seaOpacity", 0.50);
         preview->setProperty("inlandWaterOpacity", 0.40);
-        if (seaMaterial->property("uOpacity").toFloat() != 0.50f
-            || inlandMaterial->property("uOpacity").toFloat() != 0.40f)
+        if (std::abs(seaMaterial->property("waterOpacity").toFloat() - 0.50) > 0.005
+            || std::abs(inlandMaterial->property("waterOpacity").toFloat() - 0.40) > 0.005)
         {
             qCritical() << "Water opacity must update explicitly";
             return 53;
         }
         preview->setProperty("seaOpacity", 0.92);
         preview->setProperty("inlandWaterOpacity", 0.78);
-        const double initialWaterTime = preview->property("waterTime").toDouble();
-        QTest::qWait(300);
-        if (preview->property("waterTime").toDouble() <= initialWaterTime)
-        {
-            qCritical() << "Navy water motion must remain continuously animated";
-            return 53;
-        }
         QTest::qWait(100);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
         auto* geometry = preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry"));
@@ -2417,6 +2615,57 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         {
             qCritical() << "The preview must use the generated indexed terrain and its actual bounds";
             return 60;
+        }
+        auto* landMaterial = preview->findChild<QObject*>(QStringLiteral("terrainLandMaterial"));
+        auto* landEdges = preview->findChild<QObject*>(QStringLiteral("terrainLandEdgesModel"));
+        auto* underLand = preview->findChild<QObject*>(QStringLiteral("terrainWaterUnderLandModel"));
+        const auto& landMesh = *geometry->mesh();
+        const auto& landIndices = landMesh.indices();
+        const auto point = (landMesh.vertices()[landIndices[0]].position
+                          + landMesh.vertices()[landIndices[1]].position
+                          + landMesh.vertices()[landIndices[2]].position) / 3;
+        const auto landPick = geometry->pickRay(point + QVector3D(0, 100, 0), {0, -1, 0}, 200);
+        if (!landMaterial || !landEdges || !underLand || !landEdges->property("visible").toBool()
+            || !underLand->property("visible").toBool()
+            || geometry->landEdgeGeometry()->vertexData().isEmpty()
+            || landMaterial->property("baseColor").value<QColor>().alphaF() <= 0
+            || landMaterial->property("baseColor").value<QColor>().alphaF() >= 1
+            || landMaterial->property("roughness").toFloat() > 0.25f
+            || landMaterial->property("clearcoatAmount").toFloat() < 0.5f
+            || landPick.value(QStringLiteral("surface")) != QStringLiteral("land")
+            || std::abs(landPick.value(QStringLiteral("elevationMetres")).toDouble() - 3) > 0.001)
+        {
+            qCritical() << "The preview must render and pick the raised glossy land board" << landPick;
+            return 60;
+        }
+        if (iteration == 0)
+        {
+            auto* animation = preview->findChild<QObject*>(QStringLiteral("waterAnimation"));
+            if (!animation)
+                return 60;
+            animation->setProperty("running", false);
+            QTest::qWait(100);
+            const QImage withWater = capture();
+            underLand->setProperty("visible", false);
+            QTest::qWait(100);
+            const QImage withoutWater = capture();
+            underLand->setProperty("visible", true);
+            animation->setProperty("running", true);
+            int changedPixels = 0;
+            for (int y = 0; y < withWater.height(); ++y)
+                for (int x = 0; x < withWater.width(); ++x)
+                {
+                    const QColor a = withWater.pixelColor(x, y);
+                    const QColor b = withoutWater.pixelColor(x, y);
+                    if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green())
+                        + std::abs(a.blue() - b.blue()) > 15)
+                        ++changedPixels;
+                }
+            if (changedPixels < 100)
+            {
+                qCritical() << "Water beneath the translucent land must be visible" << changedPixels;
+                return 60;
+            }
         }
         window.grabWindow();
         if (!terrainFitsCamera(preview, *geometry))
@@ -2479,7 +2728,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         }
         if (iteration == 0 && !testTerrainCompass(preview, capture))
             return 76;
-        if (iteration == 0 && (!mapState || !testTerrainWater(window, preview, *mapState, capture)))
+        if (iteration == 0 && (!mapState || !testTerrainWater(window, preview, *mapState,
+                root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem")), capture)))
             return 69;
         if (iteration == 0 && (!mapState || !testTerrainRoads(preview, *mapState, capture)))
             return 73;
@@ -2619,7 +2869,7 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             expectedParameters.maximumElevationMetres = 0;
             expectedParameters.seed = 45;
             const auto expected = CoastalTerrain(expectedParameters,
-                controller.terrainContours().value<TerrainContours>()).generateMeshes();
+                controller.terrainContours().value<TerrainContours>(), true, true).generateMeshes();
             if (expected.land->vertices().size() != geometry->mesh()->vertices().size())
                 return 65;
             for (size_t i = 0; i < expected.land->vertices().size(); ++i)
@@ -2647,6 +2897,11 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             qCritical() << "3D navigation must not deliver input to or change the hidden 2D map";
             return 68;
         }
+        if (wireframeToggle->isVisible() || projectionToggle->isVisible() || resetButton->isVisible())
+        {
+            qCritical() << "Returning to 2D must hide all terrain sidebar controls";
+            return 58;
+        }
     }
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     QQmlComponent invalidStartup(qmlEngine(root));
@@ -2666,11 +2921,51 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         qCritical() << "Invalid initial parameters must not launch an older valid generation";
         return 66;
     }
+    int landPublications = 0;
+    bool validLandPublication = true;
+    std::optional<QVector3D> streamingCenter;
+    QObject::connect(startupGeometry, &TerrainGeometry::landPatchesChanged, startupGeometry, [&] {
+        if (!startupGeometry->landPatchCount())
+            return;
+        ++landPublications;
+        validLandPublication &= startupGeometry->busy() && startupGeometry->generationCount() == 0
+            && !startupGeometry->mesh() && startupGeometry->terrainRadius() > 0;
+        const auto center = startupGeometry->terrainCenter();
+        if (streamingCenter)
+            validLandPublication &= *streamingCenter == center;
+        else
+            streamingCenter = center;
+        const auto model = startupGeometry->landPatches();
+        const auto geometry = model->data(model->index(model->rowCount() - 1, 0), Qt::UserRole + 1)
+                                  .value<QQuick3DGeometry*>();
+        validLandPublication &= geometry && !geometry->vertexData().isEmpty() && !geometry->indexData().isEmpty();
+    });
     startupGeometry->setGridResolution(129);
     if (!QTest::qWaitFor([&] { return !startupGeometry->busy() && startupGeometry->generationCount() == 1; }, 20000)
-        || !startupGeometry->errorString().isEmpty())
+        || !startupGeometry->errorString().isEmpty() || landPublications < 2 || !validLandPublication
+        || startupGeometry->landPatchCount() != 0)
     {
         qCritical() << "Correcting rejected input back to the previous value must recover generation";
+        return 66;
+    }
+    std::unique_ptr<QObject> interruptedObject(invalidStartup.create());
+    auto* interruptedGeometry = qobject_cast<TerrainGeometry*>(interruptedObject.get());
+    if (!interruptedGeometry)
+        return 66;
+    bool interrupted = false;
+    QObject::connect(interruptedGeometry, &TerrainGeometry::landPatchesChanged, interruptedGeometry, [&] {
+        if (!interrupted && interruptedGeometry->landPatchCount())
+        {
+            interrupted = true;
+            interruptedGeometry->setGridResolution(1);
+        }
+    });
+    interruptedGeometry->setGridResolution(129);
+    if (!QTest::qWaitFor([&] { return interrupted && !interruptedGeometry->busy(); }, 20000)
+        || interruptedGeometry->landPatchCount() != 0 || interruptedGeometry->generationCount() != 0
+        || interruptedGeometry->errorString().isEmpty())
+    {
+        qCritical() << "Invalidating a streamed generation must discard patches and stale results";
         return 66;
     }
     controller.setStatusMessage(QString());
@@ -2896,12 +3191,38 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
     }
     auto* firstLabel = terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_1_10001_1"));
     auto* secondLabel = terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_2_10001_1"));
-    if (!firstLabel || !secondLabel || !firstLabel->property("markerVisible").toBool()
+    if (!firstLabel || !secondLabel
         || firstLabel->property("text").toString() != QStringLiteral("D1: Stop 1 (10001)"))
     {
         qCritical() << "Checked bus route filters must show stop labels";
         return false;
     }
+    const bool originalPerspective = preview->property("perspective").toBool();
+    const double originalZoom = preview->property("zoomScale").toDouble();
+    const QSizeF originalSize = preview->size();
+    preview->setSize(QSizeF(1000, 750));
+    for (const bool perspective : {true, false})
+    {
+        preview->setProperty("perspective", perspective);
+        preview->setProperty("zoomScale", 1.0);
+        const double baseScale = preview->property("mapScale").toDouble();
+        for (const double scale : {0.49, 0.51})
+        {
+            preview->setProperty("zoomScale", baseScale / scale);
+            if (std::abs(preview->property("mapScale").toDouble() - scale) > 0.000001
+                || firstLabel->property("markerVisible").toBool() != (scale > 0.5)
+                || secondLabel->property("markerVisible").toBool() != (scale > 0.5)
+                || !firstStop->property("visible").toBool() || !secondStop->property("visible").toBool())
+            {
+                qCritical() << "Both bus route directions must show labels only above the 2D zoom threshold"
+                            << perspective << scale;
+                return false;
+            }
+        }
+    }
+    preview->setProperty("perspective", originalPerspective);
+    preview->setProperty("zoomScale", preview->property("mapScale").toDouble()
+                         * preview->property("zoomScale").toDouble() / 0.51);
     const int firstGeneration = first->generationCount();
     map.setDisplayMask(water | route1 | stop1 | label1);
     if (!first->enabled() || second->enabled() || secondModel->property("visible").toBool()
@@ -2941,6 +3262,8 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
         qCritical() << "Clearing routes must remove lines and stops without rebuilding terrain";
         return false;
     }
+    preview->setProperty("zoomScale", originalZoom);
+    preview->setSize(originalSize);
     return true;
 }
 
@@ -3024,6 +3347,7 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     }
 
     qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
     qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
@@ -3187,8 +3511,8 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
                                (vertices[2] + vertices[10] + vertices[18]) / 3);
         const auto hit = terrain->pickRay(origin, {0, -1, 0}, 200);
         if (hit.value(QStringLiteral("surface")) != QStringLiteral("hdbBuilding")
-            || std::abs(hit.value(QStringLiteral("elevationMetres")).toDouble() - 20) > 0.01
-            || std::abs(terrain->terrainCenter().y() - 10) > 0.01)
+            || std::abs(hit.value(QStringLiteral("elevationMetres")).toDouble() - 23) > 0.01
+            || std::abs(terrain->terrainCenter().y() - 11.5) > 0.01)
         {
             qCritical() << "HDB buildings must contribute to picking and scene bounds" << hit;
             return 1;
@@ -3258,6 +3582,161 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
 }
 #endif
 
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+static bool testTerrainCameraPersistence(QQmlEngine& engine, TestConfigService& config)
+{
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml3d/TerrainPreview.qml")));
+    std::unique_ptr<QObject> first(component.create());
+    if (!first)
+    {
+        qCritical() << "Cannot create terrain camera persistence test:" << component.errors();
+        return false;
+    }
+    const QVector3D pan(1250.25f, 12.5f, -840.75f);
+    first->setProperty("cameraYaw", 123.5);
+    first->setProperty("cameraPitch", 27.25);
+    first->setProperty("cameraRoll", -15.5);
+    first->setProperty("zoomScale", 0.0000125);
+    first->setProperty("panOffset", QVariant::fromValue(pan));
+    first.reset();
+    std::unique_ptr<QObject> restored(component.create());
+    auto* rig = restored ? restored->findChild<QObject*>(QStringLiteral("terrainCameraRig")) : nullptr;
+    if (!restored || !rig || restored->property("cameraYaw").toDouble() != 123.5
+        || restored->property("cameraPitch").toDouble() != 27.25
+        || restored->property("cameraRoll").toDouble() != -15.5
+        || restored->property("zoomScale").toDouble() != 0.0000125
+        || restored->property("panOffset").value<QVector3D>() != pan
+        || rig->property("eulerRotation").value<QVector3D>() != QVector3D(-27.25f, 123.5f, -15.5f))
+    {
+        qCritical() << "Reopened terrain must restore pan, yaw, pitch, roll and zoom from configuration";
+        return false;
+    }
+    if (!QMetaObject::invokeMethod(restored.get(), "resetCamera")
+        || config.values().value(QStringLiteral("terrainCamera.yaw")).toDouble() != 35
+        || config.values().value(QStringLiteral("terrainCamera.pitch")).toDouble() != 40
+        || config.values().value(QStringLiteral("terrainCamera.roll")).toDouble() != 0
+        || config.values().value(QStringLiteral("terrainCamera.zoomScale")).toDouble() != 1
+        || config.values().value(QStringLiteral("terrainCamera.panX")).toDouble() != 0
+        || config.values().value(QStringLiteral("terrainCamera.panY")).toDouble() != 0
+        || config.values().value(QStringLiteral("terrainCamera.panZ")).toDouble() != 0)
+    {
+        qCritical() << "Reset must replace the persisted terrain camera settings";
+        return false;
+    }
+    return true;
+}
+
+static int testOceanFft()
+{
+    qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData("import HMIIOS.Terrain 1.0\nOceanFftTexture { wavesEnabled: false }", QUrl());
+    std::unique_ptr<QObject> object(component.create());
+    auto* texture = qobject_cast<OceanFftTexture*>(object.get());
+    if (!texture)
+    {
+        qCritical() << "Cannot instantiate ocean FFT texture:" << component.errors();
+        return 1;
+    }
+    QTest::qWait(200);
+    if (texture->ready() || !texture->errorString().isEmpty() || !isFlatOceanTexture(texture->textureData()))
+    {
+        qCritical() << "Initially disabled waves must remain flat without starting FFT";
+        return 1;
+    }
+    const QByteArray zeroDisplacement(256 * 256 * 4 * int(sizeof(float)), '\0');
+    if (texture->displacementTexture()->textureData() != zeroDisplacement)
+    {
+        qCritical() << "Disabled waves must have zero horizontal displacement";
+        return 1;
+    }
+    texture->setWavesEnabled(true);
+    if (!QTest::qWaitFor([&] { return texture->ready() || !texture->errorString().isEmpty(); }, 15000))
+    {
+        qCritical() << "Ocean FFT did not produce a frame";
+        return 1;
+    }
+    if (!texture->errorString().isEmpty())
+    {
+        qCritical() << texture->errorString();
+        return texture->errorString().contains(QStringLiteral("OpenGL 4.3")) ? 77 : 1;
+    }
+    const QByteArray first = texture->textureData();
+    const QByteArray firstDisplacement = texture->displacementTexture()->textureData();
+    QTest::qWait(500);
+    const QByteArray second = texture->textureData();
+    const QByteArray secondDisplacement = texture->displacementTexture()->textureData();
+    if (firstDisplacement == secondDisplacement || secondDisplacement.size() != zeroDisplacement.size())
+    {
+        qCritical() << "FFT must generate changing horizontal displacement";
+        return 1;
+    }
+    double maximumX = 0, maximumZ = 0;
+    for (int i = 0; i < 256 * 256; ++i)
+    {
+        std::array<float, 4> values;
+        std::memcpy(values.data(), secondDisplacement.constData() + i * 4 * sizeof(float), sizeof(values));
+        for (float value : values)
+            if (!std::isfinite(value))
+            {
+                qCritical() << "FFT horizontal displacement must be finite";
+                return 1;
+            }
+        maximumX = std::max(maximumX, std::abs(double(values[0])));
+        maximumZ = std::max(maximumZ, std::abs(double(values[2])));
+    }
+    if (maximumX < 0.00001 || maximumZ < 0.00001)
+    {
+        qCritical() << "FFT must displace both horizontal axes";
+        return 1;
+    }
+    if (first == second || first.size() != 256 * 256 * 4 * int(sizeof(float)))
+    {
+        qCritical() << "Ocean FFT must produce changing floating-point wave data";
+        return 1;
+    }
+    double minHeight = 0, maxHeight = 0;
+    for (int i = 0; i < 256 * 256; ++i)
+    {
+        std::array<float, 4> values;
+        std::memcpy(values.data(), second.constData() + i * 4 * sizeof(float), 4 * sizeof(float));
+        for (int j = 0; j < 4; ++j)
+            if (!std::isfinite(values[j]))
+            {
+                qCritical() << "Ocean FFT produced non-finite output";
+                return 1;
+            }
+        minHeight = std::min(minHeight, double(values[3]));
+        maxHeight = std::max(maxHeight, double(values[3]));
+    }
+    qInfo() << "Ocean FFT height range:" << minHeight << maxHeight;
+    if (maxHeight - minHeight < 0.00001)
+    {
+        qCritical() << "Ocean FFT must generate non-flat waves";
+        return 1;
+    }
+    texture->setWavesEnabled(false);
+    QTest::qWait(250);
+    if (texture->ready() || !isFlatOceanTexture(texture->textureData())
+        || texture->displacementTexture()->textureData() != zeroDisplacement)
+    {
+        qCritical() << "Disabled waves must stay flat";
+        return 1;
+    }
+    texture->setWavesEnabled(true);
+    if (!QTest::qWaitFor([&] { return texture->ready() || !texture->errorString().isEmpty(); }, 15000)
+        || !texture->ready())
+    {
+        qCritical() << "Re-enabled waves must resume:" << texture->errorString();
+        return 1;
+    }
+    texture->setWavesEnabled(false);
+    object.reset();
+    return 0;
+}
+#endif
+
 static int runBootstrapTests(int argc, char* argv[])
 {
     if (std::any_of(argv + 1, argv + argc, [](const char* argument) {
@@ -3276,6 +3755,8 @@ static int runBootstrapTests(int argc, char* argv[])
     QGuiApplication application(argc, argv);
     const QStringList arguments = application.arguments();
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
+    if (arguments.contains(QStringLiteral("--ocean-fft")))
+        return testOceanFft();
     if (arguments.contains(QStringLiteral("--hdb-streaming")))
         return testHdbStreaming(false, false);
     if (arguments.contains(QStringLiteral("--hdb-streaming-invalid")))
@@ -3334,10 +3815,13 @@ static int runBootstrapTests(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("controller"), &controller);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
     qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
     engine.rootContext()->setContextProperty(QStringLiteral("terrain3DAvailable"), true);
+    if (terrainTest && !testTerrainCameraPersistence(engine, config))
+        return 79;
 #else
     engine.rootContext()->setContextProperty(QStringLiteral("terrain3DAvailable"), false);
 #endif
@@ -3617,6 +4101,9 @@ static int runBootstrapTests(int argc, char* argv[])
     if (!ambientOcclusionMenuItem || ambientOcclusionMenuItem->property("text").toString()
                                     != QStringLiteral("3D 环境光遮蔽"))
         return 17;
+    QObject* wavesMenuItem = root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem"));
+    if (!wavesMenuItem || wavesMenuItem->property("text").toString() != QStringLiteral("3D 海浪"))
+        return 17;
     QTranslator englishTranslator;
     if (!englishTranslator.load(QStringLiteral(":/hmiios2014/hmiios2014_en.qm")))
     {
@@ -3629,18 +4116,27 @@ static int runBootstrapTests(int argc, char* argv[])
         autoZoomMenuItem->property("text").toString() != QStringLiteral("Auto Zoom") ||
         autoSwingMenuItem->property("text").toString() != QStringLiteral("Auto Swing") ||
         shaderToysMenuItem->property("text").toString() != QStringLiteral("Shader Toys") ||
-        ambientOcclusionMenuItem->property("text").toString() != QStringLiteral("3D Ambient Occlusion"))
+        ambientOcclusionMenuItem->property("text").toString() != QStringLiteral("3D Ambient Occlusion") ||
+        wavesMenuItem->property("text").toString() != QStringLiteral("3D Sea Waves"))
     {
         return 19;
     }
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
-    if (!ambientOcclusionMenuItem->property("enabled").toBool())
+    if (!ambientOcclusionMenuItem->property("enabled").toBool() || !wavesMenuItem->property("enabled").toBool())
         return 19;
     for (const bool enabled : {false, true})
     {
         if (!QMetaObject::invokeMethod(ambientOcclusionMenuItem, "click")
             || ambientOcclusionMenuItem->property("checked").toBool() != enabled
             || config.values().value(QStringLiteral("display.terrainAmbientOcclusion")).toString()
+                   != (enabled ? QStringLiteral("true") : QStringLiteral("false")))
+            return 19;
+    }
+    for (const bool enabled : {false, true})
+    {
+        if (!QMetaObject::invokeMethod(wavesMenuItem, "click")
+            || wavesMenuItem->property("checked").toBool() != enabled
+            || config.values().value(QStringLiteral("display.terrainWaves")).toString()
                    != (enabled ? QStringLiteral("true") : QStringLiteral("false")))
             return 19;
     }
@@ -3668,7 +4164,7 @@ static int runBootstrapTests(int argc, char* argv[])
             return 19;
     }
 #else
-    if (ambientOcclusionMenuItem->property("enabled").toBool())
+    if (ambientOcclusionMenuItem->property("enabled").toBool() || wavesMenuItem->property("enabled").toBool())
         return 19;
     QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
     if (!antialiasMenu || antialiasMenu->property("enabled").toBool()

@@ -1,8 +1,10 @@
 #include "TerrainGeometry.h"
 #include "TerrainRoads.h"
+#include "ocean_fft/OceanFftMesh.h"
 #include "geoTransform.h"
 
 #include <QDebug>
+#include <QPromise>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <cmath>
@@ -12,22 +14,63 @@
 #include <new>
 #include <stdexcept>
 
+namespace {
+void configureTerrainGeometry(QQuick3DGeometry& geometry)
+{
+    using Attribute = QQuick3DGeometry::Attribute;
+    geometry.setStride(8 * sizeof(float));
+    geometry.setPrimitiveType(QQuick3DGeometry::PrimitiveType::Triangles);
+    geometry.addAttribute(Attribute::PositionSemantic, 0, Attribute::F32Type);
+    geometry.addAttribute(Attribute::NormalSemantic, 3 * sizeof(float), Attribute::F32Type);
+    geometry.addAttribute(Attribute::TexCoordSemantic, 6 * sizeof(float), Attribute::F32Type);
+    geometry.addAttribute(Attribute::IndexSemantic, 0, Attribute::U32Type);
+}
+}
+
 TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
     : QQuick3DGeometry(parent), m_seaGeometry(new QQuick3DGeometry(this)),
-      m_inlandWaterGeometry(new QQuick3DGeometry(this)), m_hdb(this)
+      m_inlandWaterGeometry(new QQuick3DGeometry(this)),
+      m_seaWireGeometry(new QQuick3DGeometry(this)), m_inlandWaterWireGeometry(new QQuick3DGeometry(this)),
+      m_landEdgeGeometry(new QQuick3DGeometry(this)), m_landPatches(this), m_hdb(this)
 {
     m_parameters.verticalExaggeration = 5;
     m_parameters.maximumElevationMetres = 0;
-    for (auto* geometry : std::array<QQuick3DGeometry*, 3>{
-         this, m_seaGeometry, m_inlandWaterGeometry})
+    for (auto* geometry : std::array<QQuick3DGeometry*, 6>{
+         this, m_seaGeometry, m_inlandWaterGeometry, m_seaWireGeometry, m_inlandWaterWireGeometry, m_landEdgeGeometry})
     {
-        geometry->setStride(8 * sizeof(float));
-        geometry->setPrimitiveType(PrimitiveType::Triangles);
-        geometry->addAttribute(Attribute::PositionSemantic, 0, Attribute::F32Type);
-        geometry->addAttribute(Attribute::NormalSemantic, 3 * sizeof(float), Attribute::F32Type);
-        geometry->addAttribute(Attribute::TexCoordSemantic, 6 * sizeof(float), Attribute::F32Type);
-        geometry->addAttribute(Attribute::IndexSemantic, 0, Attribute::U32Type);
+        configureTerrainGeometry(*geometry);
     }
+    m_seaWireGeometry->setPrimitiveType(PrimitiveType::Lines);
+    m_inlandWaterWireGeometry->setPrimitiveType(PrimitiveType::Lines);
+    connect(&m_watcher, &QFutureWatcher<TerrainGenerationResult>::resultReadyAt, this, [this](int index) {
+        if (m_runningRevision != m_revision || !m_inputsValid || m_cancel->load() || m_mesh)
+            return;
+        const auto batch = m_watcher.resultAt(index);
+        if (!batch.landBatch)
+            return;
+        try
+        {
+            auto geometry = std::make_unique<QQuick3DGeometry>(this);
+            configureTerrainGeometry(*geometry);
+            submitMesh(*geometry, batch.landBatch, {batch.landBatchVertices, batch.landBatchIndices});
+            const bool first = !m_streamingBounds;
+            m_streamingBounds = std::pair{
+                QVector3D(batch.mapBounds.left(), 0, -batch.mapBounds.bottom()),
+                QVector3D(batch.mapBounds.right(), CoastalTerrain::BoardHeightMetres, -batch.mapBounds.top())};
+            m_landPatches.append(geometry.get());
+            geometry.release();
+            if (first)
+                emit boundsChanged();
+            emit landPatchesChanged();
+        }
+        catch (const std::bad_alloc& error)
+        {
+            m_cancel->store(true);
+            clearLandPatches();
+            reportError(error.what());
+        }
+    });
+    m_watcher.setPendingResultsLimit(2);
     connect(&m_watcher, &QFutureWatcher<TerrainGenerationResult>::finished, this, [this] {
         if (m_runningRevision != m_revision)
         {
@@ -35,22 +78,25 @@ TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
                 startGeneration();
             else
             {
+                clearLandPatches();
                 m_busy = false;
                 emit busyChanged();
             }
             return;
         }
-        const auto generated = m_watcher.result();
+        const auto generated = m_watcher.resultAt(m_watcher.future().resultCount() - 1);
         const auto& result = generated.meshes;
         m_busy = false;
         if (!result.error.isEmpty())
         {
+            clearLandPatches();
             emit busyChanged();
             reportError(result.error.toUtf8().constData());
             return;
         }
         if (result.cancelled)
         {
+            clearLandPatches();
             emit busyChanged();
             reportError("Terrain generation was cancelled unexpectedly");
             return;
@@ -58,14 +104,23 @@ TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
         try
         {
             const auto land = packMesh(result.land);
-            const auto sea = packMesh(result.sea);
-            const auto water = packMesh(result.inlandWater);
+            const auto water = packMesh(generated.inlandWaterRender);
+            const auto edges = packMesh(result.landEdges);
             submitMesh(*this, result.land, land);
-            submitMesh(*m_seaGeometry, result.sea, sea);
-            submitMesh(*m_inlandWaterGeometry, result.inlandWater, water);
+            submitSeaMesh(generated.seaRender, generated.seaWireIndices);
+            submitMesh(*m_inlandWaterGeometry, generated.inlandWaterRender, water);
+            submitMesh(*m_inlandWaterWireGeometry, generated.inlandWaterRender,
+                       {water.first, generated.inlandWaterWireIndices});
+            for (const auto& entry : {std::pair{m_inlandWaterGeometry, generated.inlandWaterRender},
+                                      std::pair{m_inlandWaterWireGeometry, generated.inlandWaterRender}})
+                if (entry.second)
+                    entry.first->setBounds(entry.second->boundsMinimum() - QVector3D(6, 1, 6),
+                                           entry.second->boundsMaximum() + QVector3D(6, 1, 6));
+            submitMesh(*m_landEdgeGeometry, result.landEdges, edges);
         }
         catch (const std::bad_alloc& error)
         {
+            clearLandPatches();
             emit busyChanged();
             reportError(error.what());
             return;
@@ -75,6 +130,7 @@ TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
         m_sceneMapProperty = m_contours.value<TerrainContours>().coast->property;
         m_sceneExaggeration = m_parameters.verticalExaggeration;
         m_mesh = result.land;
+        clearLandPatches();
         ++m_generationCount;
         if (!m_error.isEmpty())
         {
@@ -206,6 +262,7 @@ void TerrainGeometry::applyParameters(const TerrainParameters& parameters)
 
 void TerrainGeometry::startGeneration()
 {
+    clearLandPatches();
     if (!m_contours.canConvert<TerrainContours>())
     {
         m_busy = false;
@@ -221,14 +278,39 @@ void TerrainGeometry::startGeneration()
     const auto cancelled = m_cancel;
     m_busy = true;
     emit busyChanged();
-    m_watcher.setFuture(QtConcurrent::run([contours, parameters, waterEnabled, cancelled] {
+    const bool streamLand = !m_mesh;
+    m_watcher.setFuture(QtConcurrent::run([contours, parameters, waterEnabled, cancelled, streamLand]
+                                        (QPromise<TerrainGenerationResult>& promise) {
         TerrainGenerationResult generated;
         auto& result = generated.meshes;
         try
         {
-            result = CoastalTerrain(parameters, contours, waterEnabled).generateMeshes(cancelled.get());
+            const CoastalTerrain terrain(parameters, contours, waterEnabled, true);
+            const CoastalTerrain::LandBatchCallback publish = streamLand
+                ? CoastalTerrain::LandBatchCallback([&](std::shared_ptr<const TerrainMesh> mesh) {
+                    if (cancelled->load())
+                        return;
+                    TerrainGenerationResult batch;
+                    batch.landBatch = std::move(mesh);
+                    auto packed = packMesh(batch.landBatch);
+                    batch.landBatchVertices = std::move(packed.first);
+                    batch.landBatchIndices = std::move(packed.second);
+                    batch.mapBounds = terrain.parameters().mapBounds;
+                    promise.addResult(std::move(batch));
+                })
+                : CoastalTerrain::LandBatchCallback{};
+            result = terrain.generateMeshes(cancelled.get(), publish);
             if (!result.cancelled && result.error.isEmpty() && result.land)
+            {
                 generated.surfaceIndex = buildTerrainSurfaceIndex(result, cancelled.get());
+                const auto seaGrid = terrain.generateSeaWaveMesh(cancelled.get());
+                if (!seaGrid && !cancelled->load())
+                    throw std::runtime_error("Sea wave clipping produced no water triangles");
+                generated.seaRender = buildOceanFftMesh(seaGrid, cancelled.get());
+                generated.inlandWaterRender = buildOceanFftMesh(result.inlandWater, cancelled.get());
+                generated.seaWireIndices = packWireIndices(generated.seaRender, cancelled.get());
+                generated.inlandWaterWireIndices = packWireIndices(generated.inlandWaterRender, cancelled.get());
+            }
             if (cancelled->load())
                 result.cancelled = true;
         }
@@ -237,8 +319,51 @@ void TerrainGeometry::startGeneration()
         catch (const std::length_error& error) { result.error = QString::fromUtf8(error.what()); }
         catch (const std::out_of_range& error) { result.error = QString::fromUtf8(error.what()); }
         catch (const std::bad_alloc& error) { result.error = QString::fromUtf8(error.what()); }
-        return generated;
+        promise.addResult(std::move(generated));
     }));
+}
+
+void TerrainGeometry::clearLandPatches()
+{
+    if (m_landPatches.rowCount())
+    {
+        m_landPatches.clear();
+        emit landPatchesChanged();
+    }
+    if (m_streamingBounds)
+    {
+        m_streamingBounds.reset();
+        emit boundsChanged();
+    }
+}
+
+void TerrainGeometry::submitSeaMesh(const std::shared_ptr<const TerrainMesh>& mesh, const QByteArray& wireIndices)
+{
+    const auto packed = packMesh(mesh);
+    submitMesh(*m_seaGeometry, mesh, packed);
+    submitMesh(*m_seaWireGeometry, mesh, {packed.first, wireIndices});
+    if (mesh)
+        for (auto* geometry : {m_seaGeometry, m_seaWireGeometry})
+            geometry->setBounds(mesh->boundsMinimum() - QVector3D(6, 1, 6),
+                                mesh->boundsMaximum() + QVector3D(6, 1, 6));
+}
+
+QByteArray TerrainGeometry::packWireIndices(const std::shared_ptr<const TerrainMesh>& mesh,
+                                            const std::atomic<bool>* cancelled)
+{
+    if (!mesh)
+        return {};
+    const auto& indices = mesh->indices();
+    QByteArray result(static_cast<qsizetype>(indices.size() * 2 * sizeof(std::uint32_t)), Qt::Uninitialized);
+    for (size_t i = 0; i < indices.size(); i += 3)
+    {
+        if ((i % 3072) == 0 && cancelled && cancelled->load())
+            return {};
+        const std::uint32_t edges[] = {indices[i], indices[i + 1], indices[i + 1],
+                                       indices[i + 2], indices[i + 2], indices[i]};
+        std::memcpy(result.data() + i * 2 * sizeof(std::uint32_t), edges, sizeof(edges));
+    }
+    return result;
 }
 
 TerrainGeometry::PackedMesh TerrainGeometry::packMesh(const std::shared_ptr<const TerrainMesh>& mesh)
@@ -294,10 +419,11 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
     QString surface;
     try
     {
-        const auto sample = [&](const std::shared_ptr<const TerrainMesh>& mesh, const QString& name) {
+        const auto sample = [&](const std::shared_ptr<const TerrainMesh>& mesh, const QString& name,
+                                bool doubleSided = false) {
             if (!mesh)
                 return;
-            const auto hit = mesh->intersectRay(origin, direction, maximumDistance);
+            const auto hit = mesh->intersectRay(origin, direction, maximumDistance, doubleSided);
             if (hit && (!nearest || hit->distance < nearest->distance))
             {
                 nearest = hit;
@@ -305,6 +431,7 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
             }
         };
         sample(m_scene.land, QStringLiteral("land"));
+        sample(m_scene.landEdges, QStringLiteral("landEdge"), true);
         sample(m_scene.sea, QStringLiteral("sea"));
         sample(m_scene.inlandWater, QStringLiteral("inlandWater"));
         for (const auto& building : m_hdb.meshes())
@@ -322,9 +449,12 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
                 {QStringLiteral("longitude"), property.centerX + map.x() / property.mapBuildScale},
                 {QStringLiteral("latitude"), WGS84WEBMERCATOR_TO_WGS84(property.centerY + map.y() / property.mapBuildScale)},
                 {QStringLiteral("elevationMetres"),
-                 surface == QStringLiteral("hdbBuilding")
+                 surface == QStringLiteral("hdbBuilding") || surface == QStringLiteral("landEdge")
                      ? nearest->position.y()
-                     : nearest->position.y() / m_sceneExaggeration},
+                     : surface == QStringLiteral("land")
+                         ? CoastalTerrain::BoardHeightMetres
+                             + (nearest->position.y() - CoastalTerrain::BoardHeightMetres) / m_sceneExaggeration
+                         : nearest->position.y() / m_sceneExaggeration},
                 {QStringLiteral("surface"), surface}};
     }
     catch (const std::invalid_argument& error)
@@ -419,7 +549,7 @@ std::optional<QVector3D> TerrainGeometry::surfaceWorldPosition(double latitude, 
 
 QVector3D TerrainGeometry::terrainCenter() const
 {
-    if (!m_mesh)
+    if (!m_mesh && !m_streamingBounds)
         return {};
     const auto [minimum, maximum] = sceneBounds();
     return QVector3D((static_cast<double>(minimum.x()) + maximum.x()) / 2,
@@ -429,7 +559,7 @@ QVector3D TerrainGeometry::terrainCenter() const
 
 float TerrainGeometry::terrainRadius() const
 {
-    if (!m_mesh)
+    if (!m_mesh && !m_streamingBounds)
         return 0;
     const auto [minimum, maximum] = sceneBounds();
     return std::hypot(static_cast<double>(maximum.x()) - minimum.x(),
@@ -439,6 +569,8 @@ float TerrainGeometry::terrainRadius() const
 
 std::pair<QVector3D, QVector3D> TerrainGeometry::sceneBounds() const
 {
+    if (!m_mesh)
+        return m_streamingBounds.value_or(std::pair{QVector3D{}, QVector3D{}});
     auto minimum = m_mesh->boundsMinimum();
     auto maximum = m_mesh->boundsMaximum();
     for (const auto& mesh : {m_scene.sea, m_scene.inlandWater})

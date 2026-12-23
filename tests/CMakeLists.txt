@@ -65,6 +65,7 @@ add_test(NAME flatTerrainTests COMMAND flatTerrainTests)
 
 add_executable(coastalTerrainTests
     coastalTerrainTests.cpp
+    "${PROJECT_SOURCE_DIR}/hmiios2014/ocean_fft/OceanFftMesh.cpp"
     "${PROJECT_SOURCE_DIR}/hmiios2014/CoastalTerrain.cpp"
     "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
     "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoads.cpp"
@@ -180,6 +181,10 @@ target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6:
 if(HMIIOS_ENABLE_3D_TERRAIN)
     target_sources(qmlBootstrapTests PRIVATE
         "${PROJECT_SOURCE_DIR}/hmiios2014/terrain3d.qrc"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/ocean_fft/OceanFftTexture.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/ocean_fft/OceanFftTexture.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/ocean_fft/OceanFftMesh.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/ocean_fft/OceanFftMesh.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainHdb.cpp"
@@ -198,12 +203,17 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         "${PROJECT_SOURCE_DIR}/hmiios2014/SyntheticTerrain.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/CoastalTerrain.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/polygonTessellator.cpp")
-    target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Quick3D Qt6::Concurrent Qt6::Network OpenGL::GLU)
+    target_link_libraries(qmlBootstrapTests PRIVATE Qt6::Quick3D Qt6::Concurrent Qt6::Network Qt6::OpenGL OpenGL::GLU)
     if(SHAPELIB_FOUND)
         target_include_directories(qmlBootstrapTests PRIVATE "${SHAPELIB_INCLUDE_DIR}")
         target_link_libraries(qmlBootstrapTests PRIVATE "${SHAPELIB_LIBRARY}")
     endif()
     target_compile_definitions(qmlBootstrapTests PRIVATE HMIIOS_ENABLE_3D_TERRAIN HMIIOS_DISABLE_RANDOM_TERRAIN)
+    add_test(NAME oceanFftTests COMMAND qmlBootstrapTests --ocean-fft)
+    set_tests_properties(oceanFftTests PROPERTIES
+        ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 30)
     add_test(NAME hdbStreamingTests COMMAND qmlBootstrapTests --hdb-streaming)
     add_test(NAME hdbStreamingErrorTests COMMAND qmlBootstrapTests --hdb-streaming-invalid)
     add_test(NAME hdbStreamingCloseTests COMMAND qmlBootstrapTests --hdb-streaming-close)

@@ -95,6 +95,14 @@
         <translation>3D Antialiasing</translation>
     </message>
     <message>
+        <source>3D Sea Waves</source>
+        <translation>3D Sea Waves</translation>
+    </message>
+    <message>
+        <source>Unable to change 3D sea waves</source>
+        <translation>Unable to change 3D sea waves</translation>
+    </message>
+    <message>
         <source>3D Ambient Occlusion</source>
         <translation>3D Ambient Occlusion</translation>
     </message>
@@ -333,6 +341,18 @@
 <context>
     <name>SideToolbar</name>
     <message>
+        <source>Wireframe</source>
+        <translation>Wireframe</translation>
+    </message>
+    <message>
+        <source>Perspective</source>
+        <translation>Perspective</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Reset</translation>
+    </message>
+    <message>
         <source>Fullscreen</source>
         <translation type="unfinished">Fullscreen</translation>
     </message>
@@ -448,6 +468,17 @@
         <location filename="hmiios2014.cpp" line="696"/>
         <source>Unable to save the account key.</source>
         <translation>Unable to save the account key.</translation>
+    </message>
+</context>
+<context>
+    <name>TerrainPreview</name>
+    <message>
+        <source>Loading shoreline terrain: %1 patches</source>
+        <translation>Loading shoreline terrain: %1 patches</translation>
+    </message>
+    <message>
+        <source>Unable to save the 3D camera position</source>
+        <translation>Unable to save the 3D camera position</translation>
     </message>
 </context>
 </TS>

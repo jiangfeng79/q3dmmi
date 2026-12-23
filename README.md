@@ -79,8 +79,8 @@ labeled zoomed view remains slower and is not yet certified for legacy parity.
 ### 3D terrain viewport
 
 The [3D terrain task plan](3D_TERRAIN_TASKS.md) records the 2D baseline and the
-implementation checkpoints. The viewport renders flat land and water
-surfaces, animated water shading, draped roads and railways, HDB buildings,
+implementation checkpoints. The viewport renders an acrylic land board and FFT
+water waves, draped roads and railways, HDB buildings,
 live aircraft and buses with labels, a spherical compass, and a wireframe toggle.
 
 Quick 3D is enabled by default. The repository includes Singapore 3D building
@@ -90,10 +90,20 @@ Singapore land relief. These 2019 HDB LoD1.2 building meshes cover 12,119
 public-housing and related blocks; they are building data, not a terrain mesh.
 Application builds define `HMIIOS_DISABLE_RANDOM_TERRAIN`, which compiles out
 random height generation; Singapore's ground mesh remains flat.
+The land is a glossy acrylic-style board with a translucent top 3 m above sea
+level and vertical edges along the coastline and inland-water cutouts. Water
+is visible through the top; roads, markers, and buildings follow the raised land.
 
 The terrain preview uses the local HDB OBJ building mesh, not terrain elevation
-data. Terrain appears first, followed by building batches as they load in the
+data. On initial load, finished shoreline land patches stream into the viewport
+while the worker continues clipping the rest. The camera fits the full map from
+the first patch and remains navigable; picking and roads wait for the complete
+terrain. The final stitched land mesh replaces the temporary patches, with sea,
+lakes and coastline edges, followed by building batches as they load in the
 background. Buildings remain visible when water or terrain settings change.
+Regeneration retains the previous complete scene until its replacement is ready.
+Streaming reduces the wait for the first visible land, not the total generation
+work; contour preparation still precedes the first patch.
 HDB loading and batch management are implemented in
 [TerrainHdb](hmiios2014/TerrainHdb.cpp).
 HDB buildings are opaque, with warm stylized walls, roofs and facade outlines.
@@ -113,8 +123,9 @@ For a 2D-only build, set `-DHMIIOS_ENABLE_3D_TERRAIN=OFF` with CMake or
 `CONFIG+=no_terrain3d` with qmake. Existing CMake build directories retain their
 cached setting; reconfigure with `-DHMIIOS_ENABLE_3D_TERRAIN=ON` if previously
 disabled. Use the make tool matching the Qt kit (`nmake` for MSVC,
-`mingw32-make` for MinGW). 3D builds require the Qt Quick 3D and Qt Concurrent
-development/runtime modules; missing modules stop configuration explicitly. Run qmake builds with
+`mingw32-make` for MinGW). 3D builds require the Qt Quick 3D, Qt OpenGL
+and Qt Concurrent development/runtime modules; missing modules stop
+configuration explicitly. Run qmake builds with
 `hmiios2014` as the working directory, or copy both `sgMap` and `hdb3d` into
 the working directory.
 
@@ -126,8 +137,11 @@ Run `HMIIOS.exe` from its `build\terrain3d\bin` directory in a Qt-configured
 environment so the executable can find Qt, `sgMap`, and `hdb3d`. The application starts
 in 2D. The **3D** toolbar button (cube icon) appears only in enabled builds and
 toggles the terrain preview. After terrain preparation, zoom toward the sea to
-see the moving navy water. The 3D effect is independent of the **Shader Toys**
+see animated FFT waves on the navy water. The 3D effect is independent of the **Shader Toys**
 toggle used by 2D; inland water follows the **Water Area** layer setting.
+Use **Gfx Effect > 3D Sea Waves** to enable or disable waves on both sea and
+inland water. The setting is saved and defaults to enabled; disabling it
+shows flat water and pauses FFT computation.
 Screen-space ambient occlusion adds soft contact shading around buildings
 and nearby surfaces. Toggle **Gfx Effect > 3D Ambient Occlusion** to change it
 immediately; the setting is saved and defaults to enabled.
@@ -138,9 +152,12 @@ show roads; these layers are disabled by default. **Aero Ways** controls the
 terrain-draped aeroway lines. Enable **Railways** and
 **Flights** there to show railway lines, stations and live aircraft markers.
 The fully checked **Railways** filter shows station names when zoomed in.
+**Wireframe**, **Perspective**, and **Reset** are in the left sidebar and
+appear only while the terrain view is active.
 Use **Bus > Bus route** and enable **Bus Routes** in the Map Filter to show
 road-routed lines and stops in both directions. The fully checked filter also
-shows stop labels; routes update and clear in the terrain view.
+shows stop labels when zoomed in beyond 0.5 pixels per metre, matching the
+2D map; routes update and clear in the terrain view.
 Terrain bus route ribbons use a narrow, glossy finish with specular highlights.
 The hidden 2D map stops animating, and returning to 2D resumes it without
 resetting the camera or layer settings. The status-bar FPS shows the window
@@ -247,12 +264,25 @@ verified locally on Qt 6.12 / MinGW, including water toggles, cancellation,
 latest-result publication and basic/threaded OpenGL preview checks. Qt 6.9
 MSVC/NMAKE CI remains unverified.
 
-Stage 7 shades the flat water surfaces with deterministic, world-space noise
-and animated normals; it does not displace vertices or simulate reflections.
-Sea and inland water use independent blended opacity values of 0.92 and 0.78.
-Motion loops smoothly every 120 seconds. Render tests check actual water pixels
-for animation, opacity, and world-locked panning, including the bundled map
-when shapelib is available. These tests do not establish 3D FPS.
+The 3D sea uses a uniform shoreline-clipped grid without camera-focused dense
+patches. Camera movement does not rebuild the sea mesh. Sea and inland water
+use FFT height and normal data, with independent
+blended opacity values of 0.92 and 0.78. Sea displacement is scaled eightfold
+and capped vertically at +/-1 m; actual wave heights vary. Inland waves remain smaller.
+Displacement is pinned at water boundaries, and the surface beneath the land
+remains static. The 3D **Wireframe** toggle displays the displaced sea and
+inland-water triangle edges. Picking uses the original flat water surface. The
+adapted [ocean_fft](hmiios2014/ocean_fft) compute shaders are based on
+[czartur/ocean_fft](https://github.com/czartur/ocean_fft) revision
+`c0492bb25ce0f25f3eba438f8b03d8e30ca89b29`, under the included MIT license.
+FFT computation requires an OpenGL 4.3 context; if unavailable or if it fails,
+the application reports a warning and displays static water. The worker reads
+back its computed texture for upload to Qt Quick 3D; performance is not certified.
+FFT horizontal displacement is applied to both water surfaces and wireframes,
+capped at +/-6 m per horizontal axis and pinned at boundary vertices.
+Normals still use FFT height slopes rather than the full choppy-surface Jacobian.
+Foam and reflections from the upstream demo are not simulated. The separate 2D water
+effect is unchanged.
 
 Roads reuse the existing layer snapshots, visibility settings and palette alpha.
 Each road family is batched and generated asynchronously against the rendered
@@ -323,6 +353,12 @@ full rotations, including underneath the terrain. Zoom has no preset minimum or
 maximum, and perspective orbit distance follows the zoom scale. Values outside
 the numeric range are rejected with a status message. Pan offset remains limited
 to twice the scene radius.
+Terrain pan offsets, yaw, pitch, roll and zoom are retained in the
+`terrainCamera` configuration group, saved on normal application exit, and
+restored when opening 3D after a restart. Reset also updates the saved camera
+settings. Roll defaults to zero and can be set through configuration; existing
+mouse orbit controls continue to adjust yaw and pitch.
+
 Ground-plane panning uses unclipped camera rays so it can recover even when
 the target plane lies before the near clip plane. Near/far planes track the
 scene bounds and camera offset.

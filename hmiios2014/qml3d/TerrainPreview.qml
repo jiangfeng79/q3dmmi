@@ -8,14 +8,44 @@ Item {
     objectName: "terrainPreview"
     property real cameraYaw: 35
     property real cameraPitch: 40
+    property real cameraRoll: 0
     property real zoomScale: 1
     property vector3d panOffset: Qt.vector3d(0, 0, 0)
     property bool perspective: true
     property bool wireframe: false
-    property real waterTime: 0
     property real seaOpacity: 0.92
     property real inlandWaterOpacity: 0.78
     property var pickedLocation: null
+    property bool cameraConfigReady: false
+    Component.onCompleted: {
+        cameraYaw = Number(appConfig.values["terrainCamera.yaw"])
+        cameraPitch = Number(appConfig.values["terrainCamera.pitch"])
+        cameraRoll = Number(appConfig.values["terrainCamera.roll"])
+        zoomScale = Number(appConfig.values["terrainCamera.zoomScale"])
+        panOffset = Qt.vector3d(Number(appConfig.values["terrainCamera.panX"]),
+                               Number(appConfig.values["terrainCamera.panY"]),
+                               Number(appConfig.values["terrainCamera.panZ"]))
+        cameraConfigReady = true
+    }
+    onCameraYawChanged: saveCameraSetting("yaw", cameraYaw)
+    onCameraPitchChanged: saveCameraSetting("pitch", cameraPitch)
+    onCameraRollChanged: saveCameraSetting("roll", cameraRoll)
+    onZoomScaleChanged: saveCameraSetting("zoomScale", zoomScale)
+    onPanOffsetChanged: {
+        saveCameraSetting("panX", panOffset.x)
+        saveCameraSetting("panY", panOffset.y)
+        saveCameraSetting("panZ", panOffset.z)
+    }
+
+    function saveCameraSetting(name, value) {
+        if (!cameraConfigReady)
+            return
+        if (!isFinite(value) || (name === "zoomScale" && value <= 0)
+                || !appConfig.setValue("terrainCamera", name, String(value))) {
+            console.warn("Unable to save 3D camera setting:", name, value)
+            controller.setStatusMessage(qsTr("Unable to save the 3D camera position"))
+        }
+    }
     // JavaScript bitwise operators truncate the 64-bit display mask.
     readonly property bool busTracksEnabled: Math.floor(mapViewModel.displayMask / 274877906944) % 2 !== 0
     readonly property bool busLabelsEnabled: Math.floor(mapViewModel.displayMask / 549755813888) % 2 !== 0
@@ -84,25 +114,17 @@ Item {
     readonly property real farPlane: Math.max(nearPlane + 1, sceneDepth + frameRadius * 1.2)
     readonly property real halfHeight: frameRadius * 1.1 * zoomScale
                                       / Math.min(1, Math.max(1, sceneView.width) / Math.max(1, sceneView.height))
+    readonly property real mapScale: sceneView.height / (2 * (perspective
+        ? cameraDistance * Math.tan(22.5 * Math.PI / 180) : halfHeight))
     readonly property var projectionState: [
         sceneView.camera.sceneTransform, nearPlane, farPlane, halfHeight,
         perspective, sceneView.width, sceneView.height, terrain.generationCount
     ]
 
-    NumberAnimation {
-        objectName: "waterAnimation"
-        target: root
-        property: "waterTime"
-        from: 0
-        to: 120
-        duration: 120000
-        loops: Animation.Infinite
-        running: true
-    }
-
     function resetCamera() {
         cameraYaw = 35
         cameraPitch = 40
+        cameraRoll = 0
         zoomScale = 1
         panOffset = Qt.vector3d(0, 0, 0)
         pickedLocation = null
@@ -231,8 +253,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: cameraControls.visible ? cameraControls.top : parent.bottom
-        anchors.bottomMargin: cameraControls.visible ? 4 : 0
+        anchors.bottom: parent.bottom
         renderMode: View3D.Offscreen
         camera: root.perspective ? perspectiveCamera : orthographicCamera
         environment: SceneEnvironment {
@@ -259,8 +280,9 @@ Item {
         }
 
         Node {
+            objectName: "terrainCameraRig"
             position: root.cameraTarget
-            eulerRotation: Qt.vector3d(-root.cameraPitch, root.cameraYaw, 0)
+            eulerRotation: Qt.vector3d(-root.cameraPitch, root.cameraYaw, root.cameraRoll)
             OrthographicCamera {
                 id: orthographicCamera
                 objectName: "terrainOrthographicCamera"
@@ -302,7 +324,9 @@ Item {
                 objectName: "terrainGeometry"
                 contours: controller.terrainContours()
                 inlandWaterEnabled: (mapViewModel.displayMask & 256) !== 0
-                onMeshChanged: root.pickedLocation = null
+                onMeshChanged: {
+                    root.pickedLocation = null
+                }
                 onErrorChanged: {
                     if (errorString.length > 0)
                         root.terrainError(errorString)
@@ -350,8 +374,35 @@ Item {
                 }
             }
             materials: PrincipledMaterial {
+                id: landMaterial
+                objectName: "terrainLandMaterial"
+                baseColor: Qt.rgba(0, 0.5, 0, 0.65)
+                alphaMode: PrincipledMaterial.Blend
+                roughness: 0.18
+                specularAmount: 0.8
+                clearcoatAmount: 0.8
+                cullMode: Material.NoCulling
+            }
+        }
+        Repeater3D {
+            model: terrain.landPatches
+            delegate: Model {
+                required property var meshGeometry
+                objectName: "terrainLandPatchModel"
+                visible: terrain.generationCount === 0
+                geometry: meshGeometry
+                materials: landMaterial
+            }
+        }
+        Model {
+            objectName: "terrainLandEdgesModel"
+            visible: terrain.generationCount > 0
+            geometry: terrain.landEdgeGeometry
+            materials: PrincipledMaterial {
                 baseColor: "#008000"
-                roughness: 1
+                roughness: 0.18
+                specularAmount: 0.8
+                clearcoatAmount: 0.8
                 cullMode: Material.NoCulling
             }
         }
@@ -426,7 +477,7 @@ Item {
                 }
             }
             materials: PrincipledMaterial {
-                baseColor: controller.terrainLayerColor(28)
+                baseColor: "white"
                 lighting: PrincipledMaterial.NoLighting
                 vertexColorsEnabled: true
                 alphaMode: PrincipledMaterial.Blend
@@ -434,29 +485,101 @@ Item {
             }
         }
         Model {
+            objectName: "terrainWaterUnderLandModel"
+            visible: terrain.generationCount > 0
+            y: -terrain.landBoardHeight
+            geometry: terrain
+            // Opaque backing supplies depth for ambient occlusion beneath the translucent board.
+            materials: PrincipledMaterial {
+                objectName: "terrainWaterUnderLandMaterial"
+                baseColor: "#092647"
+                roughness: 0.65
+            }
+        }
+        Model {
             objectName: "terrainSeaModel"
-            visible: terrain.generationCount > 0 && terrain.hasSea
+            visible: !root.wireframe && terrain.generationCount > 0 && terrain.hasSea
             geometry: terrain.seaGeometry
             materials: CustomMaterial {
-                objectName: "navySeaCustomMaterial"
-                fragmentShader: "qrc:/hmiios2014/shaders/terrainWater.frag"
+                id: seaMaterial
+                objectName: "terrainSeaMaterial"
+                property real waterOpacity: root.seaOpacity
+                property real waveStrength: 8.0
+                property TextureInput oceanMap: TextureInput {
+                    texture: Texture {
+                        id: oceanTexture
+                        tilingModeHorizontal: Texture.Repeat
+                        tilingModeVertical: Texture.Repeat
+                        textureData: OceanFftTexture {
+                            id: oceanAnimation
+                            objectName: "waterAnimation"
+                            wavesEnabled: appConfig.values["display.terrainWaves"] === "true"
+                            onErrorChanged: {
+                                if (errorString.length > 0) {
+                                    console.warn("Ocean waves unavailable:", errorString)
+                                    controller.setStatusMessage(qsTr("Ocean waves unavailable; showing static water: %1").arg(errorString))
+                                }
+                            }
+                        }
+                    }
+                }
+                property TextureInput oceanDisplacementMap: TextureInput {
+                    texture: Texture {
+                        id: oceanDisplacementTexture
+                        tilingModeHorizontal: Texture.Repeat
+                        tilingModeVertical: Texture.Repeat
+                        textureData: oceanAnimation.displacementTexture
+                    }
+                }
+                shadingMode: CustomMaterial.Unshaded
                 sourceBlend: CustomMaterial.SrcAlpha
                 destinationBlend: CustomMaterial.OneMinusSrcAlpha
-                property real uTime: root.waterTime
-                property real uOpacity: root.seaOpacity
+                vertexShader: "qrc:/ocean_fft/ocean.vert"
+                fragmentShader: "qrc:/ocean_fft/ocean.frag"
             }
         }
         Model {
             objectName: "terrainInlandWaterModel"
-            visible: terrain.generationCount > 0 && terrain.hasInlandWater
+            visible: !root.wireframe && terrain.generationCount > 0 && terrain.hasInlandWater
             geometry: terrain.inlandWaterGeometry
             materials: CustomMaterial {
-                objectName: "navyInlandWaterCustomMaterial"
-                fragmentShader: "qrc:/hmiios2014/shaders/terrainWater.frag"
+                id: inlandWaterMaterial
+                objectName: "terrainInlandWaterMaterial"
+                property real waterOpacity: root.inlandWaterOpacity
+                property real waveStrength: 0.3
+                property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
+                property TextureInput oceanMap: TextureInput { texture: oceanTexture }
+                shadingMode: CustomMaterial.Unshaded
                 sourceBlend: CustomMaterial.SrcAlpha
                 destinationBlend: CustomMaterial.OneMinusSrcAlpha
-                property real uTime: root.waterTime
-                property real uOpacity: root.inlandWaterOpacity
+                vertexShader: "qrc:/ocean_fft/ocean.vert"
+                fragmentShader: "qrc:/ocean_fft/ocean.frag"
+            }
+        }
+        Model {
+            objectName: "terrainSeaWireModel"
+            visible: root.wireframe && terrain.generationCount > 0 && terrain.hasSea
+            geometry: terrain.seaWireGeometry
+            materials: CustomMaterial {
+                property real waveStrength: seaMaterial.waveStrength
+                property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
+                property TextureInput oceanMap: TextureInput { texture: oceanTexture }
+                shadingMode: CustomMaterial.Unshaded
+                vertexShader: "qrc:/ocean_fft/ocean.vert"
+                fragmentShader: "qrc:/ocean_fft/oceanWire.frag"
+            }
+        }
+        Model {
+            objectName: "terrainInlandWaterWireModel"
+            visible: root.wireframe && terrain.generationCount > 0 && terrain.hasInlandWater
+            geometry: terrain.inlandWaterWireGeometry
+            materials: CustomMaterial {
+                property real waveStrength: inlandWaterMaterial.waveStrength
+                property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
+                property TextureInput oceanMap: TextureInput { texture: oceanTexture }
+                shadingMode: CustomMaterial.Unshaded
+                vertexShader: "qrc:/ocean_fft/ocean.vert"
+                fragmentShader: "qrc:/ocean_fft/oceanWire.frag"
             }
         }
     }
@@ -537,10 +660,8 @@ Item {
                     ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
                 readonly property vector3d screenPosition: root.projectPoint(
                     location.position || Qt.vector3d(0, 0, 0))
-                readonly property real mapScale: sceneView.height / (2 * (root.perspective
-                    ? root.cameraDistance * Math.tan(22.5 * Math.PI / 180) : root.halfHeight))
-                width: 12
-                height: 12
+                width: 6
+                height: 6
                 x: screenPosition.x - width / 2
                 y: screenPosition.y - height / 2
                 visible: location.visible && isFinite(screenPosition.x) && isFinite(screenPosition.y)
@@ -564,7 +685,7 @@ Item {
                     font.pixelSize: 12
                     style: Text.Outline
                     styleColor: "#071327"
-                    visible: (mapViewModel.displayMask & 33554432) !== 0 && parent.mapScale > 0.5
+                    visible: (mapViewModel.displayMask & 33554432) !== 0 && root.mapScale > 0.5
                 }
             }
         }
@@ -593,7 +714,7 @@ Item {
                     ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
                 worldPosition: location.position ? location.position.plus(Qt.vector3d(0, 4, 0))
                                                  : Qt.vector3d(0, 0, 0)
-                markerVisible: location.visible && Math.floor(mapViewModel.displayMask
+                markerVisible: location.visible && root.mapScale > 0.5 && Math.floor(mapViewModel.displayMask
                                / (modelData.direction === 1 ? 34359738368 : 137438953472)) % 2 !== 0
                 text: modelData.label
             }
@@ -626,7 +747,9 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: "#e6edf3"
-        text: terrain.busy ? qsTr("Preparing shoreline terrain...")
+        text: terrain.busy ? terrain.landPatchCount > 0
+                                ? qsTr("Loading shoreline terrain: %1 patches").arg(terrain.landPatchCount)
+                                : qsTr("Preparing shoreline terrain...")
               : terrain.hdbLoading ? qsTr("Loading HDB buildings...")
               : qsTr("Drag: pan; Shift drag: orbit; right/middle drag: pan; wheel: zoom; click: coordinates")
     }
@@ -748,33 +871,4 @@ Item {
         }
     }
 
-    Row {
-        id: cameraControls
-        objectName: "terrainControls"
-        visible: root.height >= 80
-        anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.margins: 12
-        spacing: 8
-        CheckBox {
-            text: qsTr("Wireframe")
-            palette.windowText: "#e6edf3"
-            palette.text: "#e6edf3"
-            checked: root.wireframe
-            onToggled: root.wireframe = checked
-        }
-        CheckBox {
-            objectName: "terrainPerspectiveToggle"
-            text: qsTr("Perspective")
-            palette.windowText: "#e6edf3"
-            palette.text: "#e6edf3"
-            checked: root.perspective
-            onToggled: root.perspective = checked
-        }
-        Button {
-            objectName: "terrainResetButton"
-            text: qsTr("Reset")
-            onClicked: root.resetCamera()
-        }
-    }
 }

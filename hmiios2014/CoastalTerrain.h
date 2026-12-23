@@ -7,6 +7,7 @@
 #include <QMetaType>
 #include <QPainterPath>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -25,18 +26,21 @@ struct CoastalTerrainMeshes
     std::shared_ptr<const TerrainMesh> inlandWater;
     QString error;
     bool cancelled = false;
+    std::shared_ptr<const TerrainMesh> landEdges;
 };
 
 class CoastalTerrain
 {
 public:
+    static constexpr float BoardHeightMetres = 3.0f;
     struct Lake
     {
         QPainterPath footprint;
         float elevation;
     };
 
-    CoastalTerrain(TerrainParameters parameters, const TerrainContours& contours, bool inlandWaterEnabled = true);
+    CoastalTerrain(TerrainParameters parameters, const TerrainContours& contours, bool inlandWaterEnabled = true,
+                   bool landBoard = false);
     const TerrainParameters& parameters() const { return m_terrain.parameters(); }
     const QPainterPath& landFootprint() const { return m_land; }
     const QPainterPath& seaFootprint() const { return m_sea; }
@@ -44,7 +48,10 @@ public:
     int discardedWaterFragments() const { return m_discardedWaterFragments; }
     float elevationAt(double mapX, double mapY) const;
     float landElevationAt(double mapX, double mapY) const;
-    CoastalTerrainMeshes generateMeshes(const std::atomic<bool>* cancelled = nullptr) const;
+    using LandBatchCallback = std::function<void(std::shared_ptr<const TerrainMesh>)>;
+    CoastalTerrainMeshes generateMeshes(const std::atomic<bool>* cancelled = nullptr,
+                                       const LandBatchCallback& publishLand = {}) const;
+    std::shared_ptr<const TerrainMesh> generateSeaWaveMesh(const std::atomic<bool>* cancelled = nullptr) const;
 
 private:
     struct Segment
@@ -56,6 +63,7 @@ private:
     void indexBoundary(const QPainterPath& path, int region);
     std::vector<std::pair<int, double>> boundaryDistances(const QPointF& point) const;
     SyntheticTerrain m_terrain;
+    bool m_landBoard;
     QPainterPath m_land;
     QPainterPath m_sea;
     std::vector<Lake> m_lakes;
