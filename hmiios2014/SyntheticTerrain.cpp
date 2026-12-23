@@ -96,7 +96,7 @@ TerrainMesh::TerrainMesh(std::vector<TerrainVertex> vertices, std::vector<std::u
 }
 
 std::optional<TerrainRayHit> TerrainMesh::intersectRay(const QVector3D& origin, const QVector3D& direction,
-                                                     double maximumDistance) const
+                                                     double maximumDistance, bool doubleSided) const
 {
     const double length = std::hypot(double(direction.x()), double(direction.y()), double(direction.z()));
     if (!finite(origin) || !finite(direction) || length == 0
@@ -139,8 +139,8 @@ std::optional<TerrainRayHit> TerrainMesh::intersectRay(const QVector3D& origin, 
         const Vector ac{double(c.x())-a.x(), double(c.y())-a.y(), double(c.z())-a.z()};
         const Vector p = cross(ray, ac);
         const double determinant = dot(ab, p);
-        // Match the materials' back-face culling; calculate in double at metre-scale coordinates.
-        if (determinant <= 1e-12 * std::sqrt(dot(ab, ab) * dot(ac, ac)))
+        const double threshold = 1e-12 * std::sqrt(dot(ab, ab) * dot(ac, ac));
+        if (doubleSided ? std::abs(determinant) <= threshold : determinant <= threshold)
             continue;
         const Vector offset{double(origin.x())-a.x(), double(origin.y())-a.y(), double(origin.z())-a.z()};
         const double u = dot(offset, p) / determinant;

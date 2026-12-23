@@ -95,6 +95,14 @@
         <translation>3D 抗锯齿</translation>
     </message>
     <message>
+        <source>3D Sea Waves</source>
+        <translation>3D 海浪</translation>
+    </message>
+    <message>
+        <source>Unable to change 3D sea waves</source>
+        <translation>无法更改 3D 海浪设置</translation>
+    </message>
+    <message>
         <source>3D Ambient Occlusion</source>
         <translation>3D 环境光遮蔽</translation>
     </message>
@@ -333,6 +341,18 @@
 <context>
     <name>SideToolbar</name>
     <message>
+        <source>Wireframe</source>
+        <translation>线框</translation>
+    </message>
+    <message>
+        <source>Perspective</source>
+        <translation>透视</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>重置</translation>
+    </message>
+    <message>
         <source>Fullscreen</source>
         <translation type="unfinished">全屏显示</translation>
     </message>
@@ -452,6 +472,17 @@
         <location filename="hmiios2014.cpp" line="696"/>
         <source>Unable to save the account key.</source>
         <translation type="unfinished">无法保存账户密钥。</translation>
+    </message>
+</context>
+<context>
+    <name>TerrainPreview</name>
+    <message>
+        <source>Loading shoreline terrain: %1 patches</source>
+        <translation>正在加载海岸地形：%1 个分块</translation>
+    </message>
+    <message>
+        <source>Unable to save the 3D camera position</source>
+        <translation>无法保存三维相机位置</translation>
     </message>
 </context>
 </TS>

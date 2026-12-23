@@ -9,6 +9,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace
 {
@@ -72,8 +73,9 @@ double squaredDistance(const QPointF& point, const QPointF& a, const QPointF& b)
 class MeshBuilder
 {
 public:
-    explicit MeshBuilder(const CoastalTerrain& terrain, bool flat = false, float elevation = 0)
-        : m_terrain(terrain), m_flat(flat), m_elevation(elevation) {}
+    explicit MeshBuilder(const CoastalTerrain& terrain, bool flat = false, float elevation = 0, float offset = 0,
+                         bool stitchFlat = false)
+        : m_terrain(terrain), m_flat(flat), m_elevation(elevation), m_offset(offset), m_stitchFlat(stitchFlat) {}
 
     void triangle(Vertex a, Vertex b, Vertex c, bool addInterior)
     {
@@ -99,7 +101,7 @@ public:
     {
         if (m_indices.empty())
             return {};
-        if (m_flat)
+        if (m_flat && !m_stitchFlat)
             return std::make_shared<const TerrainMesh>(m_vertices, m_indices, m_uv);
 
         std::map<std::pair<int, float>, std::vector<std::uint32_t>> lines;
@@ -176,6 +178,30 @@ public:
         return std::make_shared<const TerrainMesh>(m_vertices, std::move(indices), m_uv);
     }
 
+    std::shared_ptr<const TerrainMesh> takeBatch()
+    {
+        if (m_batchStart == m_indices.size())
+            return {};
+        std::vector<TerrainVertex> vertices;
+        std::vector<QVector2D> uv;
+        std::vector<std::uint32_t> indices;
+        std::unordered_map<std::uint32_t, std::uint32_t> lookup;
+        indices.reserve(m_indices.size() - m_batchStart);
+        for (size_t i = m_batchStart; i < m_indices.size(); ++i)
+        {
+            const auto source = m_indices[i];
+            const auto [found, inserted] = lookup.emplace(source, static_cast<std::uint32_t>(vertices.size()));
+            if (inserted)
+            {
+                vertices.push_back(m_vertices[source]);
+                uv.push_back(m_uv[source]);
+            }
+            indices.push_back(found->second);
+        }
+        m_batchStart = m_indices.size();
+        return std::make_shared<const TerrainMesh>(std::move(vertices), std::move(indices), std::move(uv));
+    }
+
 private:
     std::uint32_t index(const Vertex& vertex)
     {
@@ -209,7 +235,7 @@ private:
             throw std::length_error("Clipped terrain exceeds 32-bit vertex indices");
         const auto result = static_cast<std::uint32_t>(m_vertices.size());
         m_lookup.emplace(key, result);
-        m_vertices.push_back({QVector3D(vertex.x, elevation * parameters.verticalExaggeration, -vertex.y), normal});
+        m_vertices.push_back({QVector3D(vertex.x, elevation * parameters.verticalExaggeration + m_offset, -vertex.y), normal});
         m_uv.emplace_back((x - bounds.left()) / bounds.width(), (y - bounds.top()) / bounds.height());
         return result;
     }
@@ -217,16 +243,22 @@ private:
     const CoastalTerrain& m_terrain;
     bool m_flat;
     float m_elevation;
+    float m_offset;
+    bool m_stitchFlat;
     std::vector<TerrainVertex> m_vertices;
     std::vector<std::uint32_t> m_indices;
+    size_t m_batchStart = 0;
     std::vector<QVector2D> m_uv;
     std::map<std::pair<float, float>, std::uint32_t> m_lookup;
 };
 }
 
-CoastalTerrain::CoastalTerrain(TerrainParameters parameters, const TerrainContours& contours, bool inlandWaterEnabled)
-    : m_terrain(parameters)
+CoastalTerrain::CoastalTerrain(TerrainParameters parameters, const TerrainContours& contours, bool inlandWaterEnabled,
+                               bool landBoard)
+    : m_terrain(parameters), m_landBoard(landBoard)
 {
+    if (landBoard && parameters.maximumElevationMetres != 0)
+        throw std::invalid_argument("The land board requires flat terrain");
     const QPainterPath coast = contourPath(contours.coast).united(contourPath(contours.reclaimed)).simplified();
     const QPainterPath water = contourPath(contours.water);
     if (coast.isEmpty() || coast.boundingRect().width() <= 0 || coast.boundingRect().height() <= 0)
@@ -389,16 +421,71 @@ float CoastalTerrain::landElevationAt(double mapX, double mapY) const
     return sum / weights;
 }
 
-CoastalTerrainMeshes CoastalTerrain::generateMeshes(const std::atomic<bool>* cancelled) const
+std::shared_ptr<const TerrainMesh> CoastalTerrain::generateSeaWaveMesh(const std::atomic<bool>* cancelled) const
 {
-    MeshBuilder land(*this);
+    const auto& bounds = parameters().mapBounds;
+    constexpr int gridResolution = 256;
+    const double spacing = std::max(bounds.width(), bounds.height()) / gridResolution;
+    const int columns = std::ceil(bounds.width() / spacing);
+    const int rows = std::ceil(bounds.height() / spacing);
+    const double dx = bounds.width() / columns;
+    const double dy = bounds.height() / rows;
+    MeshBuilder sea(*this, true, 0, 0, true);
+    for (int column = 0; column < columns; ++column)
+    {
+        if (cancelled && cancelled->load())
+            return {};
+        const double x = bounds.left() + column * dx;
+        QPainterPath strip;
+        strip.addRect(QRectF(x, bounds.top(), dx, bounds.height()));
+        const QPainterPath columnSea = m_sea.intersected(strip);
+        if (columnSea.isEmpty())
+            continue;
+        for (int row = 0; row < rows; ++row)
+        {
+            if (cancelled && cancelled->load())
+                return {};
+            const double y = bounds.top() + row * dy;
+            const QRectF cellBounds(x, y, dx, dy);
+            if (!columnSea.intersects(cellBounds))
+                continue;
+            QPainterPath cell;
+            cell.addRect(cellBounds);
+            const bool full = columnSea.contains(cell);
+            const QPainterPath clipped = full ? QPainterPath() : columnSea.intersected(cell);
+            if (full)
+            {
+                const Vertex a{float(x), float(y), 0};
+                const Vertex b{float(x + dx), float(y), 0};
+                const Vertex c{float(x), float(y + dy), 0};
+                const Vertex d{float(x + dx), float(y + dy), 0};
+                sea.triangle(a, b, c, false);
+                sea.triangle(b, d, c, false);
+            }
+            else
+            {
+                const auto triangles = tessellate(clipped);
+                for (size_t i = 0; i + 2 < triangles.size(); i += 3)
+                    sea.triangle(triangles[i], triangles[i + 1], triangles[i + 2], false);
+            }
+        }
+    }
+    return sea.mesh();
+}
+
+CoastalTerrainMeshes CoastalTerrain::generateMeshes(const std::atomic<bool>* cancelled,
+                                                    const LandBatchCallback& publishLand) const
+{
+    if (publishLand && !m_landBoard)
+        throw std::invalid_argument("Progressive land batches require the flat land board");
+    MeshBuilder land(*this, false, 0, m_landBoard ? BoardHeightMetres : 0);
     const auto& bounds = parameters().mapBounds;
     const double dx = bounds.width() / (parameters().columns - 1);
     const double dy = bounds.height() / (parameters().rows - 1);
     for (int column = 0; column < parameters().columns - 1; ++column)
     {
         if (cancelled && cancelled->load())
-            return {{}, {}, {}, {}, true};
+            return {{}, {}, {}, {}, true, {}};
         const double x = bounds.left() + column * dx;
         QPainterPath strip;
         strip.addRect(QRectF(x, bounds.top(), dx, bounds.height()));
@@ -408,7 +495,7 @@ CoastalTerrainMeshes CoastalTerrain::generateMeshes(const std::atomic<bool>* can
         for (int row = 0; row < parameters().rows - 1; ++row)
         {
             if (cancelled && cancelled->load())
-                return {{}, {}, {}, {}, true};
+                return {{}, {}, {}, {}, true, {}};
             QPainterPath cell;
             const double y = bounds.top() + row * dy;
             cell.addRect(QRectF(x, y, dx, dy));
@@ -428,13 +515,56 @@ CoastalTerrainMeshes CoastalTerrain::generateMeshes(const std::atomic<bool>* can
                     land.triangle(triangles[i], triangles[i + 1], triangles[i + 2], true);
             }
         }
+        if (publishLand && (column % 4 == 3 || column == parameters().columns - 2))
+        {
+            if (cancelled && cancelled->load())
+                return {{}, {}, {}, {}, true, {}};
+            if (auto batch = land.takeBatch())
+                publishLand(std::move(batch));
+            if (cancelled && cancelled->load())
+                return {{}, {}, {}, {}, true, {}};
+        }
     }
+    if (publishLand)
+        if (auto batch = land.takeBatch())
+            publishLand(std::move(batch));
+    if (cancelled && cancelled->load())
+        return {{}, {}, {}, {}, true, {}};
     CoastalTerrainMeshes result;
     result.land = land.mesh();
     if (!result.land)
         throw std::runtime_error("Coastline clipping produced no land triangles");
+    if (m_landBoard)
+    {
+        std::vector<TerrainVertex> vertices;
+        std::vector<QVector2D> uv;
+        std::vector<std::uint32_t> indices;
+        for (const auto& polygon : m_land.simplified().toSubpathPolygons())
+            for (qsizetype i = 0; i < polygon.size(); ++i)
+            {
+                if (cancelled && cancelled->load())
+                    return {{}, {}, {}, {}, true, {}};
+                const auto a = polygon[i];
+                const auto b = polygon[(i + 1) % polygon.size()];
+                const QVector3D bottomA(float(a.x()), 0, -float(a.y()));
+                const QVector3D bottomB(float(b.x()), 0, -float(b.y()));
+                if (bottomA == bottomB)
+                    continue;
+                if (vertices.size() > std::numeric_limits<std::uint32_t>::max() - 4)
+                    throw std::length_error("Land edges exceed 32-bit vertex indices");
+                const QVector3D normal = QVector3D::crossProduct(bottomB - bottomA, QVector3D(0, 1, 0)).normalized();
+                const auto first = static_cast<std::uint32_t>(vertices.size());
+                vertices.insert(vertices.end(), {{bottomA, normal}, {bottomB, normal},
+                    {bottomA + QVector3D(0, BoardHeightMetres, 0), normal},
+                    {bottomB + QVector3D(0, BoardHeightMetres, 0), normal}});
+                uv.insert(uv.end(), {{0, 0}, {1, 0}, {0, 1}, {1, 1}});
+                indices.insert(indices.end(), {first, first + 1, first + 2, first + 1, first + 3, first + 2});
+            }
+        if (!indices.empty())
+            result.landEdges = std::make_shared<const TerrainMesh>(std::move(vertices), std::move(indices), std::move(uv));
+    }
     if (cancelled && cancelled->load())
-        return {{}, {}, {}, {}, true};
+        return {{}, {}, {}, {}, true, {}};
     MeshBuilder sea(*this, true);
     const auto seaTriangles = tessellate(m_sea);
     for (size_t i = 0; i + 2 < seaTriangles.size(); i += 3)
@@ -446,7 +576,7 @@ CoastalTerrainMeshes CoastalTerrain::generateMeshes(const std::atomic<bool>* can
     for (const auto& lake : m_lakes)
     {
         if (cancelled && cancelled->load())
-            return {{}, {}, {}, {}, true};
+            return {{}, {}, {}, {}, true, {}};
         MeshBuilder water(*this, true, lake.elevation);
         const auto triangles = tessellate(lake.footprint);
         for (size_t i = 0; i + 2 < triangles.size(); i += 3)

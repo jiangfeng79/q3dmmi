@@ -42,14 +42,14 @@ QString quoted(const QString& text)
     return QStringLiteral("QStringLiteral(\"") + escaped + QStringLiteral("\")");
 }
 
-Kind fieldKind(const QString& key, const QJsonValue& value)
+Kind fieldKind(const QString& group, const QString& key, const QJsonValue& value)
 {
     if (value.isBool()) return Kind::Boolean;
     if (value.isArray()) return Kind::Rect;
     if (value.isString() && key == QStringLiteral("mask")) return Kind::UInt64;
     if (value.isString()) return Kind::String;
     if (key == QStringLiteral("mapOpMode")) return Kind::Integer;
-    if (key == QStringLiteral("rotationAngle")) return Kind::Double;
+    if (key == QStringLiteral("rotationAngle") || group == QStringLiteral("terrainCamera")) return Kind::Double;
     return Kind::Float;
 }
 
@@ -160,7 +160,7 @@ int main(int argc, char* argv[])
         {
             const QString member = memberName(fieldIt.key());
             fields.push_back({groupIt.key(), fieldIt.key(), member, upperFirst(member),
-                              fieldKind(fieldIt.key(), fieldIt.value()), fieldIt.value()});
+                              fieldKind(groupIt.key(), fieldIt.key(), fieldIt.value()), fieldIt.value()});
         }
     }
     if (fields.isEmpty()) return 1;

@@ -93,6 +93,7 @@ Item {
                 layerPanelVisible: root.layerPanelVisible
                 terrain3DAvailable: root.terrain3DSupported
                 terrain3DActive: root.terrain3DActive
+                terrainView: terrainLoader.item
                 onLayerPanelToggled: function(visible) { root.layerPanelVisible = visible }
                 onTerrain3DToggled: function(active) { root.terrain3DActive = active }
             }

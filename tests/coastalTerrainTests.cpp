@@ -1,5 +1,6 @@
 #include "CoastalTerrain.h"
 #include "TerrainRoads.h"
+#include "ocean_fft/OceanFftMesh.h"
 #include "polygonTessellator.h"
 
 #include <QCoreApplication>
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace
 {
@@ -156,6 +158,210 @@ bool testCoastalLakeLevel()
         || terrain.elevationAt(10, 1200) != terrain.lakes()[0].elevation)
     {
         qCritical() << "Coastal water levels must follow the sea taper instead of creating artificial cliffs";
+        return false;
+    }
+    return true;
+}
+
+bool testLandBoard()
+{
+    const TerrainContours contours{
+        polygons({{{0,0,0},{4000,0,0},{4000,4000,0},{0,4000,0}},
+                  {{5000,0,0},{5100,0,0},{5100,100,0},{5000,100,0}}}),
+        polygons({}),
+        polygons({{{1000,1000,0},{2000,1000,0},{2000,2000,0},{1000,2000,0}}})};
+    TerrainParameters parameters;
+    parameters.columns = parameters.rows = 17;
+    parameters.maximumElevationMetres = 0;
+    parameters.verticalExaggeration = 5;
+    const CoastalTerrain terrain(parameters, contours, true, true);
+    const auto board = terrain.generateMeshes();
+    std::vector<std::shared_ptr<const TerrainMesh>> batches;
+    const auto streamed = terrain.generateMeshes(nullptr, [&](auto batch) { batches.push_back(std::move(batch)); });
+    double batchArea = 0;
+    for (const auto& batch : batches)
+    {
+        if (batch->boundsMinimum().y() != 3 || batch->boundsMaximum().y() != 3
+            || batch->intersectRay({1500, 10, -1500}, {0, -1, 0}, 20))
+        {
+            qCritical() << "Streamed land must preserve board height and inland-water holes";
+            return false;
+        }
+        batchArea += area(*batch);
+    }
+    if (batches.size() < 2 || std::abs(batchArea - area(*board.land)) > 1
+        || area(*batches.front()) >= area(*board.land)
+        || streamed.land->indices() != board.land->indices()
+        || streamed.land->vertices().size() != board.land->vertices().size())
+    {
+        qCritical() << "Streaming must publish partial land and preserve the complete stitched mesh";
+        return false;
+    }
+    std::atomic<bool> cancelStream(false);
+    int cancelledBatches = 0;
+    const auto interrupted = terrain.generateMeshes(&cancelStream, [&](auto) {
+        ++cancelledBatches;
+        cancelStream.store(true);
+    });
+    if (!interrupted.cancelled || cancelledBatches != 1 || interrupted.land)
+    {
+        qCritical() << "Cancelling after a land batch must stop publication and final generation";
+        return false;
+    }
+    if (!board.land || !board.landEdges || !board.sea || !board.inlandWater
+        || board.land->boundsMinimum().y() != 3 || board.land->boundsMaximum().y() != 3
+        || board.sea->boundsMaximum().y() != 0 || board.inlandWater->boundsMaximum().y() != 0)
+    {
+        qCritical() << "Land board must be exactly three metres above the water regardless of exaggeration";
+        return false;
+    }
+    double edgeLength = 0;
+    const auto& vertices = board.landEdges->vertices();
+    for (size_t i = 0; i < vertices.size(); i += 4)
+    {
+        const auto& a = vertices[i];
+        const auto& b = vertices[i + 1];
+        const auto& topA = vertices[i + 2];
+        const auto& topB = vertices[i + 3];
+        if (a.position.y() != 0 || b.position.y() != 0
+            || topA.position - a.position != QVector3D(0, 3, 0)
+            || topB.position - b.position != QVector3D(0, 3, 0)
+            || a.normal.y() != 0 || std::abs(a.normal.length() - 1) > 0.00001)
+        {
+            qCritical() << "Land board edges must be vertical with horizontal unit normals";
+            return false;
+        }
+        edgeLength += (b.position - a.position).length();
+    }
+    if (std::abs(edgeLength - 20400) > 0.01)
+    {
+        qCritical() << "Board edges must cover the coast, island, and lake shore" << edgeLength;
+        return false;
+    }
+    const auto outside = board.landEdges->intersectRay({-10, 1.5f, -250}, {1, 0, 0}, 20, true);
+    const auto inside = board.landEdges->intersectRay({10, 1.5f, -250}, {-1, 0, 0}, 20, true);
+    const auto lake = board.landEdges->intersectRay({1500, 1.5f, -1500}, {-1, 0, 0}, 1000, true);
+    const auto index = buildTerrainSurfaceIndex(board);
+    const auto landHeight = terrainSurfaceHeight(*index, 250, -250);
+    const auto waterHeight = terrainSurfaceHeight(*index, 1500, -1500);
+    if (!outside || !inside || !lake || outside->position.x() != 0 || inside->position.x() != 0
+        || lake->position.x() != 1000 || !landHeight || *landHeight != 3 || !waterHeight || *waterHeight != 0)
+    {
+        qCritical() << "Board faces must be pickable from both sides and surface sampling must follow the raised land";
+        return false;
+    }
+    for (const auto& water : {board.sea, board.inlandWater})
+    {
+        const auto refined = buildOceanFftMesh(water, nullptr);
+        if (!refined || std::abs(area(*refined) - area(*water)) > 1
+            || refined->intersectRay({250, 10, -250}, {0, -1, 0}, 20))
+        {
+            qCritical() << "FFT water meshes must preserve shorelines and exclude land";
+            return false;
+        }
+        const auto seaGrid = terrain.generateSeaWaveMesh();
+        const auto waveSea = buildOceanFftMesh(seaGrid, nullptr);
+        if (!waveSea || std::abs(area(*waveSea) - area(*board.sea)) > 1
+            || waveSea->intersectRay({250, 10, -250}, {0, -1, 0}, 20)
+            || !waveSea->intersectRay({-500, 10, -500}, {0, -1, 0}, 20))
+        {
+            qCritical() << "The gridded sea must preserve the shoreline and water coverage";
+            return false;
+        }
+        std::unordered_map<std::uint64_t, unsigned> seaEdges;
+        for (size_t i = 0; i < waveSea->indices().size(); i += 3)
+            for (size_t j = 0; j < 3; ++j)
+            {
+                const auto [a, b] = std::minmax(waveSea->indices()[i + j], waveSea->indices()[i + (j + 1) % 3]);
+                ++seaEdges[(std::uint64_t(a) << 32) | b];
+            }
+        for (const auto& [edge, count] : seaEdges)
+        {
+            const auto first = std::uint32_t(edge >> 32), second = std::uint32_t(edge);
+            const auto a = waveSea->vertices()[first].position;
+            const auto b = waveSea->vertices()[second].position;
+            const QPointF midpoint((a.x() + b.x()) * 0.5, -(a.z() + b.z()) * 0.5);
+            const QPointF direction(b.x() - a.x(), -(b.z() - a.z()));
+            const double length = std::hypot(direction.x(), direction.y());
+            const QPointF offset(-direction.y() * 0.1 / length, direction.x() * 0.1 / length);
+            if (count > 2 || (count == 1
+                && (waveSea->textureCoordinates()[first].y() != 0 || waveSea->textureCoordinates()[second].y() != 0
+                    || (length > 1 && terrain.seaFootprint().contains(midpoint + offset)
+                                   && terrain.seaFootprint().contains(midpoint - offset)))))
+            {
+                qCritical() << "Sea grid seams must be stitched and true boundaries pinned";
+                return false;
+            }
+        }
+        std::atomic<bool> cancelled(true);
+        if (terrain.generateSeaWaveMesh(&cancelled))
+        {
+            qCritical() << "Sea grid generation must honor cancellation";
+            return false;
+        }
+    }
+    const auto filled = CoastalTerrain(parameters, contours, false, true).generateMeshes();
+    if (filled.inlandWater || !filled.landEdges
+        || filled.landEdges->indices().size() >= board.landEdges->indices().size())
+    {
+        qCritical() << "Hiding inland water must remove its board edge";
+        return false;
+    }
+    return true;
+}
+
+bool testOceanMesh()
+{
+    const QVector3D normal(0, 1, 0);
+    CoastalTerrainMeshes meshes;
+    meshes.sea = std::make_shared<const TerrainMesh>(
+        std::vector<TerrainVertex>{{{0, 0, 0}, normal}, {{1000, 0, 0}, normal},
+                                   {{1000, 0, 1000}, normal}, {{0, 0, 1000}, normal}},
+        std::vector<std::uint32_t>{0, 2, 1, 0, 3, 2});
+    const auto refined = buildOceanFftMesh(meshes.sea, nullptr);
+    if (!refined || refined->indices().size() <= meshes.sea->indices().size()
+        || std::abs(area(*refined) - area(*meshes.sea)) > 0.01)
+    {
+        qCritical() << "Ocean mesh refinement must preserve the water footprint";
+        return false;
+    }
+    bool interior = false;
+    std::unordered_map<std::uint64_t, unsigned> edges;
+    const auto& indices = refined->indices();
+    for (std::size_t i = 0; i < indices.size(); i += 3)
+        for (std::size_t j = 0; j < 3; ++j)
+        {
+            const auto [a, b] = std::minmax(indices[i + j], indices[i + (j + 1) % 3]);
+            ++edges[(std::uint64_t(a) << 32) | b];
+        }
+    for (const auto& [edge, count] : edges)
+    {
+        const auto a = refined->vertices()[std::uint32_t(edge >> 32)].position;
+        const auto b = refined->vertices()[std::uint32_t(edge)].position;
+        const bool boundary = (a.x() == 0 && b.x() == 0) || (a.x() == 1000 && b.x() == 1000)
+                           || (a.z() == 0 && b.z() == 0) || (a.z() == 1000 && b.z() == 1000);
+        if (count != (boundary ? 1u : 2u))
+        {
+            qCritical() << "Ocean mesh refinement must not leave cracks or overlapping edges";
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < refined->vertices().size(); ++i)
+    {
+        const auto p = refined->vertices()[i].position;
+        const auto strength = refined->textureCoordinates()[i].y();
+        const bool shore = p.x() == 0 || p.x() == 1000 || p.z() == 0 || p.z() == 1000;
+        if (shore && strength != 0)
+        {
+            qCritical() << "Ocean displacement must vanish at every boundary vertex";
+            return false;
+        }
+        interior |= !shore && strength > 0;
+    }
+    std::atomic<bool> cancelled(true);
+    if (!interior || buildOceanFftMesh(meshes.sea, &cancelled))
+    {
+        qCritical() << "Ocean mesh must contain movable interior vertices and honor cancellation";
         return false;
     }
     return true;
@@ -310,6 +516,56 @@ bool testMap()
     const qint64 clippingMilliseconds = timer.elapsed();
     if (!meshes.land || !meshes.sea || !meshes.inlandWater)
         return false;
+    timer.restart();
+    const auto seaGrid = terrain.generateSeaWaveMesh();
+    const auto renderedSea = buildOceanFftMesh(seaGrid, nullptr);
+    if (!renderedSea)
+        return false;
+    double seaArea = 0, poorArea = 0, oversizedArea = 0;
+    const double maxEdge = std::max(terrain.parameters().mapBounds.width(),
+                                    terrain.parameters().mapBounds.height()) / 128.0;
+    std::size_t movable = 0;
+    for (const auto& uv : renderedSea->textureCoordinates())
+        movable += uv.y() > 0;
+    for (size_t i = 0; i < renderedSea->indices().size(); i += 3)
+    {
+        const auto& a = renderedSea->vertices()[renderedSea->indices()[i]].position;
+        const auto& b = renderedSea->vertices()[renderedSea->indices()[i + 1]].position;
+        const auto& c = renderedSea->vertices()[renderedSea->indices()[i + 2]].position;
+        const double cross = std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
+                                    - (double(b.z()) - a.z()) * (double(c.x()) - a.x()));
+        const double lengths = (a - b).lengthSquared() + (b - c).lengthSquared() + (c - a).lengthSquared();
+        seaArea += cross;
+        if (lengths > 0 && 2 * std::sqrt(3.0) * cross / lengths < 0.05)
+            poorArea += cross;
+        if (std::max({(a - b).length(), (b - c).length(), (c - a).length()}) > maxEdge)
+            oversizedArea += cross;
+    }
+    qInfo() << "Rendered sea vertices" << renderedSea->vertices().size()
+            << "triangles" << renderedSea->indices().size() / 3
+            << "movable vertices" << movable << "poor-triangle area fraction" << poorArea / seaArea
+            << "oversized-triangle area fraction" << oversizedArea / seaArea << "ms" << timer.elapsed();
+    if (poorArea / seaArea >= 0.02 || oversizedArea / seaArea >= 0.001
+        || std::abs(area(*renderedSea) - area(*meshes.sea)) / area(*meshes.sea) >= 0.00001
+        || movable == 0)
+    {
+        qCritical() << "Real-map ocean waves need a local, nondegenerate grid that preserves the sea footprint";
+        return false;
+    }
+    const auto seaBounds = terrain.parameters().mapBounds;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x)
+        {
+            const QPointF point(seaBounds.left() + (x + 0.37) * seaBounds.width() / 8,
+                                seaBounds.top() + (y + 0.41) * seaBounds.height() / 8);
+            const bool hit = bool(renderedSea->intersectRay(
+                {float(point.x()), 10, -float(point.y())}, {0, -1, 0}, 20));
+            if (hit != terrain.seaFootprint().contains(point))
+            {
+                qCritical() << "The gridded sea must match the real shoreline at" << point;
+                return false;
+            }
+        }
     if (!testLandNormals(*meshes.land, terrain.parameters()))
         return false;
     if (!testCellSeams(*meshes.land))
@@ -402,7 +658,7 @@ bool testMap()
 int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
-    if (!testCoverage() || !testCoastalLakeLevel())
+    if (!testCoverage() || !testCoastalLakeLevel() || !testLandBoard() || !testOceanMesh())
         return 1;
 #ifdef COASTAL_MAP_TEST
     if (app.arguments().contains(QStringLiteral("--map")) && !testMap())

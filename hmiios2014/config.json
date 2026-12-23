@@ -12,6 +12,15 @@
         "rotationAngle": 0.0,
         "scale": 1.44
     },
+    "terrainCamera": {
+        "panX": 0.0,
+        "panY": 0.0,
+        "panZ": 0.0,
+        "pitch": 40.0,
+        "roll": 0.0,
+        "yaw": 35.0,
+        "zoomScale": 1.0
+    },
     "display": {
         "autoSwing": false,
         "autoZoom": false,
@@ -20,6 +29,7 @@
         "shaderToys": false,
         "terrainAmbientOcclusion": true,
         "terrainAntialiasing": 0,
+        "terrainWaves": true,
         "vsync": true
     }
 }

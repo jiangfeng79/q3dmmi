@@ -137,7 +137,7 @@ void loadHdbBuildingMeshes(QPromise<HdbBatch>& promise, const MapProperty& prope
             const QPointF wgs84 = svy21ToWgs84(east, north);
             const float x = X_WGS84_BUILD_COORD_TO_MAP_COORD(wgs84.x(), property);
             const float z = -Y_WGS84_BUILD_COORD_TO_MAP_COORD(wgs84.y(), property);
-            sourceVertices.emplace_back(x, static_cast<float>(height), z);
+            sourceVertices.emplace_back(x, static_cast<float>(height) + CoastalTerrain::BoardHeightMetres, z);
         }
         else if (line.startsWith("f "))
         {

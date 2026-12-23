@@ -8,8 +8,8 @@ existing 2D renderer, its appearance, and its performance optimizations.
 **Status:** Stages 1-7 are implemented and locally validated. The optional
 experimental viewport renders synthetic relief clipped to land contours, with separate sea
 and inland-water surfaces, with orthographic/perspective navigation and triangle
-picking. Animated navy water is rendered through a separate world-space Quick 3D
-custom material. Stages 8-10 have not started.
+picking. Navy water uses FFT waves confined to the sea and inland-water
+meshes, with static water as a fallback. Stages 8-10 have not started.
 Verification of the enabled build on Qt 6.9 MSVC/NMAKE CI remains pending.
 
 Recommended route: an optional **Qt Quick 3D `View3D`** with C++ custom geometry.
@@ -519,11 +519,16 @@ screen, and the 2D water shader remains unchanged.
 
 ### Implemented 3D water and verification
 
+The earlier shader-based stage described below has since been replaced by the
+FFT water implementation documented in the README. The following notes describe
+the historical stage, not the current implementation.
+The 2D water shader remains unchanged.
+
 - The sea mesh remains a flat zero-elevation surface; inland water stays on the
   separate synchronized geometry produced by `CoastalTerrain`.
 - Sea and inland-water `Model`s are scene nodes, not children of the geometry
   object. They share animated time while using separate `CustomMaterial`s.
-- [terrainWater.frag](hmiios2014/shaders/terrainWater.frag) samples world X/Z
+- The former terrain-water fragment shader sampled world X/Z
   through `VAR_WORLD_POSITION` and adapts the 2D shader's deterministic,
   quintic-interpolated value noise to animated normals and navy highlights.
   Derivative-based filtering reduces aliasing when zoomed out. A 120-second

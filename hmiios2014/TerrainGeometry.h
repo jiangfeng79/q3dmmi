@@ -16,6 +16,14 @@ struct TerrainGenerationResult
 {
     CoastalTerrainMeshes meshes;
     std::shared_ptr<const TerrainSurfaceIndex> surfaceIndex;
+    std::shared_ptr<const TerrainMesh> seaRender;
+    std::shared_ptr<const TerrainMesh> inlandWaterRender;
+    QByteArray seaWireIndices;
+    QByteArray inlandWaterWireIndices;
+    std::shared_ptr<const TerrainMesh> landBatch;
+    QByteArray landBatchVertices;
+    QByteArray landBatchIndices;
+    QRectF mapBounds;
 };
 
 class TerrainGeometry : public QQuick3DGeometry
@@ -31,8 +39,14 @@ class TerrainGeometry : public QQuick3DGeometry
     Q_PROPERTY(QVariant contours READ contours WRITE setContours NOTIFY contoursChanged)
     Q_PROPERTY(bool inlandWaterEnabled READ inlandWaterEnabled WRITE setInlandWaterEnabled NOTIFY parametersChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QAbstractItemModel* landPatches READ landPatches CONSTANT)
+    Q_PROPERTY(int landPatchCount READ landPatchCount NOTIFY landPatchesChanged)
     Q_PROPERTY(QQuick3DGeometry* seaGeometry READ seaGeometry CONSTANT)
     Q_PROPERTY(QQuick3DGeometry* inlandWaterGeometry READ inlandWaterGeometry CONSTANT)
+    Q_PROPERTY(QQuick3DGeometry* seaWireGeometry READ seaWireGeometry CONSTANT)
+    Q_PROPERTY(QQuick3DGeometry* inlandWaterWireGeometry READ inlandWaterWireGeometry CONSTANT)
+    Q_PROPERTY(QQuick3DGeometry* landEdgeGeometry READ landEdgeGeometry CONSTANT)
+    Q_PROPERTY(float landBoardHeight READ landBoardHeight CONSTANT)
     Q_PROPERTY(bool hasSea READ hasSea NOTIFY meshChanged)
     Q_PROPERTY(bool hasInlandWater READ hasInlandWater NOTIFY meshChanged)
     Q_PROPERTY(QAbstractItemModel* hdbBuildings READ hdbBuildings CONSTANT)
@@ -64,8 +78,14 @@ public:
     bool inlandWaterEnabled() const { return m_inlandWaterEnabled; }
     void setInlandWaterEnabled(bool value);
     bool busy() const { return m_busy; }
+    QAbstractItemModel* landPatches() { return &m_landPatches; }
+    int landPatchCount() const { return m_landPatches.rowCount(); }
     QQuick3DGeometry* seaGeometry() const { return m_seaGeometry; }
     QQuick3DGeometry* inlandWaterGeometry() const { return m_inlandWaterGeometry; }
+    QQuick3DGeometry* seaWireGeometry() const { return m_seaWireGeometry; }
+    QQuick3DGeometry* inlandWaterWireGeometry() const { return m_inlandWaterWireGeometry; }
+    QQuick3DGeometry* landEdgeGeometry() const { return m_landEdgeGeometry; }
+    float landBoardHeight() const { return CoastalTerrain::BoardHeightMetres; }
     bool hasSea() const { return bool(m_scene.sea); }
     bool hasInlandWater() const { return bool(m_scene.inlandWater); }
     QAbstractItemModel* hdbBuildings() { return m_hdb.model(); }
@@ -79,6 +99,7 @@ signals:
     void errorChanged();
     void contoursChanged();
     void busyChanged();
+    void landPatchesChanged();
     void hdbLoadingChanged();
     void hdbError(const QString& message);
 
@@ -91,9 +112,13 @@ private:
     void reportError(const char* message);
     void rejectInput(const char* message);
     void startGeneration();
+    void clearLandPatches();
+    void submitSeaMesh(const std::shared_ptr<const TerrainMesh>& mesh, const QByteArray& wireIndices);
     std::pair<QVector3D, QVector3D> sceneBounds() const;
     using PackedMesh = std::pair<QByteArray, QByteArray>;
     static PackedMesh packMesh(const std::shared_ptr<const TerrainMesh>& mesh);
+    static QByteArray packWireIndices(const std::shared_ptr<const TerrainMesh>& mesh,
+                                      const std::atomic<bool>* cancelled);
     static void submitMesh(QQuick3DGeometry& geometry, const std::shared_ptr<const TerrainMesh>& mesh,
                            const PackedMesh& packed);
     TerrainParameters m_parameters;
@@ -115,6 +140,11 @@ private:
     float m_sceneExaggeration = 1;
     QQuick3DGeometry* m_seaGeometry;
     QQuick3DGeometry* m_inlandWaterGeometry;
+    QQuick3DGeometry* m_seaWireGeometry;
+    QQuick3DGeometry* m_inlandWaterWireGeometry;
+    QQuick3DGeometry* m_landEdgeGeometry;
+    HdbGeometryModel m_landPatches;
+    std::optional<std::pair<QVector3D, QVector3D>> m_streamingBounds;
     TerrainHdb m_hdb;
     std::pair<QVector3D, QVector3D> m_lastSceneBounds;
 };

@@ -24,6 +24,7 @@
 #include "TSDWindow.h"
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 #include "TerrainGeometry.h"
+#include "ocean_fft/OceanFftTexture.h"
 #include "AircraftGeometry.h"
 #include "liveMarkerLabels.h"
 #include "TerrainFlightTrailGeometry.h"
@@ -61,6 +62,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     m_qmlView->rootContext()->setContextProperty(QStringLiteral("controller"), this);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
     qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");

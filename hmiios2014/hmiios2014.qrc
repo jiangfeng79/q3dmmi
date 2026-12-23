@@ -34,6 +34,9 @@
         <file alias="toolbar/auto-swing.svg">Resources/toolbar-auto-swing.svg</file>
         <file alias="toolbar/shader-toys.svg">Resources/toolbar-shader-toys.svg</file>
         <file alias="toolbar/terrain-3d.svg">Resources/toolbar-terrain-3d.svg</file>
+        <file alias="toolbar/terrain-wireframe.svg">Resources/toolbar-terrain-wireframe.svg</file>
+        <file alias="toolbar/terrain-perspective.svg">Resources/toolbar-terrain-perspective.svg</file>
+        <file alias="toolbar/terrain-reset.svg">Resources/toolbar-terrain-reset.svg</file>
         <file>hmiios2014_en.qm</file>
         <file>hmiios2014_zh.qm</file>
     </qresource>

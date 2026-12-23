@@ -96,13 +96,13 @@ public:
 private:
     int cellX(double x) const
     {
-        return std::clamp(static_cast<int>((x - m_minimum.x()) / (m_maximum.x() - m_minimum.x()) * gridSize),
-                          0, gridSize - 1);
+        const double cell = (x - m_minimum.x()) / (m_maximum.x() - m_minimum.x()) * gridSize;
+        return static_cast<int>(std::clamp(cell, 0.0, double(gridSize - 1)));
     }
     int cellZ(double z) const
     {
-        return std::clamp(static_cast<int>((z - m_minimum.z()) / (m_maximum.z() - m_minimum.z()) * gridSize),
-                          0, gridSize - 1);
+        const double cell = (z - m_minimum.z()) / (m_maximum.z() - m_minimum.z()) * gridSize;
+        return static_cast<int>(std::clamp(cell, 0.0, double(gridSize - 1)));
     }
     CoastalTerrainMeshes m_terrain;
     QVector3D m_minimum;
