@@ -60,10 +60,11 @@ public:
     QVector3D terrainCenter() const;
     float terrainRadius() const;
     Q_INVOKABLE QVariantMap pickRay(const QVector3D& origin, const QVector3D& direction,
-                                   double maximumDistance) const;
+                                   double maximumDistance, bool includeBuildings = true) const;
     Q_INVOKABLE QVariantMap mapCoordinates(double x, double z) const;
     Q_INVOKABLE QVariantMap flightPosition(double latitude, double longitude, double altitudeFeet) const;
     Q_INVOKABLE QVariantMap groundPosition(double latitude, double longitude) const;
+    Q_INVOKABLE QRectF buildingLabelBounds(const QVariantList& frustum) const;
     std::optional<QVector3D> flightWorldPosition(double latitude, double longitude, double altitudeFeet) const;
     int generationCount() const { return m_generationCount; }
     QString errorString() const { return m_error; }

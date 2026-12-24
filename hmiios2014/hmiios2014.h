@@ -34,6 +34,7 @@ class hmiios2014 : public PresentationWindow
     Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     Q_PROPERTY(QVariant terrainRoadSources READ terrainRoadSources NOTIFY terrainRoadSourcesChanged)
+    Q_PROPERTY(int terrainBuildingLabelsRevision READ terrainBuildingLabelsRevision NOTIFY terrainBuildingLabelsChanged)
 #endif
 
 public:
@@ -62,6 +63,8 @@ public:
     Q_INVOKABLE QVariant terrainContours() const;
     Q_INVOKABLE QVariantList terrainRailwayStations() const;
     QVariant terrainRoadSources() const;
+    int terrainBuildingLabelsRevision() const;
+    Q_INVOKABLE QVariantList terrainBuildingLabels(const QRectF& bounds) const;
     Q_INVOKABLE QColor terrainLayerColor(int index) const;
     Q_INVOKABLE QString terrainFlightLabel(const QString& callsign, int altitudeFeet) const;
     Q_INVOKABLE QString terrainBusLabel(const QString& service, const QString& queue, const QVariantMap& bus) const;
@@ -83,6 +86,7 @@ signals:
     void languageChanged();
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     void terrainRoadSourcesChanged();
+    void terrainBuildingLabelsChanged();
 #endif
 
 private:

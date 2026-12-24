@@ -17,6 +17,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlListReference>
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -38,11 +39,14 @@
 #include <array>
 #include <functional>
 #include <limits>
+#include <map>
 
 #include "MapViewModel.h"
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 #include <QQuick3DObject>
 #include "TerrainGeometry.h"
+#include "TerrainBuildingLabelItem.h"
+#include "TerrainBuildingLabels.h"
 #include "ocean_fft/OceanFftTexture.h"
 #include "AircraftGeometry.h"
 #include "TerrainFlightTrailGeometry.h"
@@ -197,6 +201,7 @@ class TestController : public QObject
     Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     Q_PROPERTY(QVariant terrainRoadSources READ terrainRoadSources NOTIFY terrainRoadSourcesChanged)
+    Q_PROPERTY(int terrainBuildingLabelsRevision READ terrainBuildingLabelsRevision NOTIFY terrainBuildingLabelsChanged)
 #endif
 
 public:
@@ -211,6 +216,31 @@ public:
         m_roadSources = {roads, empty, empty, roads, std::make_shared<const QList<BusRoute>>(), {}, roads};
     }
     QVariant terrainRoadSources() const { return QVariant::fromValue(m_roadSources); }
+    int terrainBuildingLabelsRevision() const { return m_buildingLabelsRevision; }
+    int buildingLabelQueries() const { return m_buildingLabelQueries; }
+    Q_INVOKABLE QVariantList terrainBuildingLabels(const QRectF& bounds)
+    {
+        ++m_buildingLabelQueries;
+        return m_buildingLabels.inBounds(bounds);
+    }
+    void setBuildingLabels(const QVariantList& labels)
+    {
+        auto geometry = std::make_shared<LayerGeometry>();
+        for (const auto& entry : labels)
+        {
+            const auto label = entry.toMap();
+            geometry->labels.push_back({label.value(QStringLiteral("longitude")).toDouble(),
+                                        label.value(QStringLiteral("latitude")).toDouble(), 0, false,
+                                        label.value(QStringLiteral("text")).toString().toStdString()});
+        }
+        setBuildingGeometry(std::move(geometry));
+    }
+    void setBuildingGeometry(std::shared_ptr<const LayerGeometry> geometry)
+    {
+        m_buildingLabels.reset(std::move(geometry));
+        ++m_buildingLabelsRevision;
+        emit terrainBuildingLabelsChanged();
+    }
     Q_INVOKABLE QVariantList terrainRailwayStations() const { return mrtStations(); }
     void setBusRoutes(const QList<BusRoute>& routes, std::shared_ptr<const RoadGraph> graph = {})
     {
@@ -344,12 +374,16 @@ public:
 signals:
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     void terrainRoadSourcesChanged();
+    void terrainBuildingLabelsChanged();
 #endif
     void settingsChanged();
 
 private:
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     TerrainRoadSources m_roadSources;
+    TerrainBuildingLabels m_buildingLabels;
+    int m_buildingLabelsRevision = 0;
+    int m_buildingLabelQueries = 0;
 #endif
 #ifdef HMIIOS_TERRAIN_MAP_TEST
     QVariant m_mapContours;
@@ -2378,6 +2412,96 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
 #endif
 
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
+static bool testTerrainFxaa(QQuickItem* root, QQuickItem* preview, const std::function<QImage()>& capture)
+{
+    auto* config = qobject_cast<TestConfigService*>(root->property("configuration").value<QObject*>());
+    auto* view = preview->findChild<QObject*>(QStringLiteral("terrainPreviewView"));
+    auto* scene = view ? qobject_cast<QQuick3DObject*>(view->property("scene").value<QObject*>()) : nullptr;
+    auto* animation = preview->findChild<OceanFftTexture*>(QStringLiteral("waterAnimation"));
+    if (!config || !scene || !animation)
+        return false;
+    QQmlComponent component(qmlEngine(preview));
+    component.setData(R"(
+        import QtQuick
+        import QtQuick3D
+        Model {
+            source: "#Cube"
+            y: 50
+            materials: DefaultMaterial {
+                lighting: DefaultMaterial.NoLighting
+                diffuseColor: "white"
+            }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> edgeObject(component.create());
+    auto* edge = qobject_cast<QQuick3DObject*>(edgeObject.get());
+    if (!edge)
+    {
+        qCritical() << "Cannot create FXAA test geometry" << component.errors();
+        return false;
+    }
+    edge->setParentItem(scene);
+    const auto target = preview->property("cameraTarget").value<QVector3D>();
+    edge->setProperty("x", target.x());
+    edge->setProperty("z", target.z());
+    const auto zoom = preview->property("zoomScale");
+    const auto running = animation->property("running");
+    animation->setProperty("running", false);
+    preview->setProperty("zoomScale", 0.02);
+    QTest::qWait(150);
+    capture();
+    const QImage off = capture();
+    if (!config->setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"), QStringLiteral("1")))
+        return false;
+    QTest::qWait(150);
+    capture();
+    const QImage fxaa = capture();
+    if (!config->setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"), QStringLiteral("0")))
+        return false;
+    QTest::qWait(150);
+    capture();
+    const QImage restored = capture();
+    preview->setProperty("zoomScale", zoom);
+    animation->setProperty("running", running);
+    if (off.isNull() || fxaa.size() != off.size() || restored.size() != off.size())
+        return false;
+
+    int smoothedEdges = 0;
+    for (int y = 2; y < off.height() - 2; ++y)
+        for (int x = 2; x < off.width() - 2; ++x)
+        {
+            const QColor before = off.pixelColor(x, y);
+            const QColor after = fxaa.pixelColor(x, y);
+            const QColor again = restored.pixelColor(x, y);
+            const auto difference = [](const QColor& a, const QColor& b) {
+                return std::max({std::abs(a.red() - b.red()), std::abs(a.green() - b.green()),
+                                 std::abs(a.blue() - b.blue())});
+            };
+            if (difference(before, after) <= 5 || difference(before, again) > 2)
+                continue;
+            if (!((before.value() > 210 && after.value() < before.value() - 5)
+                  || (before.value() < 130 && after.value() > before.value() + 5)))
+                continue;
+            bool bright = false;
+            bool dark = false;
+            for (int dy = -2; dy <= 2; ++dy)
+                for (int dx = -2; dx <= 2; ++dx)
+                {
+                    const QColor neighbor = off.pixelColor(x + dx, y + dy);
+                    bright |= neighbor.red() > 210 && neighbor.green() > 210 && neighbor.blue() > 210;
+                    dark |= neighbor.value() < 130;
+                }
+            smoothedEdges += bright && dark;
+        }
+    if (smoothedEdges < 20)
+    {
+        qCritical() << "FXAA must smooth rendered high-contrast edges and turning it off must restore them"
+                    << smoothedEdges;
+        return false;
+    }
+    return true;
+}
+
 static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem,
                                        const std::function<QImage()>& capture)
 {
@@ -2472,6 +2596,114 @@ static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem,
         return false;
     }
     return true;
+}
+#endif
+
+#ifdef HMIIOS_TERRAIN_MAP_TEST
+static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* preview,
+                                          TerrainGeometry* terrain, TestController& controller,
+                                          MapViewModel& map)
+{
+    LayerParser::Options options;
+    options.baseProperty = terrain->sceneMapProperty();
+    ShapefileLayerParser parser("./sgMap/singapore.osm-buildings");
+    auto buildings = std::make_shared<const LayerGeometry>(parser.parse(options));
+    std::map<std::pair<int, int>, std::pair<int, const Label*>> cells;
+    int named = 0;
+    for (const auto& label : buildings->labels)
+    {
+        if (label.text.empty() || !std::isfinite(label.longitude) || !std::isfinite(label.latitude))
+            continue;
+        ++named;
+        const auto key = std::pair{int(std::floor(label.longitude / 0.002)),
+                                   int(std::floor(label.latitude / 0.002))};
+        auto& cell = cells[key];
+        ++cell.first;
+        cell.second = &label;
+    }
+    const Label* focus = nullptr;
+    int densest = 0;
+    for (const auto& [key, cell] : cells)
+    {
+        Q_UNUSED(key);
+        if (cell.first > densest && terrain->groundPosition(cell.second->latitude, cell.second->longitude)
+                                         .value(QStringLiteral("visible")).toBool())
+        {
+            densest = cell.first;
+            focus = cell.second;
+        }
+    }
+    if (!focus || named < 1000)
+    {
+        qCritical() << "Building-label benchmark requires the bundled named buildings";
+        return 1;
+    }
+    const auto location = terrain->groundPosition(focus->latitude, focus->longitude)
+                              .value(QStringLiteral("position")).value<QVector3D>();
+    controller.setBuildingGeometry(buildings);
+    map.setDisplayMask((1ULL << 10) | (1ULL << 8));
+    window.resize(1600, 900);
+    QTest::qWait(300);
+    preview->setProperty("panOffset", QVariant::fromValue(location - terrain->terrainCenter()));
+    preview->setProperty("zoomScale", preview->property("zoomScale").toDouble()
+                         * preview->property("mapScale").toDouble() / 0.8);
+    if (!QTest::qWaitFor([&] { return !terrain->hdbLoading(); }, 120000))
+    {
+        qCritical() << "Building-label benchmark timed out waiting for HDB data";
+        return 1;
+    }
+    qInfo() << "Building-label benchmark:" << named << "named labels; densest 0.002-degree cell"
+            << densest << "; focus" << focus->latitude << focus->longitude;
+    for (const double pitch : {40.0, 10.0})
+    {
+        preview->setProperty("cameraPitch", pitch);
+        for (const bool enabled : {false, true})
+        {
+            map.setDisplayLayer(1ULL << 11, enabled);
+            for (const bool moving : {false, true})
+            {
+                preview->setProperty("cameraYaw", 35.0);
+                QTest::qWait(500);
+                QElapsedTimer elapsed;
+                std::vector<double> intervals;
+                qint64 lastFrame = 0;
+                int frames = 0;
+                const int startQueries = controller.buildingLabelQueries();
+                const auto connection = QObject::connect(&window, &QQuickWindow::frameSwapped, &window, [&] {
+                    const qint64 now = elapsed.nsecsElapsed();
+                    if (lastFrame)
+                        intervals.push_back((now - lastFrame) / 1000000.0);
+                    lastFrame = now;
+                    ++frames;
+                });
+                QTimer tick;
+                QObject::connect(&tick, &QTimer::timeout, &window, [&] {
+                    if (moving)
+                        preview->setProperty("cameraYaw", 35.0 + elapsed.elapsed() * 0.003);
+                    window.update();
+                });
+                elapsed.start();
+                tick.start(16);
+                QTest::qWait(3000);
+                tick.stop();
+                const double seconds = elapsed.elapsed() / 1000.0;
+                QObject::disconnect(connection);
+                if (intervals.empty() || seconds <= 0)
+                {
+                    qCritical() << "No frames presented during building-label benchmark";
+                    return 1;
+                }
+                std::sort(intervals.begin(), intervals.end());
+                const auto p95 = intervals[std::min(intervals.size() - 1, intervals.size() * 95 / 100)];
+                const auto count = preview->property("buildingLabelCandidates").value<QJSValue>().toVariant().toList().size();
+                qInfo() << "pitch" << pitch << "labels" << (enabled ? "on" : "off")
+                        << (moving ? "moving" : "stationary") << "fps" << frames / seconds
+                        << "p95-ms" << p95 << "candidates" << count
+                        << "queries" << controller.buildingLabelQueries() - startQueries;
+            }
+        }
+    }
+    return 0;
 }
 #endif
 
@@ -2616,6 +2848,10 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             qCritical() << "The preview must use the generated indexed terrain and its actual bounds";
             return 60;
         }
+#ifdef HMIIOS_TERRAIN_MAP_TEST
+        if (QCoreApplication::arguments().contains(QStringLiteral("--benchmark-building-labels")))
+            return benchmarkTerrainBuildingLabels(window, preview, geometry, controller, *mapState);
+#endif
         auto* landMaterial = preview->findChild<QObject*>(QStringLiteral("terrainLandMaterial"));
         auto* landEdges = preview->findChild<QObject*>(QStringLiteral("terrainLandEdgesModel"));
         auto* underLand = preview->findChild<QObject*>(QStringLiteral("terrainWaterUnderLandModel"));
@@ -2733,6 +2969,218 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             return 69;
         if (iteration == 0 && (!mapState || !testTerrainRoads(preview, *mapState, capture)))
             return 73;
+        if (iteration == 0 && mapState)
+        {
+            const auto mask = mapState->displayMask();
+            const auto zoom = preview->property("zoomScale");
+            const auto pan = preview->property("panOffset");
+            const auto center = geometry->groundPosition(1.35059, 103.84810);
+            if (!center.value(QStringLiteral("visible")).toBool())
+                return 78;
+            const auto position = center.value(QStringLiteral("position")).value<QVector3D>();
+            preview->setProperty("panOffset", QVariant::fromValue(position - geometry->terrainCenter()));
+            preview->setProperty("zoomScale", zoom.toDouble() * preview->property("mapScale").toDouble() / 0.8);
+            controller.setBuildingLabels({QVariantMap{{QStringLiteral("latitude"), 1.35059},
+                                                       {QStringLiteral("longitude"), 103.84810},
+                                                       {QStringLiteral("text"), QStringLiteral("Building label")}},
+                                          QVariantMap{{QStringLiteral("latitude"), 1.35059},
+                                                       {QStringLiteral("longitude"), 103.85810},
+                                                       {QStringLiteral("text"), QStringLiteral("Distant building")}}});
+            mapState->setDisplayLayer(1ULL << 10, true);
+            mapState->setDisplayLayer(1ULL << 11, false);
+            auto* labelItem = preview->findChild<TerrainBuildingLabelItem*>(QStringLiteral("terrainBuildingLabels"));
+            if (!labelItem)
+                return 78;
+            const auto label = [&] {
+                for (const auto& entry : labelItem->labels())
+                    if (entry.toMap().value(QStringLiteral("labelText")).toString() == QStringLiteral("Building label"))
+                        return true;
+                return false;
+            };
+            const auto labelRendered = [&] {
+                mapState->setDisplayLayer(1ULL << 11, false);
+                QTest::qWait(150);
+                const QImage withoutLabel = capture();
+                mapState->setDisplayLayer(1ULL << 11, true);
+                if (!QTest::qWaitFor(label, 5000))
+                    return false;
+                QTest::qWait(150);
+                const QImage withLabel = capture();
+                QVariant projected;
+                if (!QMetaObject::invokeMethod(preview, "projectPoint", Q_RETURN_ARG(QVariant, projected),
+                                               Q_ARG(QVariant, QVariant::fromValue(position))))
+                    return false;
+                const auto screen = projected.value<QVector3D>();
+                const QRect labelArea(int(screen.x()) + 8, int(screen.y()) - 12, 120, 26);
+                const auto area = labelArea.intersected(withLabel.rect()).intersected(withoutLabel.rect());
+                int brightened = 0;
+                for (int y = area.top(); y <= area.bottom(); ++y)
+                    for (int x = area.left(); x <= area.right(); ++x)
+                    {
+                        const auto before = withoutLabel.pixelColor(x, y);
+                        const auto after = withLabel.pixelColor(x, y);
+                        if (after.red() > 200 && after.green() > 200 && after.blue() > 200
+                            && after.red() > before.red() + 30)
+                            ++brightened;
+                    }
+                if (brightened < 5)
+                    qCritical() << "Building labels must render near their projected position" << screen
+                                << brightened << area;
+                return brightened >= 5;
+            };
+            if (!labelRendered())
+                return 78;
+            preview->setProperty("perspective", false);
+            if (!labelRendered())
+            {
+                return 78;
+            }
+            preview->setProperty("perspective", true);
+            preview->setProperty("cameraYaw", 75.0);
+            preview->setProperty("panOffset", QVariant::fromValue(position - geometry->terrainCenter()
+                                                                  + QVector3D(80, 0, 80)));
+            if (!labelRendered())
+                return 78;
+            preview->setProperty("cameraYaw", 35.0);
+            preview->setProperty("panOffset", QVariant::fromValue(position - geometry->terrainCenter()));
+            mapState->setDisplayLayer(1ULL << 11, false);
+            if (!QTest::qWaitFor([&] { return labelItem->labels().isEmpty(); }, 5000))
+            {
+                qCritical() << "The partial buildings filter must hide labels";
+                return 78;
+            }
+            mapState->setDisplayLayer(1ULL << 10, false);
+            mapState->setDisplayLayer(1ULL << 10, true);
+            mapState->setDisplayLayer(1ULL << 11, true);
+            if (!QTest::qWaitFor(label, 5000))
+            {
+                qCritical() << "Re-enabling buildings must restore labels";
+                return 78;
+            }
+            const auto moved = geometry->groundPosition(1.35059, 103.84910)
+                                   .value(QStringLiteral("position")).value<QVector3D>();
+            controller.setBuildingLabels({QVariantMap{{QStringLiteral("latitude"), 1.35059},
+                                                       {QStringLiteral("longitude"), 103.84910},
+                                                       {QStringLiteral("text"), QStringLiteral("Moved label")}}});
+            if (!QTest::qWaitFor([&] {
+                    const auto labels = labelItem->labels();
+                    return labels.size() == 1
+                        && labels[0].toMap().value(QStringLiteral("labelText")).toString() == QStringLiteral("Moved label")
+                        && labels[0].toMap().value(QStringLiteral("labelPosition")).value<QVector3D>() == moved;
+                }, 5000))
+            {
+                qCritical() << "Republished labels must invalidate cached terrain positions";
+                return 78;
+            }
+            QVariantList denseLabels;
+            denseLabels.reserve(15001);
+            denseLabels.append(QVariantMap{{QStringLiteral("latitude"), 1.35059},
+                                           {QStringLiteral("longitude"), 103.84810},
+                                           {QStringLiteral("text"), QStringLiteral("Building label")}});
+            for (int x = 0; x < 150; ++x)
+                for (int y = 0; y < 100; ++y)
+                    denseLabels.append(QVariantMap{{QStringLiteral("latitude"), 1.20 + y * 0.003},
+                                                   {QStringLiteral("longitude"), 103.62 + x * 0.003},
+                                                   {QStringLiteral("text"), QStringLiteral("Nearby building")}});
+            const int previousQueries = controller.buildingLabelQueries();
+            controller.setBuildingLabels(denseLabels);
+            if (!QTest::qWaitFor([&] { return controller.buildingLabelQueries() > previousQueries; }, 5000))
+                return 78;
+            const auto candidateCount = preview->property("buildingLabelCandidates").value<QJSValue>().toVariant().toList().size();
+            if (candidateCount < 1 || candidateCount >= 1000)
+            {
+                qCritical() << "Spatial filtering must bound the label delegates:" << candidateCount;
+                return 78;
+            }
+            QTest::qWait(200);
+            const int stationaryQueries = controller.buildingLabelQueries();
+            QTest::qWait(300);
+            if (controller.buildingLabelQueries() != stationaryQueries)
+            {
+                qCritical() << "A stationary camera must not repeatedly rebuild building labels";
+                return 78;
+            }
+            const auto oldBounds = preview->property("buildingLabelBounds").toRectF();
+            const auto oldYaw = preview->property("cameraYaw");
+            preview->setProperty("cameraYaw", oldYaw.toDouble() + 0.001);
+            QTest::qWait(100);
+            if (preview->property("buildingLabelBounds").toRectF() == oldBounds
+                && controller.buildingLabelQueries() != stationaryQueries)
+            {
+                qCritical() << "Camera motion within the same tiles must retain the label candidates";
+                return 78;
+            }
+            preview->setProperty("cameraYaw", oldYaw);
+            const auto pitch = preview->property("cameraPitch");
+            const auto perspective = preview->property("perspective");
+            for (const auto& view : {std::pair{40.0, true}, std::pair{89.0, true},
+                                     std::pair{120.0, true}, std::pair{200.0, true},
+                                     std::pair{300.0, true},
+                                     std::pair{40.0, false}})
+            {
+                preview->setProperty("cameraPitch", view.first);
+                preview->setProperty("perspective", view.second);
+                QTest::qWait(100);
+                const QRectF bounds = preview->property("buildingLabelBounds").toRectF();
+                int visibleSamples = 0;
+                for (int x = -6; x <= 6; ++x)
+                    for (int y = -6; y <= 6; ++y)
+                    {
+                        const double latitude = 1.35059 + y * 0.0015;
+                        const double longitude = 103.84810 + x * 0.0015;
+                        const auto ground = geometry->groundPosition(latitude, longitude);
+                        if (!ground.value(QStringLiteral("visible")).toBool())
+                            continue;
+                        QVariant projected;
+                        if (!QMetaObject::invokeMethod(preview, "projectPoint", Q_RETURN_ARG(QVariant, projected),
+                                                      Q_ARG(QVariant, ground.value(QStringLiteral("position")))))
+                            return 78;
+                        const auto point = projected.value<QVector3D>();
+                        if (point.x() >= 0 && point.x() < sceneView->property("width").toDouble()
+                            && point.y() >= 0 && point.y() < sceneView->property("height").toDouble()
+                            && point.z() >= 0 && point.z() <= preview->property("farPlane").toDouble()
+                                                            - preview->property("nearPlane").toDouble())
+                        {
+                            ++visibleSamples;
+                            if (!bounds.contains(QPointF(longitude, latitude)))
+                            {
+                                qCritical() << "Building label bounds excluded a visible point"
+                                            << view.first << view.second << bounds << longitude << latitude;
+                                return 78;
+                            }
+                        }
+                    }
+                if (!visibleSamples)
+                {
+                    qCritical() << "Building label bounds test did not sample any visible terrain";
+                    return 78;
+                }
+            }
+            preview->setProperty("cameraPitch", pitch);
+            preview->setProperty("perspective", perspective);
+            QTest::qWait(100);
+            const auto priorBounds = preview->property("buildingLabelBounds").toRectF();
+            const int priorQueries = controller.buildingLabelQueries();
+            const auto currentPan = preview->property("panOffset").value<QVector3D>();
+            preview->setProperty("panOffset", QVariant::fromValue(currentPan + QVector3D(4000, 0, 0)));
+            if (!QTest::qWaitFor([&] {
+                    return preview->property("buildingLabelBounds").toRectF() != priorBounds
+                        && controller.buildingLabelQueries() > priorQueries;
+                }, 5000))
+            {
+                qCritical() << "Panning to another region must update building label candidates";
+                return 78;
+            }
+            preview->setProperty("zoomScale", zoom);
+            if (!QTest::qWaitFor([&] { return labelItem->labels().isEmpty(); }, 5000))
+            {
+                qCritical() << "Building labels must be hidden when zoomed out";
+                return 78;
+            }
+            controller.setBuildingLabels({});
+            mapState->setDisplayMask(mask);
+            preview->setProperty("panOffset", pan);
+        }
         if (iteration == 0 && (!mapState || !testTerrainAeroways(preview, *mapState, capture)))
             return 73;
         auto* flights = qobject_cast<TestFlightService*>(root->property("flights").value<QObject*>());
@@ -2741,6 +3189,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         auto* buses = qobject_cast<TestBusService*>(root->property("buses").value<QObject*>());
         if (iteration == 0 && (!mapState || !buses || !testTerrainBuses(preview, *mapState, *buses, capture)))
             return 75;
+        if (iteration == 0 && !testTerrainFxaa(root, preview, capture))
+            return 60;
 #endif
         if (iteration == 0)
         {
@@ -3314,9 +3764,39 @@ static bool testHdbRestart(const MapProperty& initial)
     return true;
 }
 
+static bool testBuildingLabelIndex()
+{
+    const QRectF bounds(103.8, 1.3, 0.01, 0.01);
+    auto geometry = std::make_shared<LayerGeometry>();
+    geometry->labels = {{bounds.right(), bounds.bottom(), 0, false, "upper"},
+                        {bounds.left(), bounds.top(), 0, false, "lower"},
+                        {bounds.right() + 0.01, bounds.top(), 0, false, "outside"},
+                        {bounds.left(), bounds.top() - 0.01, 0, false, "outside"},
+                        {bounds.left(), bounds.top(), 0, false, ""}};
+    TerrainBuildingLabels index;
+    index.reset(geometry);
+    const auto found = index.inBounds(bounds);
+    if (found.size() != 2 || found[0].toMap().value(QStringLiteral("text")).toString() != QStringLiteral("lower")
+        || found[1].toMap().value(QStringLiteral("text")).toString() != QStringLiteral("upper")
+        || !index.inBounds(QRectF()).isEmpty())
+    {
+        qCritical() << "Building label index must include boundary points and exclude other labels";
+        return false;
+    }
+    index.reset(std::make_shared<LayerGeometry>());
+    if (!index.inBounds(bounds).isEmpty())
+    {
+        qCritical() << "Replacing building geometry must clear the old label index";
+        return false;
+    }
+    return true;
+}
+
 static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = false,
                             bool busRouteTest = false)
 {
+    if (!testBuildingLabelIndex())
+        return 1;
     QTemporaryDir temporary;
     if (!temporary.isValid())
         return 1;
@@ -3347,6 +3827,7 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     }
 
     qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<TerrainBuildingLabelItem>("HMIIOS.Terrain", 1, 0, "TerrainBuildingLabelItem");
     qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
@@ -3357,6 +3838,8 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     TestBusService buses;
     TestFlightService flights;
     MapViewModel map;
+    map.setDisplayLayer(1ULL << 10, true);
+    map.setDisplayLayer(1ULL << 11, true);
     engine.rootContext()->setContextProperty(QStringLiteral("controller"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("appConfig"), &config);
     engine.rootContext()->setContextProperty(QStringLiteral("busInfo"), &buses);
@@ -3384,14 +3867,20 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         return 1;
     const QMetaEnum modes = environment->metaObject()->property(modeProperty).enumerator();
     const QMetaEnum qualities = environment->metaObject()->property(qualityProperty).enumerator();
-    for (const auto& option : {std::pair{0, "High"}, std::pair{2, "Medium"},
+    auto* fxaa = object->findChild<QObject*>(QStringLiteral("terrainFxaa"));
+    QQmlListReference effects(environment, "effects");
+    if (!fxaa || !effects.isValid())
+        return 1;
+    for (const auto& option : {std::pair{0, "High"}, std::pair{1, "High"}, std::pair{2, "Medium"},
                                std::pair{4, "High"}, std::pair{8, "VeryHigh"}})
     {
         if (!config.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"),
                              QString::number(option.first))
             || environment->property("antialiasingMode").toInt()
-                   != modes.keyToValue(option.first == 0 ? "NoAA" : "MSAA")
-            || environment->property("antialiasingQuality").toInt() != qualities.keyToValue(option.second))
+                   != modes.keyToValue(option.first < 2 ? "NoAA" : "MSAA")
+            || environment->property("antialiasingQuality").toInt() != qualities.keyToValue(option.second)
+            || effects.count() != (option.first == 1 ? 1 : 0)
+            || (option.first == 1 && effects.at(0) != fxaa))
         {
             qCritical() << "3D antialiasing option did not update the scene:" << option.first;
             return 1;
@@ -3454,6 +3943,38 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
             qCritical() << "A streamed HDB model is not visible or has no geometry";
             return 1;
         }
+    if (!realData && !invalidData)
+    {
+        const auto initialMask = map.displayMask();
+        const auto first = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
+        map.setDisplayLayer(1ULL << 11, false);
+        for (auto* renderedModel : renderedModels)
+            if (!renderedModel->property("visible").toBool())
+            {
+                qCritical() << "The partial buildings filter must retain HDB models";
+                return 1;
+            }
+        map.setDisplayLayer(1ULL << 10, false);
+        for (auto* renderedModel : renderedModels)
+            if (renderedModel->property("visible").toBool())
+            {
+                qCritical() << "Disabling buildings must hide every HDB model";
+                return 1;
+            }
+        if (terrain->hdbLoading() || model->rowCount() != publications
+            || model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>() != first)
+        {
+            qCritical() << "Changing the buildings filter must not reload HDB geometry";
+            return 1;
+        }
+        map.setDisplayMask(initialMask);
+        for (auto* renderedModel : renderedModels)
+            if (!renderedModel->property("visible").toBool())
+            {
+                qCritical() << "Re-enabling buildings must restore HDB models";
+                return 1;
+            }
+    }
     const auto materials = object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingMaterial"));
     if (materials.size() != publications)
         return 1;
@@ -3510,7 +4031,9 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         const QVector3D origin((vertices[0] + vertices[8] + vertices[16]) / 3, 100,
                                (vertices[2] + vertices[10] + vertices[18]) / 3);
         const auto hit = terrain->pickRay(origin, {0, -1, 0}, 200);
+        const auto hiddenHit = terrain->pickRay(origin, {0, -1, 0}, 200, false);
         if (hit.value(QStringLiteral("surface")) != QStringLiteral("hdbBuilding")
+            || hiddenHit.value(QStringLiteral("surface")) == QStringLiteral("hdbBuilding")
             || std::abs(hit.value(QStringLiteral("elevationMetres")).toDouble() - 23) > 0.01
             || std::abs(terrain->terrainCenter().y() - 11.5) > 0.01)
         {
@@ -3770,8 +4293,14 @@ static int runBootstrapTests(int argc, char* argv[])
 #endif
     const bool terrainTest = arguments.contains(QStringLiteral("--terrain-preview"));
     const bool terrainMapTest = arguments.contains(QStringLiteral("--terrain-map-water"));
+    const bool buildingLabelBenchmark = arguments.contains(QStringLiteral("--benchmark-building-labels"));
+    if (buildingLabelBenchmark && !terrainTest)
+    {
+        qCritical() << "--benchmark-building-labels requires --terrain-preview";
+        return 1;
+    }
 #ifndef HMIIOS_TERRAIN_MAP_TEST
-    if (terrainMapTest)
+    if (terrainMapTest || buildingLabelBenchmark)
     {
         qCritical() << "The terrain map rendering test requires 3D terrain and shapelib";
         return 1;
@@ -3796,7 +4325,10 @@ static int runBootstrapTests(int argc, char* argv[])
     MapViewModel map;
     TestController controller;
 #ifdef HMIIOS_TERRAIN_MAP_TEST
-    if (terrainMapTest && !controller.loadTerrainMap())
+    if ((terrainMapTest || buildingLabelBenchmark) && !controller.loadTerrainMap())
+        return 1;
+    if (buildingLabelBenchmark && !config.setValue(QStringLiteral("display"), QStringLiteral("terrainWaves"),
+                                                   QStringLiteral("false")))
         return 1;
 #endif
     QTranslator translator;
@@ -3815,6 +4347,7 @@ static int runBootstrapTests(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("controller"), &controller);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<TerrainBuildingLabelItem>("HMIIOS.Terrain", 1, 0, "TerrainBuildingLabelItem");
     qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
@@ -4141,8 +4674,8 @@ static int runBootstrapTests(int argc, char* argv[])
             return 19;
     }
     QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
-    const std::array<std::pair<const char*, const char*>, 4> antialiasOptions{{
-        {"terrainAntialiasingOff", "0"}, {"terrainAntialiasing2x", "2"},
+    const std::array<std::pair<const char*, const char*>, 5> antialiasOptions{{
+        {"terrainAntialiasingOff", "0"}, {"terrainAntialiasingFxaa", "1"}, {"terrainAntialiasing2x", "2"},
         {"terrainAntialiasing4x", "4"}, {"terrainAntialiasing8x", "8"}}};
     if (!antialiasMenu || antialiasMenu->property("title").toString() != QStringLiteral("3D Antialiasing")
         || antialiasMenu->property("visible").toBool() || !antialiasMenu->property("enabled").toBool())

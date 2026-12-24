@@ -115,6 +115,10 @@
         <translation>Off</translation>
     </message>
     <message>
+        <source>FXAA</source>
+        <translation>FXAA</translation>
+    </message>
+    <message>
         <source>MSAA 2x</source>
         <translation>MSAA 2x</translation>
     </message>

@@ -115,10 +115,10 @@ void onTerrainAmbientOcclusionChanged(AppConfig::Data& data)
 void onTerrainAntialiasingChanged(AppConfig::Data& data)
 {
     // <user-code: TerrainAntialiasing>
-    if (data.terrainAntialiasing != 0 && data.terrainAntialiasing != 2
+    if (data.terrainAntialiasing != 0 && data.terrainAntialiasing != 1 && data.terrainAntialiasing != 2
         && data.terrainAntialiasing != 4 && data.terrainAntialiasing != 8)
     {
-        qWarning() << "Invalid 3D antialiasing sample count:" << data.terrainAntialiasing;
+        qWarning() << "Invalid 3D antialiasing mode:" << data.terrainAntialiasing;
         data.terrainAntialiasing = 0;
     }
     // </user-code: TerrainAntialiasing>

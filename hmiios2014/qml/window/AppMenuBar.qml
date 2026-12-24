@@ -10,8 +10,8 @@ MenuBar {
     signal busTrackRequested()
     signal configurationRequested()
 
-    function setTerrainAntialiasing(samples) {
-        if (!appConfig.setValue("display", "terrainAntialiasing", String(samples))) {
+    function setTerrainAntialiasing(mode) {
+        if (!appConfig.setValue("display", "terrainAntialiasing", String(mode))) {
             console.warn("Unable to change 3D antialiasing")
             controller.setStatusMessage(qsTr("Unable to change 3D antialiasing"))
         }
@@ -134,6 +134,14 @@ MenuBar {
                 ButtonGroup.group: antialiasingGroup
                 checked: Number(appConfig.values["display.terrainAntialiasing"]) === 0
                 onTriggered: menuBar.setTerrainAntialiasing(0)
+            }
+            MenuItem {
+                objectName: "terrainAntialiasingFxaa"
+                text: qsTr("FXAA")
+                checkable: true
+                ButtonGroup.group: antialiasingGroup
+                checked: Number(appConfig.values["display.terrainAntialiasing"]) === 1
+                onTriggered: menuBar.setTerrainAntialiasing(1)
             }
             MenuItem {
                 objectName: "terrainAntialiasing2x"

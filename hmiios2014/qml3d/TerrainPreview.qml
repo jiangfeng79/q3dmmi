@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick3D
+import QtQuick3D.Effects
 import HMIIOS.Terrain 1.0
 
 Item {
@@ -17,6 +18,10 @@ Item {
     property real inlandWaterOpacity: 0.78
     property var pickedLocation: null
     property bool cameraConfigReady: false
+    Fxaa {
+        id: terrainFxaa
+        objectName: "terrainFxaa"
+    }
     Component.onCompleted: {
         cameraYaw = Number(appConfig.values["terrainCamera.yaw"])
         cameraPitch = Number(appConfig.values["terrainCamera.pitch"])
@@ -46,6 +51,7 @@ Item {
             controller.setStatusMessage(qsTr("Unable to save the 3D camera position"))
         }
     }
+    readonly property bool buildingsEnabled: (mapViewModel.displayMask & 1024) !== 0
     // JavaScript bitwise operators truncate the 64-bit display mask.
     readonly property bool busTracksEnabled: Math.floor(mapViewModel.displayMask / 274877906944) % 2 !== 0
     readonly property bool busLabelsEnabled: Math.floor(mapViewModel.displayMask / 549755813888) % 2 !== 0
@@ -120,6 +126,68 @@ Item {
         sceneView.camera.sceneTransform, nearPlane, farPlane, halfHeight,
         perspective, sceneView.width, sceneView.height, terrain.generationCount
     ]
+    readonly property rect buildingLabelViewBounds: {
+        if ((mapViewModel.displayMask & 2048) === 0 || mapScale <= 0.6 || terrain.generationCount === 0
+                || sceneView.width <= 0 || sceneView.height <= 0)
+            return Qt.rect(0, 0, 0, 0)
+        projectionState
+        const w = sceneView.width
+        const h = sceneView.height
+        const depth = farPlane - nearPlane
+        return terrain.buildingLabelBounds([
+            sceneView.mapTo3DScene(Qt.vector3d(0, 0, 0)),
+            sceneView.mapTo3DScene(Qt.vector3d(w, 0, 0)),
+            sceneView.mapTo3DScene(Qt.vector3d(w, h, 0)),
+            sceneView.mapTo3DScene(Qt.vector3d(0, h, 0)),
+            sceneView.mapTo3DScene(Qt.vector3d(0, 0, depth)),
+            sceneView.mapTo3DScene(Qt.vector3d(w, 0, depth)),
+            sceneView.mapTo3DScene(Qt.vector3d(w, h, depth)),
+            sceneView.mapTo3DScene(Qt.vector3d(0, h, depth))
+        ])
+    }
+    property rect buildingLabelBounds: Qt.rect(0, 0, 0, 0)
+    onBuildingLabelViewBoundsChanged: {
+        const view = buildingLabelViewBounds
+        if (view.width <= 0 || view.height <= 0) {
+            buildingLabelBounds = Qt.rect(0, 0, 0, 0)
+            return
+        }
+        const retained = buildingLabelBounds
+        const marginX = 0.002
+        const marginY = 0.002
+        if (view.x >= retained.x && view.y >= retained.y
+                && view.x + view.width <= retained.x + retained.width
+                && view.y + view.height <= retained.y + retained.height
+                && view.width + marginX * 2 >= retained.width * 0.8
+                && view.height + marginY * 2 >= retained.height * 0.8)
+            return
+        buildingLabelBounds = Qt.rect(view.x - marginX, view.y - marginY,
+                                      view.width + marginX * 2, view.height + marginY * 2)
+    }
+    property var buildingLabelPositionCache: ({ generation: -1, revision: -1, positions: new Map() })
+    readonly property var buildingLabelCandidates: {
+        const revision = controller.terrainBuildingLabelsRevision
+        const generation = terrain.generationCount
+        if (buildingLabelBounds.width <= 0 || buildingLabelBounds.height <= 0)
+            return []
+        const cache = buildingLabelPositionCache
+        if (cache.generation !== generation || cache.revision !== revision) {
+            cache.positions.clear()
+            cache.generation = generation
+            cache.revision = revision
+        }
+        const candidates = []
+        for (const label of controller.terrainBuildingLabels(buildingLabelBounds)) {
+            let location = cache.positions.get(label.id)
+            if (location === undefined) {
+                location = terrain.groundPosition(label.latitude, label.longitude)
+                cache.positions.set(label.id, location)
+            }
+            if (location.visible)
+                candidates.push({ labelId: label.id, labelText: label.text, labelPosition: location.position })
+        }
+        return candidates
+    }
 
     function resetCamera() {
         cameraYaw = 35
@@ -233,7 +301,7 @@ Item {
         const origin = sceneView.mapTo3DScene(Qt.vector3d(x, y, 0))
         const end = sceneView.mapTo3DScene(Qt.vector3d(x, y, farPlane - nearPlane))
         const direction = end.minus(origin)
-        const result = terrain.pickRay(origin, direction, direction.length())
+        const result = terrain.pickRay(origin, direction, direction.length(), root.buildingsEnabled)
         pickedLocation = result.hit ? result : null
         if (result.error) {
             controller.setStatusMessage(qsTr("Unable to pick terrain: %1").arg(result.error))
@@ -267,8 +335,9 @@ Item {
             aoBias: 0.5
             aoSampleRate: 3
             aoDither: true
-            antialiasingMode: Number(appConfig.values["display.terrainAntialiasing"]) === 0
+            antialiasingMode: Number(appConfig.values["display.terrainAntialiasing"]) < 2
                               ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
+            effects: Number(appConfig.values["display.terrainAntialiasing"]) === 1 ? [terrainFxaa] : []
             antialiasingQuality: {
                 switch (Number(appConfig.values["display.terrainAntialiasing"])) {
                 case 2: return SceneEnvironment.Medium
@@ -411,7 +480,7 @@ Item {
             delegate: Model {
                 required property var meshGeometry
                 objectName: "terrainHdbBuildingsModel"
-                visible: terrain.generationCount > 0
+                visible: terrain.generationCount > 0 && root.buildingsEnabled
                 geometry: meshGeometry
                 materials: CustomMaterial {
                     objectName: "terrainHdbBuildingMaterial"
@@ -651,6 +720,17 @@ Item {
     Item {
         anchors.fill: sceneView
         clip: true
+        TerrainBuildingLabelItem {
+            objectName: "terrainBuildingLabels"
+            anchors.fill: parent
+            labels: root.buildingLabelCandidates
+            cameraTransform: sceneView.camera.sceneTransform
+            perspective: root.perspective
+            fieldOfView: perspectiveCamera.fieldOfView
+            magnification: orthographicCamera.verticalMagnification
+            clipNear: root.nearPlane
+            clipFar: root.farPlane
+        }
         Repeater {
             model: (mapViewModel.displayMask & 50331648) !== 0 ? root.railwayStations : []
             delegate: Item {

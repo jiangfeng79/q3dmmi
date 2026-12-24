@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <limits>
 #include <new>
 #include <stdexcept>
 
@@ -413,7 +414,7 @@ void TerrainGeometry::reportError(const char* message)
 }
 
 QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& direction,
-                                    double maximumDistance) const
+                                    double maximumDistance, bool includeBuildings) const
 {
     std::optional<TerrainRayHit> nearest;
     QString surface;
@@ -434,8 +435,9 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
         sample(m_scene.landEdges, QStringLiteral("landEdge"), true);
         sample(m_scene.sea, QStringLiteral("sea"));
         sample(m_scene.inlandWater, QStringLiteral("inlandWater"));
-        for (const auto& building : m_hdb.meshes())
-            sample(building, QStringLiteral("hdbBuilding"));
+        if (includeBuildings)
+            for (const auto& building : m_hdb.meshes())
+                sample(building, QStringLiteral("hdbBuilding"));
         if (!nearest)
             return {{QStringLiteral("hit"), false}};
         const auto& property = m_sceneMapProperty;
@@ -517,6 +519,98 @@ QVariantMap TerrainGeometry::groundPosition(double latitude, double longitude) c
         return {{QStringLiteral("visible"), false}};
     return {{QStringLiteral("visible"), true},
             {QStringLiteral("position"), QVariant::fromValue(*position)}};
+}
+
+QRectF TerrainGeometry::buildingLabelBounds(const QVariantList& frustum) const
+{
+    if (!m_mesh)
+        return {};
+    if (frustum.size() != 8)
+    {
+        qWarning() << "Building label view frustum must have eight corners";
+        return {};
+    }
+    std::array<QVector3D, 8> corners;
+    for (qsizetype i = 0; i < frustum.size(); ++i)
+    {
+        if (!frustum[i].canConvert<QVector3D>())
+        {
+            qWarning() << "Invalid building label view frustum";
+            return {};
+        }
+        corners[i] = frustum[i].value<QVector3D>();
+        const auto& p = corners[i];
+        if (!std::isfinite(p.x()) || !std::isfinite(p.y()) || !std::isfinite(p.z()))
+        {
+            qWarning() << "Invalid building label view frustum";
+            return {};
+        }
+    }
+
+    QVector3D minimum = m_mesh->boundsMinimum();
+    QVector3D maximum = m_mesh->boundsMaximum();
+    for (const auto& mesh : {m_scene.sea, m_scene.inlandWater})
+        if (mesh)
+        {
+            minimum.setX(std::min(minimum.x(), mesh->boundsMinimum().x()));
+            minimum.setY(std::min(minimum.y(), mesh->boundsMinimum().y()));
+            minimum.setZ(std::min(minimum.z(), mesh->boundsMinimum().z()));
+            maximum.setX(std::max(maximum.x(), mesh->boundsMaximum().x()));
+            maximum.setY(std::max(maximum.y(), mesh->boundsMaximum().y()));
+            maximum.setZ(std::max(maximum.z(), mesh->boundsMaximum().z()));
+        }
+
+    double minX = std::numeric_limits<double>::infinity();
+    double maxX = -minX;
+    double minZ = minX;
+    double maxZ = -minX;
+    const auto include = [&](const QVector3D& point) {
+        minX = std::min(minX, double(point.x()));
+        maxX = std::max(maxX, double(point.x()));
+        minZ = std::min(minZ, double(point.z()));
+        maxZ = std::max(maxZ, double(point.z()));
+    };
+    // Clip the view frustum to the terrain's height range before finding its footprint.
+    for (const auto& point : corners)
+        if (point.y() >= minimum.y() && point.y() <= maximum.y())
+            include(point);
+    constexpr int edges[][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6},
+                                {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (const auto& edge : edges)
+    {
+        const auto& a = corners[edge[0]];
+        const auto& b = corners[edge[1]];
+        if (a.y() == b.y())
+            continue;
+        for (const double height : {double(minimum.y()), double(maximum.y())})
+        {
+            const double t = (height - a.y()) / (b.y() - a.y());
+            if (t >= 0 && t <= 1)
+                include(a + (b - a) * float(t));
+        }
+    }
+    if (!std::isfinite(minX) || maxX < minimum.x() || minX > maximum.x()
+        || maxZ < minimum.z() || minZ > maximum.z())
+        return {};
+
+    // Keep the candidate set stable while the camera moves within the same tiles.
+    constexpr double tileSize = 1000.0;
+    minX = std::floor((std::max(minX, double(minimum.x())) - 1) / tileSize) * tileSize;
+    maxX = std::ceil((std::min(maxX, double(maximum.x())) + 1) / tileSize) * tileSize;
+    minZ = std::floor((std::max(minZ, double(minimum.z())) - 1) / tileSize) * tileSize;
+    maxZ = std::ceil((std::min(maxZ, double(maximum.z())) + 1) / tileSize) * tileSize;
+    const auto& property = m_sceneMapProperty;
+    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0
+        || !std::isfinite(property.centerX) || !std::isfinite(property.centerY))
+    {
+        qWarning() << "Invalid map transform for building label bounds";
+        return {};
+    }
+    const double left = property.centerX + minX / property.mapBuildScale;
+    const double right = property.centerX + maxX / property.mapBuildScale;
+    const double top = WGS84WEBMERCATOR_TO_WGS84(property.centerY - maxZ / property.mapBuildScale);
+    const double bottom = WGS84WEBMERCATOR_TO_WGS84(property.centerY - minZ / property.mapBuildScale);
+    return QRectF(QPointF(left, top), QPointF(right, bottom));
 }
 
 std::optional<QVector3D> TerrainGeometry::surfaceWorldPosition(double latitude, double longitude) const

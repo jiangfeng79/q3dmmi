@@ -29,6 +29,7 @@
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 #include "CoastalTerrain.h"
 #include "TerrainRoads.h"
+#include "TerrainBuildingLabels.h"
 #endif
 
 class QQuickWindow;
@@ -108,11 +109,14 @@ public:
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     TerrainContours terrainContours() const;
     TerrainRoadSources terrainRoadSources() const;
+    QVariantList terrainBuildingLabels(const QRectF& bounds) const;
+    int terrainBuildingLabelsRevision() const { return m_terrainBuildingLabelsRevision; }
 #endif
 
 signals:
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     void terrainRoadSourcesChanged();
+    void terrainBuildingLabelsChanged();
 #endif
 
 protected:
@@ -133,6 +137,10 @@ private:
     StaticMapLayer m_sgLandUsages;
     StaticMapLayer m_sgMRT;
     StaticMapLayer m_sgBuilding;
+#ifdef HMIIOS_ENABLE_3D_TERRAIN
+    TerrainBuildingLabels m_terrainBuildingLabels;
+    int m_terrainBuildingLabelsRevision = 0;
+#endif
     StaticMapLayer m_sgMainRoads;
     StaticMapLayer m_sgMotorWays;
     StaticMapLayer m_sgMinorRoads;
