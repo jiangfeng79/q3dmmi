@@ -107,9 +107,15 @@ work; contour preparation still precedes the first patch.
 HDB loading and batch management are implemented in
 [TerrainHdb](hmiios2014/TerrainHdb.cpp).
 HDB buildings are opaque, with warm stylized walls, roofs and facade outlines.
+The **Buildings** filter controls their visibility in 3D. A fully checked filter
+also shows map building labels when zoomed in; a partially checked filter hides
+the labels. Label candidates are limited to the nearby view as the camera moves.
+Building names use cached terrain positions and scene-graph text nodes rather
+than one QML control per label.
 Use **Gfx Effect > 3D Antialiasing** to select
-Off, 2x, 4x, or 8x MSAA for the 3D view; the choice is saved. Actual MSAA
-support depends on the graphics hardware and backend.
+Off, FXAA, or 2x, 4x, or 8x MSAA for the 3D view; the choice is saved. FXAA
+is a post-processing effect applied to the 3D scene, not its 2D overlays. Actual
+MSAA support depends on the graphics hardware and backend.
 To build the preview from a Qt-configured developer shell:
 
 ```powershell
@@ -117,6 +123,25 @@ cmake -S . -B build\terrain3d -DCMAKE_BUILD_TYPE=Release
 cmake --build build\terrain3d --config Release --target HMIIOS qmlBootstrapTests coastalTerrainTests syntheticTerrainTests
 ctest --test-dir build\terrain3d -C Release --output-on-failure -R "^(qmlBootstrapTests|terrainPreviewRenderTests|terrainPreviewHiDpiRenderTests|terrainWaterMapRenderTests|syntheticTerrainTests|coastalTerrainTests|coastalTerrainMapTests)$"
 ```
+
+For a real-data building-label benchmark, run from a Qt-configured PowerShell:
+
+```powershell
+cmake --build build\terrain3d --config Release --target qmlBootstrapTests
+$env:QSG_RHI_BACKEND = "opengl"
+$env:QSG_RENDER_LOOP = "basic"
+$env:QT_QPA_UPDATE_IDLE_TIME = "0"
+$env:QT_FORCE_STDERR_LOGGING = "1"
+Push-Location hmiios2014
+..\build\terrain3d\bin\qmlBootstrapTests.exe --terrain-preview --benchmark-building-labels
+Pop-Location
+```
+
+The benchmark uses the bundled map and HDB data, disables waves, and reports
+presented FPS and 95th-percentile frame intervals over three seconds at each
+camera setting. In one local Qt 6.12 Release run at 1600 x 900, the moving,
+10-degree-pitch case improved from 34 to 85 FPS and from 75 to 20 ms at the
+95th percentile. Results depend on the machine and rendering backend.
 
 Both CMake and [qmake](hmiios2014/q3dmmi.pro) enable the preview by default.
 For a 2D-only build, set `-DHMIIOS_ENABLE_3D_TERRAIN=OFF` with CMake or
@@ -175,7 +200,10 @@ windeployqt --release --skip-plugin-types qmltooling --qmldir hmiios2014 build\t
 ```
 
 For 2D-only builds, scan only `hmiios2014\qml`, which excludes the
-Quick 3D imports. Skipping QML debugging plugins avoids their incidental
+Quick 3D imports. Terrain builds need the QtQuick3D.Effects module for FXAA;
+the scan above includes it. Qt's FXAA component is licensed under GPL-3.0-only
+or Qt commercial terms; check the applicable terms before distribution.
+Skipping QML debugging plugins avoids their incidental
 Quick3DUtils/profiler dependencies in production deployments. The qmake
 executable is named `q3dmmi.exe`; adjust the executable path accordingly.
 These commands package Qt; ensure other application dependencies, including

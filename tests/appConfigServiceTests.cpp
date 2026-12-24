@@ -80,6 +80,14 @@ int main()
         || !service.loadFromFile(outputPath)
         || service.value(QStringLiteral("display"), QStringLiteral("terrainAntialiasing")) != QStringLiteral("4"))
         return 10;
+    const QString fxaaPath = directory.filePath(QStringLiteral("fxaa.json"));
+    if (!service.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"), QStringLiteral("1"))
+        || !service.saveToFile(fxaaPath))
+        return 23;
+    AppConfigService fxaaService;
+    if (!fxaaService.loadFromFile(fxaaPath)
+        || fxaaService.value(QStringLiteral("display"), QStringLiteral("terrainAntialiasing")) != QStringLiteral("1"))
+        return 24;
     if (!service.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"), QStringLiteral("3"))
         || service.value(QStringLiteral("display"), QStringLiteral("terrainAntialiasing")) != QStringLiteral("0"))
         return 11;

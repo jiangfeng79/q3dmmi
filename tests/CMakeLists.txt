@@ -187,6 +187,8 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         "${PROJECT_SOURCE_DIR}/hmiios2014/ocean_fft/OceanFftMesh.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainBuildingLabelItem.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainBuildingLabelItem.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainHdb.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainHdb.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoads.cpp"

@@ -83,6 +83,11 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     for (MapLayer* layer : {&m_sgMainRoads, &m_sgMinorRoads, &m_sgMotorWays, &m_sgMRT, &m_sgAirWays})
         connect(layer, &MapLayer::geometryPublished, this, &TSDWindow::terrainRoadSourcesChanged, Qt::QueuedConnection);
+    connect(&m_sgBuilding, &MapLayer::geometryPublished, this, [this] {
+        m_terrainBuildingLabels.reset(m_sgBuilding.geometry());
+        ++m_terrainBuildingLabelsRevision;
+        emit terrainBuildingLabelsChanged();
+    }, Qt::QueuedConnection);
 #endif
     // Build the road network once so the bus route line parsers can route
     // between consecutive stops along real roads instead of straight lines.
@@ -129,6 +134,11 @@ TerrainRoadSources TSDWindow::terrainRoadSources() const
 {
     return {m_sgMainRoads.geometry(), m_sgMinorRoads.geometry(), m_sgMotorWays.geometry(), m_sgMRT.geometry(),
             m_terrainBusRoutes, m_roadGraph, m_sgAirWays.geometry()};
+}
+
+QVariantList TSDWindow::terrainBuildingLabels(const QRectF& bounds) const
+{
+    return m_terrainBuildingLabels.inBounds(bounds);
 }
 
 #endif

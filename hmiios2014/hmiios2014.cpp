@@ -24,6 +24,7 @@
 #include "TSDWindow.h"
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 #include "TerrainGeometry.h"
+#include "TerrainBuildingLabelItem.h"
 #include "ocean_fft/OceanFftTexture.h"
 #include "AircraftGeometry.h"
 #include "liveMarkerLabels.h"
@@ -62,6 +63,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     m_qmlView->rootContext()->setContextProperty(QStringLiteral("controller"), this);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<TerrainBuildingLabelItem>("HMIIOS.Terrain", 1, 0, "TerrainBuildingLabelItem");
     qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
@@ -94,6 +96,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     m_mapRendererItem->setRenderer(m_tsd);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     connect(m_tsd, &TSDWindow::terrainRoadSourcesChanged, this, &hmiios2014::terrainRoadSourcesChanged);
+    connect(m_tsd, &TSDWindow::terrainBuildingLabelsChanged, this, &hmiios2014::terrainBuildingLabelsChanged);
     connect(m_mapRendererItem, &QQuickItem::visibleChanged, m_tsd,
             [this] {
                 const bool visible = m_mapRendererItem->isVisible();
@@ -175,6 +178,16 @@ QVariant hmiios2014::terrainContours() const
 QVariant hmiios2014::terrainRoadSources() const
 {
     return QVariant::fromValue(m_tsd ? m_tsd->terrainRoadSources() : TerrainRoadSources{});
+}
+
+int hmiios2014::terrainBuildingLabelsRevision() const
+{
+    return m_tsd ? m_tsd->terrainBuildingLabelsRevision() : 0;
+}
+
+QVariantList hmiios2014::terrainBuildingLabels(const QRectF& bounds) const
+{
+    return m_tsd ? m_tsd->terrainBuildingLabels(bounds) : QVariantList{};
 }
 
 QVariantList hmiios2014::terrainRailwayStations() const
