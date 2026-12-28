@@ -603,11 +603,11 @@ Item {
                         textureData: oceanAnimation.displacementTexture
                     }
                 }
-                shadingMode: CustomMaterial.Unshaded
+                shadingMode: CustomMaterial.Shaded
                 sourceBlend: CustomMaterial.SrcAlpha
                 destinationBlend: CustomMaterial.OneMinusSrcAlpha
                 vertexShader: "qrc:/ocean_fft/ocean.vert"
-                fragmentShader: "qrc:/ocean_fft/ocean.frag"
+                fragmentShader: "qrc:/ocean_fft/oceanSea.frag"
             }
         }
         Model {

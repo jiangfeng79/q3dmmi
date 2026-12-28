@@ -12,6 +12,7 @@
         <file alias="ocean_fft/normal.comp.glsl">ocean_fft/shaders/normal.comp.glsl</file>
         <file alias="ocean_fft/ocean.vert">ocean_fft/shaders/ocean.vert</file>
         <file alias="ocean_fft/ocean.frag">ocean_fft/shaders/ocean.frag</file>
+        <file alias="ocean_fft/oceanSea.frag">ocean_fft/shaders/oceanSea.frag</file>
         <file alias="ocean_fft/oceanWire.frag">ocean_fft/shaders/oceanWire.frag</file>
         <file alias="hmiios2014/shaders/hdbBuilding.frag">shaders/hdbBuilding.frag</file>
     </qresource>

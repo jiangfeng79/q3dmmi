@@ -766,6 +766,59 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
             qCritical() << "Ocean tile size must change the visible wave scale" << scaledPixels;
             return false;
         }
+        auto* light = preview->findChild<QObject*>(QStringLiteral("terrainSunLight"));
+        if (!light)
+            return false;
+        const QVariant originalLightRotation = light->property("eulerRotation");
+        const QVariant originalLightBrightness = light->property("brightness");
+        preview->setProperty("cameraPitch", 60);
+        animation->setTextureData(flatShading);
+        animation->update();
+        const float yaw = float(preview->property("cameraYaw").toDouble());
+        light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw + 180, 0)));
+        QTest::qWait(150);
+        const QImage reflectedLight = capture();
+        QByteArray slopedWaves(frozenTexture.size(), '\0');
+        for (int y = 0; y < 256; ++y)
+            for (int x = 0; x < 256; ++x)
+            {
+                const std::array<float, 4> wave{
+                    0.15f * float(std::sin(x * 2.0 * 3.141592653589793 / 16.0)),
+                    1.0f, 0.0f, 0.0f};
+                std::memcpy(slopedWaves.data() + (y * 256 + x) * int(sizeof(wave)),
+                            wave.data(), sizeof(wave));
+            }
+        animation->setTextureData(slopedWaves);
+        animation->update();
+        QTest::qWait(150);
+        const QImage reflectedWaves = capture();
+        animation->setTextureData(flatShading);
+        animation->update();
+        light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw, 0)));
+        QTest::qWait(150);
+        const QImage awayFromReflection = capture();
+        light->setProperty("brightness", 0.0);
+        QTest::qWait(150);
+        const QImage lightOff = capture();
+        light->setProperty("brightness", originalLightBrightness);
+        light->setProperty("eulerRotation", originalLightRotation);
+        preview->setProperty("cameraPitch", 20);
+        int reflectedPixels = 0;
+        int waveReflectionPixels = 0;
+        for (int y = reflectedLight.height() / 2 - 90; y < reflectedLight.height() / 2 + 10; ++y)
+            for (int x = reflectedLight.width() / 2 - 90; x < reflectedLight.width() / 2 + 90; ++x)
+            {
+                const int reflected = reflectedLight.pixelColor(x, y).red();
+                reflectedPixels += reflected > awayFromReflection.pixelColor(x, y).red() + 8
+                                && reflected > lightOff.pixelColor(x, y).red() + 8;
+                waveReflectionPixels += std::abs(reflected - reflectedWaves.pixelColor(x, y).red()) > 8;
+            }
+        if (reflectedPixels < 100 || waveReflectionPixels < 100)
+        {
+            qCritical() << "Sea waves must reflect the scene light in the viewing direction"
+                        << reflectedPixels << waveReflectionPixels;
+            return false;
+        }
         seaMaterial->setProperty("waveTileSize", originalTileSize);
         seaMaterial->setProperty("waveShadingStrength", originalShadingStrength);
         animation->setTextureData(frozenTexture);
