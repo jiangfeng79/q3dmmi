@@ -47,6 +47,7 @@ class TerrainGeometry : public QQuick3DGeometry
     Q_PROPERTY(QQuick3DGeometry* inlandWaterWireGeometry READ inlandWaterWireGeometry CONSTANT)
     Q_PROPERTY(QQuick3DGeometry* landEdgeGeometry READ landEdgeGeometry CONSTANT)
     Q_PROPERTY(float landBoardHeight READ landBoardHeight CONSTANT)
+    Q_PROPERTY(float seaWaveHeightLimit READ seaWaveHeightLimit CONSTANT)
     Q_PROPERTY(bool hasSea READ hasSea NOTIFY meshChanged)
     Q_PROPERTY(bool hasInlandWater READ hasInlandWater NOTIFY meshChanged)
     Q_PROPERTY(QAbstractItemModel* hdbBuildings READ hdbBuildings CONSTANT)
@@ -87,6 +88,7 @@ public:
     QQuick3DGeometry* inlandWaterWireGeometry() const { return m_inlandWaterWireGeometry; }
     QQuick3DGeometry* landEdgeGeometry() const { return m_landEdgeGeometry; }
     float landBoardHeight() const { return CoastalTerrain::BoardHeightMetres; }
+    float seaWaveHeightLimit() const { return 72.0f; }
     bool hasSea() const { return bool(m_scene.sea); }
     bool hasInlandWater() const { return bool(m_scene.inlandWater); }
     QAbstractItemModel* hdbBuildings() { return m_hdb.model(); }

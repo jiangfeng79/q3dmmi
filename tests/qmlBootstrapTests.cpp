@@ -497,6 +497,15 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
     auto* terrain = preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry"));
     if (!animation || !terrain || !terrain->sceneMeshes().sea || !wavesMenu)
         return false;
+    for (const auto* surface : {terrain->seaGeometry(), terrain->seaWireGeometry()})
+    {
+        if (surface->boundsMin().y() > -terrain->seaWaveHeightLimit()
+            || surface->boundsMax().y() < terrain->seaWaveHeightLimit())
+        {
+            qCritical() << "Ocean bounds must contain displaced sea vertices";
+            return false;
+        }
+    }
     for (const auto& pair : {std::pair{terrain->seaGeometry(), terrain->seaWireGeometry()},
                              std::pair{terrain->inlandWaterGeometry(), terrain->inlandWaterWireGeometry()}})
     {
@@ -625,6 +634,8 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
         auto* seaMaterial = preview->findChild<QObject*>(QStringLiteral("terrainSeaMaterial"));
         if (!seaMaterial)
             return false;
+        const QVariant originalWaveStrength = seaMaterial->property("waveStrength");
+        const QVariant originalShadingStrength = seaMaterial->property("waveShadingStrength");
         animation->setRunning(false);
         preview->setProperty("zoomScale", 0.001);
         preview->setProperty("cameraPitch", 20);
@@ -672,6 +683,96 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
             qCritical() << "FFT horizontal displacement must move wireframe vertices" << horizontalPixels;
             return false;
         }
+        QByteArray lowWaves(frozenTexture.size(), '\0');
+        QByteArray highWaves(frozenTexture.size(), '\0');
+        for (int i = 0; i < 256 * 256; ++i)
+        {
+            const std::array<float, 4> low{0.0f, 1.0f, 0.0f, 0.025f};
+            const std::array<float, 4> high{0.0f, 1.0f, 0.0f, 0.075f};
+            std::memcpy(lowWaves.data() + i * sizeof(low), low.data(), sizeof(low));
+            std::memcpy(highWaves.data() + i * sizeof(high), high.data(), sizeof(high));
+        }
+        seaMaterial->setProperty("waveStrength", 80.0);
+        animation->displacementTexture()->setTextureData(QByteArray(frozenDisplacement.size(), '\0'));
+        animation->displacementTexture()->update();
+        animation->setTextureData(lowWaves);
+        animation->update();
+        QTest::qWait(150);
+        const QImage lowWire = capture();
+        animation->setTextureData(highWaves);
+        animation->update();
+        QTest::qWait(150);
+        const QImage highWire = capture();
+        int heightPixels = 0;
+        for (int y = lowWire.height() / 2 - 90; y < lowWire.height() / 2 + 10; ++y)
+            for (int x = lowWire.width() / 2 - 90; x < lowWire.width() / 2 + 90; ++x)
+                heightPixels += isWire(lowWire.pixelColor(x, y)) != isWire(highWire.pixelColor(x, y));
+        if (heightPixels < 100)
+        {
+            qCritical() << "Ocean vertices must respond to heights above one metre" << heightPixels;
+            return false;
+        }
+        animation->displacementTexture()->setTextureData(frozenDisplacement);
+        animation->displacementTexture()->update();
+        QByteArray flatShading(frozenTexture.size(), '\0');
+        QByteArray waveShading(frozenTexture.size(), '\0');
+        for (int y = 0; y < 256; ++y)
+            for (int x = 0; x < 256; ++x)
+            {
+                const std::array<float, 4> flat{0.0f, 1.0f, 0.0f, 0.0f};
+                const std::array<float, 4> wave{0.0f, 1.0f, 0.0f,
+                    0.1f * float(std::sin(x * 2.0 * 3.141592653589793 / 8.0))};
+                const int offset = (y * 256 + x) * int(sizeof(flat));
+                std::memcpy(flatShading.data() + offset, flat.data(), sizeof(flat));
+                std::memcpy(waveShading.data() + offset, wave.data(), sizeof(wave));
+            }
+        seaMaterial->setProperty("waveStrength", 0.0);
+        seaMaterial->setProperty("waveShadingStrength", 32.0);
+        preview->setProperty("wireframe", false);
+        preview->setProperty("seaOpacity", 1.0);
+        animation->setTextureData(flatShading);
+        animation->update();
+        QTest::qWait(150);
+        const QImage flatSurface = capture();
+        animation->setTextureData(waveShading);
+        animation->update();
+        QTest::qWait(150);
+        const QImage waveSurface = capture();
+        int shadedPixels = 0;
+        for (int y = flatSurface.height() / 2 - 90; y < flatSurface.height() / 2 + 10; ++y)
+            for (int x = flatSurface.width() / 2 - 90; x < flatSurface.width() / 2 + 90; ++x)
+            {
+                const QColor a = flatSurface.pixelColor(x, y), b = waveSurface.pixelColor(x, y);
+                shadedPixels += std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 4;
+            }
+        if (shadedPixels < 100)
+        {
+            qCritical() << "Wave height must shade water independently of vertex displacement" << shadedPixels;
+            return false;
+        }
+        const QVariant originalTileSize = seaMaterial->property("waveTileSize");
+        seaMaterial->setProperty("waveTileSize", originalTileSize.toDouble() * 0.5);
+        QTest::qWait(150);
+        const QImage smallerWaves = capture();
+        int scaledPixels = 0;
+        for (int y = waveSurface.height() / 2 - 90; y < waveSurface.height() / 2 + 10; ++y)
+            for (int x = waveSurface.width() / 2 - 90; x < waveSurface.width() / 2 + 90; ++x)
+            {
+                const QColor a = waveSurface.pixelColor(x, y), b = smallerWaves.pixelColor(x, y);
+                scaledPixels += std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 4;
+            }
+        if (scaledPixels < 100)
+        {
+            qCritical() << "Ocean tile size must change the visible wave scale" << scaledPixels;
+            return false;
+        }
+        seaMaterial->setProperty("waveTileSize", originalTileSize);
+        seaMaterial->setProperty("waveShadingStrength", originalShadingStrength);
+        animation->setTextureData(frozenTexture);
+        animation->update();
+        seaMaterial->setProperty("waveStrength", 8.0);
+        preview->setProperty("wireframe", true);
+        preview->setProperty("seaOpacity", 0.0);
         animation->setRunning(true);
         QTest::qWait(1200);
         if (!QTest::qWaitFor([&] { return animation->textureData() != frozenTexture; }, 5000))
@@ -689,6 +790,7 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
             qCritical() << "FFT must animate water wireframe vertices" << movingWirePixels;
             return false;
         }
+        seaMaterial->setProperty("waveStrength", originalWaveStrength);
         preview->setProperty("wireframe", false);
         preview->setProperty("cameraPitch", 60);
         preview->setProperty("seaOpacity", 1.0);

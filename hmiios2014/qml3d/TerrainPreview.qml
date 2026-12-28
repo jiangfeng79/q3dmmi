@@ -573,7 +573,10 @@ Item {
                 id: seaMaterial
                 objectName: "terrainSeaMaterial"
                 property real waterOpacity: root.seaOpacity
-                property real waveStrength: 8.0
+                property real waveStrength: 80.0
+                property real waveHeightLimit: terrain.seaWaveHeightLimit
+                property real waveShadingStrength: 8.0
+                property real waveTileSize: 4096.0
                 property TextureInput oceanMap: TextureInput {
                     texture: Texture {
                         id: oceanTexture
@@ -616,6 +619,9 @@ Item {
                 objectName: "terrainInlandWaterMaterial"
                 property real waterOpacity: root.inlandWaterOpacity
                 property real waveStrength: 0.3
+                property real waveHeightLimit: 1.0
+                property real waveShadingStrength: 0.3
+                property real waveTileSize: 1024.0
                 property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
                 property TextureInput oceanMap: TextureInput { texture: oceanTexture }
                 shadingMode: CustomMaterial.Unshaded
@@ -631,6 +637,8 @@ Item {
             geometry: terrain.seaWireGeometry
             materials: CustomMaterial {
                 property real waveStrength: seaMaterial.waveStrength
+                property real waveHeightLimit: seaMaterial.waveHeightLimit
+                property real waveTileSize: seaMaterial.waveTileSize
                 property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
                 property TextureInput oceanMap: TextureInput { texture: oceanTexture }
                 shadingMode: CustomMaterial.Unshaded
@@ -644,6 +652,8 @@ Item {
             geometry: terrain.inlandWaterWireGeometry
             materials: CustomMaterial {
                 property real waveStrength: inlandWaterMaterial.waveStrength
+                property real waveHeightLimit: inlandWaterMaterial.waveHeightLimit
+                property real waveTileSize: inlandWaterMaterial.waveTileSize
                 property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
                 property TextureInput oceanMap: TextureInput { texture: oceanTexture }
                 shadingMode: CustomMaterial.Unshaded

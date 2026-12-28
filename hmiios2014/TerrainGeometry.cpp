@@ -345,8 +345,8 @@ void TerrainGeometry::submitSeaMesh(const std::shared_ptr<const TerrainMesh>& me
     submitMesh(*m_seaWireGeometry, mesh, {packed.first, wireIndices});
     if (mesh)
         for (auto* geometry : {m_seaGeometry, m_seaWireGeometry})
-            geometry->setBounds(mesh->boundsMinimum() - QVector3D(6, 1, 6),
-                                mesh->boundsMaximum() + QVector3D(6, 1, 6));
+            geometry->setBounds(mesh->boundsMinimum() - QVector3D(6, seaWaveHeightLimit(), 6),
+                                mesh->boundsMaximum() + QVector3D(6, seaWaveHeightLimit(), 6));
 }
 
 QByteArray TerrainGeometry::packWireIndices(const std::shared_ptr<const TerrainMesh>& mesh,
