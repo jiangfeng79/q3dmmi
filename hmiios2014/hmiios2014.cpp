@@ -30,6 +30,7 @@
 #include "liveMarkerLabels.h"
 #include "TerrainFlightTrailGeometry.h"
 #include "TerrainRoadGeometry.h"
+#include "TerrainLandUseGeometry.h"
 #include "SceneGraphMapRenderer.h"
 #include "mrt.h"
 #endif
@@ -67,6 +68,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
+    qmlRegisterType<TerrainLandUseGeometry>("HMIIOS.Terrain", 1, 0, "TerrainLandUseGeometry");
     qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
     m_qmlView->rootContext()->setContextProperty(QStringLiteral("terrain3DAvailable"), true);
 #else

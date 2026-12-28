@@ -24,6 +24,7 @@
     "display": {
         "autoSwing": false,
         "autoZoom": false,
+        "landUsageHiddenTypes": "[]",
         "mapOpMode": 1,
         "mask": "0x000001ffff5c032b",
         "shaderToys": false,

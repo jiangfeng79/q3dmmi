@@ -84,6 +84,13 @@ void onAutoZoomChanged(AppConfig::Data& data)
     // </user-code: AutoZoom>
 }
 
+void onLandUsageHiddenTypesChanged(AppConfig::Data& data)
+{
+    // <user-code: LandUsageHiddenTypes>
+    (void)data;
+    // </user-code: LandUsageHiddenTypes>
+}
+
 void onMapOpModeChanged(AppConfig::Data& data)
 {
     // <user-code: MapOpMode>

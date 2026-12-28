@@ -1,5 +1,10 @@
 #include "AppConfigService.h"
 
+#include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonParseError>
+
 AppConfigService::AppConfigService(QObject* parent) : QObject(parent)
 {
     m_observerId = m_database.addObserver([this](AppConfig::Field, const AppConfig::Data&) {
@@ -57,6 +62,24 @@ QString AppConfigService::value(const QString& group, const QString& name) const
 
 bool AppConfigService::setValue(const QString& group, const QString& name, const QString& value)
 {
+    if (group == QStringLiteral("display") && name == QStringLiteral("landUsageHiddenTypes"))
+    {
+        QJsonParseError error{};
+        const QJsonDocument document = QJsonDocument::fromJson(value.toUtf8(), &error);
+        if (error.error != QJsonParseError::NoError || !document.isArray())
+        {
+            qWarning() << "Land-use filter must be a JSON array of type names";
+            return false;
+        }
+        for (const QJsonValue& type : document.array())
+        {
+            if (!type.isString() || type.toString().trimmed().isEmpty())
+            {
+                qWarning() << "Land-use filter contains an invalid type name";
+                return false;
+            }
+        }
+    }
     for (AppConfig::Field field : AppConfig::fields())
     {
         if (AppConfig::fieldGroup(field) == group && AppConfig::fieldName(field) == name)

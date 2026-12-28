@@ -36,6 +36,15 @@ int main()
     if (!service.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"), QStringLiteral("4"))
         || service.value(QStringLiteral("display"), QStringLiteral("terrainAntialiasing")) != QStringLiteral("4"))
         return 9;
+    const QString landUsageMask = QStringLiteral("[\"forest\",\"residential\"]");
+    if (service.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != QStringLiteral("[]")
+        || !service.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), landUsageMask))
+        return 25;
+    for (const QString& invalid : {QStringLiteral("forest"), QStringLiteral("{}"),
+                                   QStringLiteral("[1]"), QStringLiteral("[\"\"]"), QStringLiteral("[\"  \"]")})
+        if (service.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), invalid)
+            || service.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != landUsageMask)
+            return 26;
 
     const QString outputPath = directory.filePath(QStringLiteral("saved.json"));
     const QVariantMap terrainCamera{
@@ -63,6 +72,8 @@ int main()
     AppConfigService restartedService;
     if (!restartedService.loadFromFile(outputPath))
         return 19;
+    if (restartedService.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != landUsageMask)
+        return 27;
     for (auto field = terrainCamera.cbegin(); field != terrainCamera.cend(); ++field)
         if (restartedService.value(QStringLiteral("terrainCamera"), field.key()).toDouble()
             != field.value().toString().toDouble())
@@ -103,7 +114,8 @@ int main()
     legacy.close();
     AppConfigService legacyService;
     if (!legacyService.loadFromFile(legacy.fileName())
-        || legacyService.value(QStringLiteral("display"), QStringLiteral("terrainWaves")) != QStringLiteral("true"))
+        || legacyService.value(QStringLiteral("display"), QStringLiteral("terrainWaves")) != QStringLiteral("true")
+        || legacyService.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != QStringLiteral("[]"))
         return 17;
     if (legacyService.value(QStringLiteral("terrainCamera"), QStringLiteral("zoomScale")).toDouble() != 1
         || legacyService.value(QStringLiteral("terrainCamera"), QStringLiteral("pitch")).toDouble() != 40

@@ -4,16 +4,23 @@
 #include "CoastalTerrain.h"
 
 #include <QMetaType>
+#include <array>
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <vector>
 
 class TerrainSurfaceIndex;
 class RoadGraph;
 struct BusRoute;
 std::shared_ptr<const TerrainSurfaceIndex> buildTerrainSurfaceIndex(
     const CoastalTerrainMeshes& terrain, const std::atomic<bool>* cancelled = nullptr);
+std::shared_ptr<const TerrainSurfaceIndex> buildTerrainLandSurfaceIndex(
+    const CoastalTerrainMeshes& terrain, const std::atomic<bool>* cancelled = nullptr);
 std::optional<float> terrainSurfaceHeight(const TerrainSurfaceIndex& index, double x, double z);
+std::vector<std::array<QVector3D, 3>> clipTriangleToTerrainLand(
+    const TerrainSurfaceIndex& index, const std::array<QVector3D, 3>& triangle,
+    const std::atomic<bool>* cancelled = nullptr);
 
 struct TerrainRoadSources
 {

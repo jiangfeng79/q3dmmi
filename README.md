@@ -82,6 +82,10 @@ The [3D terrain task plan](3D_TERRAIN_TASKS.md) records the 2D baseline and the
 implementation checkpoints. The viewport renders an acrylic land board and FFT
 water waves, draped roads and railways, HDB buildings,
 live aircraft and buses with labels, a spherical compass, and a wireframe toggle.
+The existing **Land Usage** map filter also shows type-colored polygons draped
+over the land, with a legend and emissive highlights. Use the legend checkboxes to
+show or hide individual land-use types. Choices are saved in the configuration
+database as `display.landUsageHiddenTypes`, a JSON array encoded as a string.
 
 Quick 3D is enabled by default. The repository includes Singapore 3D building
 data at [hmiios2014/hdb3d/hdb.obj](hmiios2014/hdb3d/hdb.obj) and

@@ -16,6 +16,8 @@ list(REMOVE_ITEM PROJECT_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoads.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoadGeometry.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainRoadGeometry.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainLandUseGeometry.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/TerrainLandUseGeometry.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainFlightTrailGeometry.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/TerrainFlightTrailGeometry.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/AircraftGeometry.cpp"
@@ -36,7 +38,7 @@ add_dependencies(HMIIOS generateAppConfig)
 target_include_directories(HMIIOS PRIVATE "${APP_CONFIG_GENERATED_DIR}")
 target_link_libraries(HMIIOS PRIVATE OpenGL::GLU)
 if(HMIIOS_ENABLE_3D_TERRAIN)
-    target_sources(HMIIOS PRIVATE terrain3d.qrc SyntheticTerrain.cpp SyntheticTerrain.h TerrainGeometry.cpp TerrainGeometry.h TerrainBuildingLabelItem.cpp TerrainBuildingLabelItem.h TerrainHdb.cpp TerrainHdb.h CoastalTerrain.cpp CoastalTerrain.h TerrainRoads.cpp TerrainRoads.h TerrainRoadGeometry.cpp TerrainRoadGeometry.h TerrainFlightTrailGeometry.cpp TerrainFlightTrailGeometry.h AircraftGeometry.cpp AircraftGeometry.h ocean_fft/OceanFftTexture.cpp ocean_fft/OceanFftTexture.h ocean_fft/OceanFftMesh.cpp ocean_fft/OceanFftMesh.h)
+    target_sources(HMIIOS PRIVATE terrain3d.qrc SyntheticTerrain.cpp SyntheticTerrain.h TerrainGeometry.cpp TerrainGeometry.h TerrainBuildingLabelItem.cpp TerrainBuildingLabelItem.h TerrainHdb.cpp TerrainHdb.h CoastalTerrain.cpp CoastalTerrain.h TerrainRoads.cpp TerrainRoads.h TerrainRoadGeometry.cpp TerrainRoadGeometry.h TerrainLandUseGeometry.cpp TerrainLandUseGeometry.h TerrainFlightTrailGeometry.cpp TerrainFlightTrailGeometry.h AircraftGeometry.cpp AircraftGeometry.h ocean_fft/OceanFftTexture.cpp ocean_fft/OceanFftTexture.h ocean_fft/OceanFftMesh.cpp ocean_fft/OceanFftMesh.h)
     target_link_libraries(HMIIOS PRIVATE Qt6::Quick3D Qt6::Concurrent Qt6::OpenGL)
     target_compile_definitions(HMIIOS PRIVATE HMIIOS_ENABLE_3D_TERRAIN HMIIOS_DISABLE_RANDOM_TERRAIN)
 endif()

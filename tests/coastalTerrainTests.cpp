@@ -163,6 +163,71 @@ bool testCoastalLakeLevel()
     return true;
 }
 
+bool testLandOverlayClipping()
+{
+    std::vector<TerrainVertex> vertices;
+    for (int z = 0; z < 3; ++z)
+        for (int x = 0; x < 3; ++x)
+            vertices.push_back({QVector3D(x, x == 1 && z == 1 ? 10 : 0, z), QVector3D(0, 1, 0)});
+    std::vector<std::uint32_t> indices;
+    for (int z = 0; z < 2; ++z)
+    {
+        for (int x = 0; x < 2; ++x)
+        {
+            if (x == 1 && z == 1)
+                continue;
+            const std::uint32_t a = z * 3 + x;
+            indices.insert(indices.end(), {a, a + 3, a + 1, a + 1, a + 3, a + 4});
+        }
+    }
+    CoastalTerrainMeshes meshes;
+    meshes.land = std::make_shared<TerrainMesh>(std::move(vertices), std::move(indices));
+    const auto index = buildTerrainLandSurfaceIndex(meshes);
+    const std::array cases{
+        std::pair{std::array{QVector3D(-1, 0, -1), QVector3D(5, 0, -1), QVector3D(-1, 0, 5)}, 3.0},
+        std::pair{std::array{QVector3D(0, 0, 0), QVector3D(1.5, 0, 0), QVector3D(0, 0, 1.5)}, 1.125}};
+    for (const auto& [covering, expectedArea] : cases)
+    {
+        for (bool reverse : {false, true})
+        {
+            auto source = covering;
+            if (reverse)
+                std::swap(source[1], source[2]);
+            const auto clipped = clipTriangleToTerrainLand(*index, source);
+            double totalArea = 0;
+            for (const auto& triangle : clipped)
+            {
+                const auto& a = triangle[0];
+                const auto& b = triangle[1];
+                const auto& c = triangle[2];
+                totalArea += std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
+                                    - (double(b.z()) - a.z()) * (double(c.x()) - a.x())) / 2;
+                const QVector3D center = (a + b + c) / 3;
+                const auto hit = meshes.land->intersectRay({center.x(), 100, center.z()}, {0, -1, 0}, 200, true);
+                if (!hit || std::abs(hit->position.y() - center.y()) > 0.0001)
+                {
+                    qCritical() << "Land-use triangles must follow the terrain surface" << center;
+                    return false;
+                }
+            }
+            if (std::abs(totalArea - expectedArea) > 0.0001)
+            {
+                qCritical() << "Land-use clipping must preserve land coverage and exclude water"
+                            << totalArea << expectedArea;
+                return false;
+            }
+        }
+    }
+    const std::array<QVector3D, 3> water{
+        QVector3D(1.2f, 0, 1.2f), QVector3D(1.8f, 0, 1.2f), QVector3D(1.2f, 0, 1.8f)};
+    if (!clipTriangleToTerrainLand(*index, water).empty())
+    {
+        qCritical() << "Land-use clipping must not fill inland water";
+        return false;
+    }
+    return true;
+}
+
 bool testLandBoard()
 {
     const TerrainContours contours{
@@ -658,7 +723,8 @@ bool testMap()
 int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
-    if (!testCoverage() || !testCoastalLakeLevel() || !testLandBoard() || !testOceanMesh())
+    if (!testCoverage() || !testCoastalLakeLevel() || !testLandOverlayClipping()
+        || !testLandBoard() || !testOceanMesh())
         return 1;
 #ifdef COASTAL_MAP_TEST
     if (app.arguments().contains(QStringLiteral("--map")) && !testMap())

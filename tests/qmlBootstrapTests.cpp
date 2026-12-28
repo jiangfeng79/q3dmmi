@@ -5,6 +5,8 @@
 #include <QGuiApplication>
 #include <QElapsedTimer>
 #include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QMetaObject>
 #include <QMetaProperty>
 #include <QMetaEnum>
@@ -23,6 +25,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSGRendererInterface>
+#include <QSet>
 #include <QSurfaceFormat>
 #include <QTranslator>
 #include <QTemporaryDir>
@@ -51,6 +54,7 @@
 #include "AircraftGeometry.h"
 #include "TerrainFlightTrailGeometry.h"
 #include "TerrainRoadGeometry.h"
+#include "TerrainLandUseGeometry.h"
 #include "TerrainRoads.h"
 #include "busRoute.h"
 #include "roadGraph.h"
@@ -98,7 +102,8 @@ public:
     Q_INVOKABLE bool setValue(const QString& group, const QString& name, const QString& value)
     {
         const QString key = group + QLatin1Char('.') + name;
-        if (!m_values.contains(key))
+        if (!m_values.contains(key)
+            || (m_rejectLandUsageFilter && key == QStringLiteral("display.landUsageHiddenTypes")))
         {
             return false;
         }
@@ -106,11 +111,13 @@ public:
         emit valuesChanged();
         return true;
     }
+    void setRejectLandUsageFilter(bool reject) { m_rejectLandUsageFilter = reject; }
 
 signals:
     void valuesChanged();
 
 private:
+    bool m_rejectLandUsageFilter = false;
     QVariantMap m_values{
         {QStringLiteral("app.language"), QStringLiteral("en")},
         {QStringLiteral("app.theme"), QStringLiteral("dark")},
@@ -118,6 +125,7 @@ private:
         {QStringLiteral("display.terrainAmbientOcclusion"), QStringLiteral("true")},
         {QStringLiteral("display.terrainAntialiasing"), QStringLiteral("0")},
         {QStringLiteral("display.terrainWaves"), QStringLiteral("true")},
+        {QStringLiteral("display.landUsageHiddenTypes"), QStringLiteral("[]")},
         {QStringLiteral("terrainCamera.panX"), QStringLiteral("0")},
         {QStringLiteral("terrainCamera.panY"), QStringLiteral("0")},
         {QStringLiteral("terrainCamera.panZ"), QStringLiteral("0")},
@@ -1282,7 +1290,7 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
                                  {QStringLiteral("nextBus3"), missingBus}};
     map.setDisplayLayer(busMask, false);
     map.setDisplayLayer(labelMask, false);
-    map.setDisplayLayer(1ULL << 6, true);
+    map.setDisplayLayer(1ULL << 5, true);
     buses.setArrivals({service, unavailable});
     QTest::qWait(150);
     const QImage withoutBus = capture();
@@ -2562,6 +2570,113 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
             return 72;
         }
     }
+    const auto reservoirFocus = geometry->flightPosition(1.37, 103.81, 0)
+        .value(QStringLiteral("position")).value<QVector3D>();
+    preview->setProperty("perspective", false);
+    preview->setProperty("panOffset", QVariant::fromValue(reservoirFocus - geometry->terrainCenter()));
+    preview->setProperty("zoomScale", 0.01);
+    preview->setProperty("cameraPitch", 88);
+    preview->setProperty("cameraYaw", 0);
+    auto* waterAnimation = preview->findChild<OceanFftTexture*>(QStringLiteral("waterAnimation"));
+    if (!waterAnimation)
+        return 72;
+    waterAnimation->setRunning(false);
+    QTest::qWait(150);
+    const QImage withoutLandUse = capture();
+    map.setDisplayLayer(1ULL << 6, true);
+    auto* landUse = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
+    if (!landUse || !QTest::qWaitFor([&] {
+            return landUse->generationCount() > 0 || !landUse->errorString().isEmpty();
+        }, 45000) || !landUse->errorString().isEmpty() || landUse->vertexData().isEmpty())
+    {
+        qCritical() << "Bundled land-use data must render on the real terrain"
+                    << (landUse ? landUse->errorString() : QStringLiteral("geometry not found"));
+        return 72;
+    }
+    QTest::qWait(150);
+    const QImage landUseImage = capture();
+    if (withoutLandUse.isNull() || landUseImage.isNull() || withoutLandUse.size() != landUseImage.size())
+    {
+        qCritical() << "Cannot capture the bundled land-use overlay";
+        return 72;
+    }
+    int changedPixels = 0;
+    for (int y = 0; y < landUseImage.height(); ++y)
+        for (int x = 0; x < landUseImage.width(); ++x)
+        {
+            const QColor before = withoutLandUse.pixelColor(x, y);
+            const QColor after = landUseImage.pixelColor(x, y);
+            changedPixels += std::abs(before.red() - after.red()) + std::abs(before.green() - after.green())
+                           + std::abs(before.blue() - after.blue()) > 60;
+        }
+    if (changedPixels < 1000 || (!outputImage.isEmpty() && !landUseImage.save(outputImage)))
+    {
+        qCritical() << "Bundled land-use overlay must change the rendered view" << changedPixels;
+        return 72;
+    }
+    auto* forest = findVisualItem(preview, QStringLiteral("terrainLandUseType_forest"));
+    if (!forest || !forest->property("checked").toBool() || !QMetaObject::invokeMethod(forest, "click"))
+    {
+        qCritical() << "The bundled land-use legend must offer a forest toggle";
+        return 72;
+    }
+    QTest::qWait(150);
+    const QImage withoutForest = capture();
+    if (withoutForest.isNull() || withoutForest.size() != landUseImage.size())
+    {
+        qCritical() << "Cannot capture the filtered land-use overlay";
+        return 72;
+    }
+    int forestPixels = 0;
+    for (int y = 0; y < withoutForest.height(); ++y)
+        for (int x = 0; x < withoutForest.width(); ++x)
+        {
+            const QColor before = landUseImage.pixelColor(x, y);
+            const QColor after = withoutForest.pixelColor(x, y);
+            const int change = std::abs(before.red() - after.red()) + std::abs(before.green() - after.green())
+                             + std::abs(before.blue() - after.blue());
+            forestPixels += change > 60;
+        }
+    const auto waterUnchanged = [&](const QImage& before, const QImage& after) {
+        int waterPixels = 0;
+        int changedWaterPixels = 0;
+        for (int y = 30; y < before.height() - 100; ++y)
+            for (int x = 30; x < before.width() - 200; ++x)
+            {
+                const QColor baseline = withoutLandUse.pixelColor(x, y);
+                if (baseline.green() <= 35 || baseline.blue() <= baseline.green() * 1.2
+                    || baseline.green() <= baseline.red() * 1.5)
+                    continue;
+                const QColor first = before.pixelColor(x, y);
+                const QColor second = after.pixelColor(x, y);
+                const int change = std::abs(first.red() - second.red())
+                                 + std::abs(first.green() - second.green())
+                                 + std::abs(first.blue() - second.blue());
+                ++waterPixels;
+                changedWaterPixels += change > 12;
+            }
+        if (waterPixels < 1000 || changedWaterPixels * 1000 > waterPixels)
+        {
+            qCritical() << "Land-use filtering must not recolor static water"
+                        << waterPixels << changedWaterPixels;
+            return false;
+        }
+        return true;
+    };
+    if (!waterUnchanged(landUseImage, withoutForest))
+        return 72;
+    if (forestPixels < 1000 || !QMetaObject::invokeMethod(forest, "click"))
+    {
+        qCritical() << "The forest toggle must change the bundled map" << forestPixels;
+        return 72;
+    }
+    for (const QVariant& entry : landUse->typeLegend())
+        landUse->setTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), false);
+    QTest::qWait(150);
+    const QImage withoutTypes = capture();
+    if (withoutTypes.isNull() || withoutTypes.size() != landUseImage.size()
+        || !waterUnchanged(landUseImage, withoutTypes))
+        return 72;
     return 0;
 }
 #endif
@@ -3697,7 +3812,7 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
         qCritical() << "Unable to build the route test road network";
         return false;
     }
-    map.setDisplayMask(water | (1ULL << 6));
+    map.setDisplayMask(water | (1ULL << 50));
     buses.setRoutes({
         QVariantMap{{QStringLiteral("serviceNo"), QStringLiteral("10")},
                     {QStringLiteral("direction"), 1}, {QStringLiteral("stops"), qmlStops}},
@@ -3986,6 +4101,7 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
+    qmlRegisterType<TerrainLandUseGeometry>("HMIIOS.Terrain", 1, 0, "TerrainLandUseGeometry");
     qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
     QQmlEngine engine;
     TestController controller;
@@ -4413,6 +4529,349 @@ static int testOceanFft()
     object.reset();
     return 0;
 }
+
+static int testTerrainLandUse()
+{
+    qmlRegisterType<TerrainGeometry>("HMIIOS.Terrain", 1, 0, "TerrainGeometry");
+    qmlRegisterType<TerrainLandUseGeometry>("HMIIOS.Terrain", 1, 0, "TerrainLandUseGeometry");
+    qmlRegisterType<TerrainBuildingLabelItem>("HMIIOS.Terrain", 1, 0, "TerrainBuildingLabelItem");
+    qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
+    qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
+    qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
+    qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
+
+    QQmlEngine engine;
+    TestController controller;
+    TestConfigService config;
+    TestBusService buses;
+    TestFlightService flights;
+    MapViewModel map;
+    if (!config.setValue(QStringLiteral("display"), QStringLiteral("terrainWaves"), QStringLiteral("false")))
+        return 1;
+    map.setDisplayLayer(1ULL << 6, true);
+    map.setDisplayLayer(1ULL << 7, true);
+    engine.rootContext()->setContextProperty(QStringLiteral("controller"), &controller);
+    engine.rootContext()->setContextProperty(QStringLiteral("appConfig"), &config);
+    engine.rootContext()->setContextProperty(QStringLiteral("busInfo"), &buses);
+    engine.rootContext()->setContextProperty(QStringLiteral("flightTracking"), &flights);
+    engine.rootContext()->setContextProperty(QStringLiteral("mapViewModel"), &map);
+
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qml3d/TerrainPreview.qml")));
+    std::unique_ptr<QObject> preview(component.create());
+    if (!preview)
+    {
+        qCritical() << "Cannot create terrain land-use preview:" << component.errors();
+        return 1;
+    }
+    auto* previewItem = qobject_cast<QQuickItem*>(preview.get());
+    if (!previewItem)
+        return 1;
+    previewItem->setSize(QSizeF(800, 160));
+
+    auto* geometry = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
+    auto* terrain = preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry"));
+    auto* model = preview->findChild<QObject*>(QStringLiteral("terrainLandUseModel"));
+    auto* material = preview->findChild<QObject*>(QStringLiteral("terrainLandUseMaterial"));
+    auto* environment = preview->findChild<QObject*>(QStringLiteral("terrainSceneEnvironment"));
+    if (!geometry || !terrain || !model || !material || !environment)
+    {
+        qCritical() << "Terrain land-use QML objects missing:"
+                    << bool(geometry) << bool(terrain) << bool(model) << bool(material) << bool(environment);
+        return 1;
+    }
+    if (!QTest::qWaitFor([&] {
+            return geometry->generationCount() > 0 || !geometry->errorString().isEmpty();
+        }, 45000))
+    {
+        qCritical() << "Land-use mesh generation did not finish";
+        return 1;
+    }
+    if (!geometry->errorString().isEmpty())
+    {
+        qCritical() << "Land-use mesh generation failed:" << geometry->errorString();
+        return 1;
+    }
+    if (geometry->featureCount() <= 0 || geometry->vertexData().isEmpty()
+        || geometry->vertexData().size() % geometry->stride() != 0
+        || geometry->typeLegend().size() < 2
+        || !material->property("vertexColorsEnabled").toBool()
+        || material->property("emissiveFactor").value<QVector3D>().x() <= 1.0f
+        || !model->property("visible").toBool())
+    {
+        qCritical() << "Land-use polygons need visible, type-colored, emissive geometry"
+                    << geometry->featureCount() << geometry->typeLegend().size();
+        return 1;
+    }
+
+    QSet<QRgb> legendColors;
+    for (const QVariant& entry : geometry->typeLegend())
+        legendColors.insert(entry.toMap().value(QStringLiteral("color")).value<QColor>().rgb());
+    if (legendColors.size() != geometry->typeLegend().size())
+    {
+        qCritical() << "Each land-use type must have a distinct legend color";
+        return 1;
+    }
+
+    auto* legendScrollView = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegendScrollView"));
+    auto* legendItems = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegendItems"));
+    auto* legendScrollBar = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegendScrollBar"));
+    auto* legendList = legendScrollView
+        ? qobject_cast<QQuickItem*>(legendScrollView->property("contentItem").value<QObject*>()) : nullptr;
+    auto* legendDown = legendScrollBar
+        ? findVisualItem(legendScrollBar, QStringLiteral("scrollBarIncreaseButton")) : nullptr;
+    QObject* legendThumb = legendScrollBar ? legendScrollBar->property("contentItem").value<QObject*>() : nullptr;
+    QObject* legendTrack = legendScrollBar ? legendScrollBar->property("background").value<QObject*>() : nullptr;
+    QObject* legendTheme = legendScrollBar ? legendScrollBar->property("theme").value<QObject*>() : nullptr;
+    if (legendItems)
+        QMetaObject::invokeMethod(legendItems, "forceLayout");
+    const bool scrollbarReady = QTest::qWaitFor([&] {
+        return legendScrollBar && legendScrollBar->isVisible() && legendDown && legendDown->isEnabled();
+    }, 2000);
+    if (!legendList || !legendItems || !scrollbarReady || !legendThumb || !legendTrack || !legendTheme
+        || legendThumb->property("color").value<QColor>() != legendTheme->property("scrollbarThumbColor").value<QColor>()
+        || legendTrack->property("color").value<QColor>() != legendTheme->property("panelColor").value<QColor>()
+        || legendItems->width() > legendScrollBar->mapToItem(legendItems, QPointF()).x() + 0.5
+        || !QMetaObject::invokeMethod(legendDown, "clicked"))
+    {
+        qCritical() << "Land-use legend must use the themed, scrollable scrollbar"
+                    << bool(legendList) << bool(legendScrollBar)
+                    << (legendScrollBar && legendScrollBar->isVisible()) << bool(legendDown)
+                    << (legendDown && legendDown->isEnabled()) << bool(legendThumb) << bool(legendTheme)
+                    << (legendList ? legendList->property("contentHeight") : QVariant())
+                    << (legendList ? legendList->height() : -1) << geometry->typeLegend().size();
+        return 1;
+    }
+    QCoreApplication::processEvents();
+    if (legendList->property("contentY").toReal() <= 0)
+        return 1;
+    QColor previousThumb = legendThumb->property("color").value<QColor>();
+    for (const QString& theme : {QStringLiteral("light"), QStringLiteral("highContrast")})
+    {
+        if (!config.setValue(QStringLiteral("app"), QStringLiteral("theme"), theme))
+            return 1;
+        QCoreApplication::processEvents();
+        const QColor thumb = legendThumb->property("color").value<QColor>();
+        if (thumb == previousThumb || thumb != legendTheme->property("scrollbarThumbColor").value<QColor>()
+            || legendTrack->property("color").value<QColor>() != legendTheme->property("panelColor").value<QColor>())
+        {
+            qCritical() << "Land-use legend scrollbar must follow theme changes" << theme;
+            return 1;
+        }
+        previousThumb = thumb;
+    }
+
+    const QByteArray vertexData = geometry->vertexData();
+    const int stride = geometry->stride();
+    const qsizetype triangleBytes = 3 * stride;
+    const qsizetype triangleCount = vertexData.size() / triangleBytes;
+    const qsizetype sampleStep = std::max<qsizetype>(1, triangleCount / 128);
+    for (qsizetype triangle = 0; triangle < triangleCount; triangle += sampleStep)
+    {
+        const qsizetype offset = triangle * triangleBytes;
+        float vertices[3][3];
+        for (int corner = 0; corner < 3; ++corner)
+            std::memcpy(vertices[corner], vertexData.constData() + offset + corner * stride, 3 * sizeof(float));
+        const QVector3D center((vertices[0][0] + vertices[1][0] + vertices[2][0]) / 3,
+                               (vertices[0][1] + vertices[1][1] + vertices[2][1]) / 3,
+                               (vertices[0][2] + vertices[1][2] + vertices[2][2]) / 3);
+        const auto hit = terrain->pickRay({center.x(), 100000, center.z()}, {0, -1, 0}, 200000, false);
+        if (!hit.value(QStringLiteral("hit")).toBool()
+            || hit.value(QStringLiteral("surface")).toString() != QStringLiteral("land")
+            || std::abs(center.y() - hit.value(QStringLiteral("worldPosition")).value<QVector3D>().y() - 0.6f) > 0.1f)
+        {
+            qCritical() << "Sampled land-use triangles must follow the land surface" << center << hit;
+            return 1;
+        }
+    }
+
+    QQmlListReference effects(environment, "effects");
+    if (effects.count() != 0)
+    {
+        qCritical() << "Land-use highlighting must not add scene-wide effects";
+        return 1;
+    }
+
+    const QVariantList legend = geometry->typeLegend();
+    const QString selectedType = legend.first().toMap().value(QStringLiteral("type")).toString();
+    const QColor selectedColor = legend.first().toMap().value(QStringLiteral("color")).value<QColor>();
+    auto* selectedCheckBox = findVisualItem(previewItem, QStringLiteral("terrainLandUseType_") + selectedType);
+    const QByteArray allIndices = geometry->indexData();
+    const int initialGenerationCount = geometry->generationCount();
+    const auto countSelectedIndices = [&](const QByteArray& indices) {
+        qsizetype count = 0;
+        if (indices.size() % sizeof(quint32) != 0)
+            return qsizetype(-1);
+        for (qsizetype offset = 0; offset < indices.size(); offset += sizeof(quint32))
+        {
+            quint32 index;
+            std::memcpy(&index, indices.constData() + offset, sizeof(index));
+            const qsizetype vertexOffset = qsizetype(index) * stride;
+            if (vertexOffset + stride > vertexData.size())
+                return qsizetype(-1);
+            float color[3];
+            std::memcpy(color, vertexData.constData() + vertexOffset + 6 * sizeof(float), sizeof(color));
+            if (QColor::fromRgbF(color[0], color[1], color[2]).rgb() == selectedColor.rgb())
+                ++count;
+        }
+        return count;
+    };
+    const qsizetype selectedIndexCount = countSelectedIndices(allIndices);
+    if (!selectedCheckBox || !selectedCheckBox->property("checked").toBool()
+        || selectedIndexCount <= 0 || !QMetaObject::invokeMethod(selectedCheckBox, "click"))
+    {
+        qCritical() << "Land-use legend must provide checked type controls" << selectedType;
+        return 1;
+    }
+    QCoreApplication::processEvents();
+    const QByteArray filteredIndices = geometry->indexData();
+    if (selectedCheckBox->property("checked").toBool()
+        || !geometry->hiddenTypes().contains(selectedType)
+        || geometry->generationCount() != initialGenerationCount
+        || filteredIndices.size() != allIndices.size() - selectedIndexCount * sizeof(quint32)
+        || countSelectedIndices(filteredIndices) != 0 || !model->property("visible").toBool()
+        || QJsonDocument::fromJson(config.values().value(QStringLiteral("display.landUsageHiddenTypes"))
+                                       .toString().toUtf8()).array() != QJsonArray{selectedType})
+    {
+        qCritical() << "Disabling a land-use type must remove only its triangles" << selectedType;
+        return 1;
+    }
+
+    config.setRejectLandUsageFilter(true);
+    if (!QMetaObject::invokeMethod(selectedCheckBox, "click"))
+        return 1;
+    QCoreApplication::processEvents();
+    if (selectedCheckBox->property("checked").toBool() || geometry->indexData() != filteredIndices
+        || !controller.statusMessage().contains(QStringLiteral("Unable to save")))
+    {
+        qCritical() << "Rejected land-use changes must restore the checkbox and geometry";
+        return 1;
+    }
+    config.setRejectLandUsageFilter(false);
+
+    const QString unknownType = QStringLiteral("unavailable test type");
+    const QString externalMask = QString::fromUtf8(QJsonDocument(QJsonArray{unknownType})
+                                                       .toJson(QJsonDocument::Compact));
+    if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), externalMask)
+        || !geometry->hiddenTypes().contains(unknownType)
+        || geometry->generationCount() != initialGenerationCount
+        || !selectedCheckBox->property("checked").toBool() || geometry->indexData() != allIndices
+        || !QMetaObject::invokeMethod(selectedCheckBox, "click"))
+        return 1;
+    QCoreApplication::processEvents();
+    const QJsonArray updatedMask = QJsonDocument::fromJson(
+        config.values().value(QStringLiteral("display.landUsageHiddenTypes")).toString().toUtf8()).array();
+    if (selectedCheckBox->property("checked").toBool()
+        || !geometry->hiddenTypes().contains(selectedType) || !geometry->hiddenTypes().contains(unknownType)
+        || updatedMask.size() != 2 || !updatedMask.contains(selectedType) || !updatedMask.contains(unknownType))
+    {
+        qCritical() << "External land-use configuration and unknown types must be preserved";
+        return 1;
+    }
+
+    for (const QVariant& entry : legend)
+        geometry->setTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), false);
+    QCoreApplication::processEvents();
+    auto* legendItem = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegend"));
+    if (!legendItem || !legendItem->isVisible() || !geometry->vertexData().isEmpty()
+        || !geometry->indexData().isEmpty() || geometry->visibleVertexCount() != 0
+        || model->property("visible").toBool() || effects.count() != 0)
+    {
+        qCritical() << "The legend must remain available when every land-use type is hidden";
+        return 1;
+    }
+    if (!QMetaObject::invokeMethod(selectedCheckBox, "click"))
+        return 1;
+    QCoreApplication::processEvents();
+    if (!selectedCheckBox->property("checked").toBool()
+        || geometry->visibleVertexCount() != selectedIndexCount
+        || countSelectedIndices(geometry->indexData()) != selectedIndexCount
+        || !model->property("visible").toBool() || effects.count() != 0)
+    {
+        qCritical() << "Re-enabling a land-use type must restore its triangles" << selectedType;
+        return 1;
+    }
+    for (const QVariant& entry : legend)
+        geometry->setTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), true);
+    if (geometry->indexData() != allIndices || geometry->generationCount() != initialGenerationCount)
+    {
+        qCritical() << "Restoring land-use types must not regenerate or change the mesh";
+        return 1;
+    }
+
+    if (!QMetaObject::invokeMethod(selectedCheckBox, "click"))
+        return 1;
+    map.setDisplayLayer(1ULL << 6, false);
+    map.setDisplayLayer(1ULL << 7, false);
+    QCoreApplication::processEvents();
+    if (model->property("visible").toBool() || effects.count() != 0)
+    {
+        qCritical() << "Disabling the Land Usage filter must hide polygons";
+        return 1;
+    }
+    map.setDisplayLayer(1ULL << 6, true);
+    QCoreApplication::processEvents();
+    if (selectedCheckBox->property("checked").toBool() || !geometry->hiddenTypes().contains(selectedType)
+        || geometry->generationCount() != initialGenerationCount || !model->property("visible").toBool())
+    {
+        qCritical() << "Land-use type choices must survive toggling the layer";
+        return 1;
+    }
+
+    preview.reset(component.create());
+    if (!preview)
+        return 1;
+    previewItem = qobject_cast<QQuickItem*>(preview.get());
+    geometry = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
+    model = preview->findChild<QObject*>(QStringLiteral("terrainLandUseModel"));
+    if (!previewItem || !geometry || !model
+        || !geometry->hiddenTypes().contains(selectedType) || !geometry->hiddenTypes().contains(unknownType))
+    {
+        qCritical() << "Land-use selections must be restored before mesh generation";
+        return 1;
+    }
+    previewItem->setSize(QSizeF(800, 160));
+    if (!QTest::qWaitFor([&] { return geometry->generationCount() > 0 || !geometry->errorString().isEmpty(); }, 45000)
+        || !geometry->errorString().isEmpty())
+        return 1;
+    selectedCheckBox = findVisualItem(previewItem, QStringLiteral("terrainLandUseType_") + selectedType);
+    if (!selectedCheckBox || selectedCheckBox->property("checked").toBool()
+        || geometry->indexData() != filteredIndices)
+    {
+        qCritical() << "Recreated land-use previews must apply saved selections";
+        return 1;
+    }
+    QJsonArray allHidden{unknownType};
+    for (const QVariant& entry : legend)
+        allHidden.append(entry.toMap().value(QStringLiteral("type")).toString());
+    if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"),
+                         QString::fromUtf8(QJsonDocument(allHidden).toJson(QJsonDocument::Compact)))
+        || !geometry->indexData().isEmpty() || model->property("visible").toBool())
+    {
+        qCritical() << "External configuration must allow hiding all land-use types";
+        return 1;
+    }
+    preview.reset(component.create());
+    if (!preview)
+        return 1;
+    geometry = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
+    model = preview->findChild<QObject*>(QStringLiteral("terrainLandUseModel"));
+    if (!geometry || !model
+        || !QTest::qWaitFor([&] { return geometry->generationCount() > 0 || !geometry->errorString().isEmpty(); }, 45000)
+        || !geometry->errorString().isEmpty() || !geometry->indexData().isEmpty()
+        || model->property("visible").toBool() || !geometry->hiddenTypes().contains(unknownType))
+    {
+        qCritical() << "Recreated land-use previews must restore an all-hidden filter";
+        return 1;
+    }
+    if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), QStringLiteral("[1]"))
+        || !geometry->hiddenTypes().isEmpty() || !model->property("visible").toBool()
+        || !controller.statusMessage().contains(QStringLiteral("Invalid saved land-use filter")))
+    {
+        qCritical() << "Invalid saved land-use filters must be reported and shown unfiltered";
+        return 1;
+    }
+    return 0;
+}
 #endif
 
 static int runBootstrapTests(int argc, char* argv[])
@@ -4435,6 +4894,8 @@ static int runBootstrapTests(int argc, char* argv[])
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     if (arguments.contains(QStringLiteral("--ocean-fft")))
         return testOceanFft();
+    if (arguments.contains(QStringLiteral("--terrain-land-use")))
+        return testTerrainLandUse();
     if (arguments.contains(QStringLiteral("--hdb-streaming")))
         return testHdbStreaming(false, false);
     if (arguments.contains(QStringLiteral("--hdb-streaming-invalid")))
@@ -4506,6 +4967,7 @@ static int runBootstrapTests(int argc, char* argv[])
     qmlRegisterType<OceanFftTexture>("HMIIOS.Terrain", 1, 0, "OceanFftTexture");
     qmlRegisterType<AircraftGeometry>("HMIIOS.Terrain", 1, 0, "AircraftGeometry");
     qmlRegisterType<TerrainRoadGeometry>("HMIIOS.Terrain", 1, 0, "TerrainRoadGeometry");
+    qmlRegisterType<TerrainLandUseGeometry>("HMIIOS.Terrain", 1, 0, "TerrainLandUseGeometry");
     qmlRegisterType<TerrainFlightTrailGeometry>("HMIIOS.Terrain", 1, 0, "TerrainFlightTrailGeometry");
     engine.rootContext()->setContextProperty(QStringLiteral("terrain3DAvailable"), true);
     if (terrainTest && !testTerrainCameraPersistence(engine, config))

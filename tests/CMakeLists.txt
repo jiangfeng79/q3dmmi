@@ -194,6 +194,8 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoads.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainLandUseGeometry.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainLandUseGeometry.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/busLayerParser.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/roadGraph.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/shpReader.cpp"
@@ -220,9 +222,19 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
     add_test(NAME hdbStreamingErrorTests COMMAND qmlBootstrapTests --hdb-streaming-invalid)
     add_test(NAME hdbStreamingCloseTests COMMAND qmlBootstrapTests --hdb-streaming-close)
     add_test(NAME terrainBusRouteTests COMMAND qmlBootstrapTests --terrain-bus-routes)
+    add_test(NAME terrainLandUseTests COMMAND qmlBootstrapTests --terrain-land-use)
     set_tests_properties(hdbStreamingTests hdbStreamingErrorTests hdbStreamingCloseTests terrainBusRouteTests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 60)
+    if(SHAPELIB_FOUND)
+        set_tests_properties(terrainLandUseTests PROPERTIES
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/hmiios2014"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
+            SKIP_RETURN_CODE 77
+            TIMEOUT 90)
+    else()
+        set_tests_properties(terrainLandUseTests PROPERTIES DISABLED TRUE)
+    endif()
     add_test(NAME terrainPreviewRenderTests COMMAND qmlBootstrapTests --terrain-preview)
     add_test(NAME terrainPreviewHiDpiRenderTests COMMAND qmlBootstrapTests --terrain-preview)
     set_tests_properties(terrainPreviewRenderTests PROPERTIES

@@ -1,8 +1,11 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick3D
 import QtQuick3D.Effects
 import HMIIOS.Terrain 1.0
+import "../qml"
+import "../qml/components"
 
 Item {
     id: root
@@ -18,6 +21,10 @@ Item {
     property real inlandWaterOpacity: 0.78
     property var pickedLocation: null
     property bool cameraConfigReady: false
+    Theme {
+        id: terrainTheme
+        currentTheme: String(appConfig.values["app.theme"] || "dark")
+    }
     Fxaa {
         id: terrainFxaa
         objectName: "terrainFxaa"
@@ -51,7 +58,38 @@ Item {
             controller.setStatusMessage(qsTr("Unable to save the 3D camera position"))
         }
     }
+    function configuredLandUseHiddenTypes() {
+        const value = appConfig.values["display.landUsageHiddenTypes"]
+        try {
+            const types = JSON.parse(value)
+            if (!Array.isArray(types) || types.some(type => typeof type !== "string" || type.trim().length === 0))
+                throw new Error("expected an array of nonempty type names")
+            return types
+        } catch (error) {
+            console.warn("Invalid saved land-use filter:", error)
+            controller.setStatusMessage(qsTr("Invalid saved land-use filter; all types are shown"))
+            return []
+        }
+    }
+
+    function saveLandUseTypeVisibility(type, visible) {
+        const hidden = []
+        for (const existing of landUseGeometry.hiddenTypes) {
+            if (existing !== type)
+                hidden.push(existing)
+        }
+        if (!visible)
+            hidden.push(type)
+        hidden.sort()
+        if (!appConfig.setValue("display", "landUsageHiddenTypes", JSON.stringify(hidden))) {
+            console.warn("Unable to save land-use filter")
+            controller.setStatusMessage(qsTr("Unable to save the land-use filter"))
+            return false
+        }
+        return true
+    }
     readonly property bool buildingsEnabled: (mapViewModel.displayMask & 1024) !== 0
+    readonly property bool landUsageEnabled: Math.floor(mapViewModel.displayMask / 64) % 2 !== 0
     // JavaScript bitwise operators truncate the 64-bit display mask.
     readonly property bool busTracksEnabled: Math.floor(mapViewModel.displayMask / 274877906944) % 2 !== 0
     readonly property bool busLabelsEnabled: Math.floor(mapViewModel.displayMask / 549755813888) % 2 !== 0
@@ -453,6 +491,33 @@ Item {
                 cullMode: Material.NoCulling
             }
         }
+        Model {
+            id: landUseModel
+            objectName: "terrainLandUseModel"
+            visible: root.landUsageEnabled && !landUseGeometry.busy && terrain.generationCount > 0
+                     && landUseGeometry.visibleVertexCount > 0
+            geometry: TerrainLandUseGeometry {
+                id: landUseGeometry
+                objectName: "terrainLandUseGeometry"
+                terrain: root.terrainGeometry
+                enabled: root.landUsageEnabled
+                hiddenTypes: root.configuredLandUseHiddenTypes()
+                onErrorChanged: {
+                    if (errorString.length > 0)
+                        root.terrainError(errorString)
+                }
+            }
+            materials: PrincipledMaterial {
+                objectName: "terrainLandUseMaterial"
+                baseColor: Qt.rgba(1, 1, 1, 0.82)
+                vertexColorsEnabled: true
+                emissiveFactor: Qt.vector3d(2.4, 2.4, 2.4)
+                lighting: PrincipledMaterial.NoLighting
+                alphaMode: PrincipledMaterial.Blend
+                cullMode: Material.NoCulling
+                roughness: 1
+            }
+        }
         Repeater3D {
             model: terrain.landPatches
             delegate: Model {
@@ -851,6 +916,120 @@ Item {
         yaw: root.cameraYaw
         pitch: root.cameraPitch
         visible: sceneView.width >= width && sceneView.height >= height
+    }
+
+    Rectangle {
+        id: landUseLegend
+        objectName: "terrainLandUseLegend"
+        visible: root.landUsageEnabled && !landUseGeometry.busy && landUseGeometry.typeLegend.length > 0
+                 && sceneView.width > 330 && sceneView.height > 150
+        anchors.top: compass.bottom
+        anchors.right: sceneView.right
+        anchors.topMargin: 8
+        anchors.rightMargin: 12
+        width: 176
+        height: Math.min(250, Math.max(100, sceneView.height - compass.height - 110))
+        color: "#d90b1728"
+        radius: 5
+        border.color: "#805b8def"
+        clip: true
+
+        Column {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 5
+
+            Label {
+                text: qsTr("Land Usage")
+                color: "#e6edf3"
+                font.bold: true
+            }
+
+            ScrollView {
+                id: landUseLegendScrollView
+                objectName: "terrainLandUseLegendScrollView"
+                width: parent.width
+                height: parent.height - 25
+                clip: true
+                contentWidth: availableWidth
+                contentHeight: landUseLegendItems.implicitHeight
+                rightPadding: landUseLegendScrollBar.visible ? landUseLegendScrollBar.width : 0
+
+                Column {
+                    id: landUseLegendItems
+                    objectName: "terrainLandUseLegendItems"
+                    width: landUseLegendScrollView.availableWidth
+                    spacing: 3
+
+                    Repeater {
+                        model: landUseGeometry.typeLegend
+                        delegate: Basic.CheckBox {
+                            required property var modelData
+                            objectName: "terrainLandUseType_" + modelData.type
+                            width: landUseLegendItems.width
+                            height: 20
+                            padding: 0
+                            text: modelData.type
+                            checked: landUseGeometry.hiddenTypes.indexOf(modelData.type) === -1
+                            onToggled: {
+                                if (!root.saveLandUseTypeVisibility(modelData.type, checked))
+                                    checked = Qt.binding(() => landUseGeometry.hiddenTypes.indexOf(modelData.type) === -1)
+                            }
+
+                            indicator: Rectangle {
+                                width: 14
+                                height: 14
+                                y: (parent.height - height) / 2
+                                radius: 2
+                                color: parent.checked ? terrainTheme.highlightColor : "transparent"
+                                border.color: "#e6edf3"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\u2713"
+                                    visible: parent.parent.checked
+                                    color: terrainTheme.highlightedTextColor
+                                    font.pixelSize: 12
+                                }
+                            }
+                            contentItem: Row {
+                                leftPadding: 20
+                                spacing: 6
+                                Rectangle {
+                                    width: 10
+                                    height: 10
+                                    radius: 2
+                                    color: modelData.color
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: modelData.type
+                                    color: "#e6edf3"
+                                    font.pixelSize: 11
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ScrollBar.vertical: ThemedScrollBar {
+                    id: landUseLegendScrollBar
+                    objectName: "terrainLandUseLegendScrollBar"
+                    theme: terrainTheme
+                    flickable: landUseLegendScrollView.contentItem
+                    scrollStep: 26
+                    policy: flickable.contentHeight > flickable.height
+                            ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+
+                    background: Rectangle {
+                        color: terrainTheme.panelColor
+                        radius: 3
+                    }
+                }
+            }
+        }
     }
 
     Rectangle {
