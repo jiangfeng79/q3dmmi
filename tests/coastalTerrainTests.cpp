@@ -1,11 +1,11 @@
+#include <QCoreApplication>
+#include <QDebug>
+#include <QElapsedTimer>
+
 #include "CoastalTerrain.h"
 #include "TerrainRoads.h"
 #include "ocean_fft/OceanFftMesh.h"
 #include "polygonTessellator.h"
-
-#include <QCoreApplication>
-#include <QDebug>
-#include <QElapsedTimer>
 
 #ifdef COASTAL_MAP_TEST
 #include "layerParser.h"
@@ -41,7 +41,7 @@ double area(const TerrainMesh& mesh)
         const auto& b = mesh.vertices()[mesh.indices()[i + 1]].position;
         const auto& c = mesh.vertices()[mesh.indices()[i + 2]].position;
         const double face = (static_cast<double>(b.x()) - a.x()) * (static_cast<double>(c.z()) - a.z())
-            - (static_cast<double>(b.z()) - a.z()) * (static_cast<double>(c.x()) - a.x());
+                            - (static_cast<double>(b.z()) - a.z()) * (static_cast<double>(c.x()) - a.x());
         if (!(face < 0))
             throw std::runtime_error("Clipped triangles must face upward");
         sum -= face / 2;
@@ -68,8 +68,7 @@ double pathArea(const QPainterPath& path)
         const auto& a = triangles[i];
         const auto& b = triangles[i + 1];
         const auto& c = triangles[i + 2];
-        sum += std::abs((double(b.x) - a.x) * (double(c.y) - a.y)
-                     - (double(b.y) - a.y) * (double(c.x) - a.x)) / 2;
+        sum += std::abs((double(b.x) - a.x) * (double(c.y) - a.y) - (double(b.y) - a.y) * (double(c.x) - a.x)) / 2;
     }
     return sum;
 }
@@ -77,14 +76,16 @@ double pathArea(const QPainterPath& path)
 bool testLandNormals(const TerrainMesh& mesh, const TerrainParameters& parameters)
 {
     const double maximumHeight = double(parameters.maximumElevationMetres) * parameters.verticalExaggeration;
-    const double minimumNormalY = 1 / std::hypot(maximumHeight * (parameters.columns - 1) / parameters.mapBounds.width(),
-        1.0, maximumHeight * (parameters.rows - 1) / parameters.mapBounds.height());
+    const double minimumNormalY =
+        1
+        / std::hypot(maximumHeight * (parameters.columns - 1) / parameters.mapBounds.width(), 1.0,
+                     maximumHeight * (parameters.rows - 1) / parameters.mapBounds.height());
     for (const auto& vertex : mesh.vertices())
     {
         if (vertex.normal.y() < minimumNormalY - 0.00001)
         {
-            qCritical() << "Land shading must not amplify slopes below the mesh resolution"
-                        << vertex.position << vertex.normal << minimumNormalY;
+            qCritical() << "Land shading must not amplify slopes below the mesh resolution" << vertex.position
+                        << vertex.normal << minimumNormalY;
             return false;
         }
     }
@@ -101,7 +102,10 @@ bool testCellSeams(const TerrainMesh& mesh)
             const auto b = mesh.indices()[i + (j + 1) % 3];
             ++counts[std::minmax(a, b)];
         }
-    struct Edge { double first, last, firstHeight, lastHeight; };
+    struct Edge
+    {
+        double first, last, firstHeight, lastHeight;
+    };
     std::map<std::pair<int, float>, std::vector<Edge>> lines;
     for (const auto& [indices, count] : counts)
     {
@@ -133,12 +137,13 @@ bool testCellSeams(const TerrainMesh& mesh)
                 for (const double coordinate : {first, last})
                 {
                     const auto height = [&](const Edge& edge) {
-                        return std::lerp(edge.firstHeight, edge.lastHeight, (coordinate - edge.first) / (edge.last - edge.first));
+                        return std::lerp(edge.firstHeight, edge.lastHeight,
+                                         (coordinate - edge.first) / (edge.last - edge.first));
                     };
                     if (std::abs(height(edges[i]) - height(edges[j])) > 0.01)
                     {
-                        qCritical() << "Adjacent terrain cell edges must meet without vertical cracks"
-                                    << line.first << line.second << coordinate << height(edges[i]) << height(edges[j]);
+                        qCritical() << "Adjacent terrain cell edges must meet without vertical cracks" << line.first
+                                    << line.second << coordinate << height(edges[i]) << height(edges[j]);
                         return false;
                     }
                 }
@@ -149,10 +154,8 @@ bool testCellSeams(const TerrainMesh& mesh)
 
 bool testCoastalLakeLevel()
 {
-    const TerrainContours contours{
-        polygons({{{0,0,0},{4000,0,0},{4000,4000,0},{0,4000,0}}}),
-        polygons({}),
-        polygons({{{10,1000,0},{20,1000,0},{20,1500,0},{10,1500,0}}})};
+    const TerrainContours contours{polygons({{{0, 0, 0}, {4000, 0, 0}, {4000, 4000, 0}, {0, 4000, 0}}}), polygons({}),
+                                   polygons({{{10, 1000, 0}, {20, 1000, 0}, {20, 1500, 0}, {10, 1500, 0}}})};
     CoastalTerrain terrain(TerrainParameters{}, contours);
     if (terrain.lakes().size() != 1 || terrain.lakes()[0].elevation > 0.02
         || terrain.elevationAt(10, 1200) != terrain.lakes()[0].elevation)
@@ -201,7 +204,8 @@ bool testLandOverlayClipping()
                 const auto& b = triangle[1];
                 const auto& c = triangle[2];
                 totalArea += std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
-                                    - (double(b.z()) - a.z()) * (double(c.x()) - a.x())) / 2;
+                                      - (double(b.z()) - a.z()) * (double(c.x()) - a.x()))
+                             / 2;
                 const QVector3D center = (a + b + c) / 3;
                 const auto hit = meshes.land->intersectRay({center.x(), 100, center.z()}, {0, -1, 0}, 200, true);
                 if (!hit || std::abs(hit->position.y() - center.y()) > 0.0001)
@@ -212,14 +216,13 @@ bool testLandOverlayClipping()
             }
             if (std::abs(totalArea - expectedArea) > 0.0001)
             {
-                qCritical() << "Land-use clipping must preserve land coverage and exclude water"
-                            << totalArea << expectedArea;
+                qCritical() << "Land-use clipping must preserve land coverage and exclude water" << totalArea
+                            << expectedArea;
                 return false;
             }
         }
     }
-    const std::array<QVector3D, 3> water{
-        QVector3D(1.2f, 0, 1.2f), QVector3D(1.8f, 0, 1.2f), QVector3D(1.2f, 0, 1.8f)};
+    const std::array<QVector3D, 3> water{QVector3D(1.2f, 0, 1.2f), QVector3D(1.8f, 0, 1.2f), QVector3D(1.2f, 0, 1.8f)};
     if (!clipTriangleToTerrainLand(*index, water).empty())
     {
         qCritical() << "Land-use clipping must not fill inland water";
@@ -230,11 +233,10 @@ bool testLandOverlayClipping()
 
 bool testLandBoard()
 {
-    const TerrainContours contours{
-        polygons({{{0,0,0},{4000,0,0},{4000,4000,0},{0,4000,0}},
-                  {{5000,0,0},{5100,0,0},{5100,100,0},{5000,100,0}}}),
-        polygons({}),
-        polygons({{{1000,1000,0},{2000,1000,0},{2000,2000,0},{1000,2000,0}}})};
+    const TerrainContours contours{polygons({{{0, 0, 0}, {4000, 0, 0}, {4000, 4000, 0}, {0, 4000, 0}},
+                                             {{5000, 0, 0}, {5100, 0, 0}, {5100, 100, 0}, {5000, 100, 0}}}),
+                                   polygons({}),
+                                   polygons({{{1000, 1000, 0}, {2000, 1000, 0}, {2000, 2000, 0}, {1000, 2000, 0}}})};
     TerrainParameters parameters;
     parameters.columns = parameters.rows = 17;
     parameters.maximumElevationMetres = 0;
@@ -254,8 +256,7 @@ bool testLandBoard()
         }
         batchArea += area(*batch);
     }
-    if (batches.size() < 2 || std::abs(batchArea - area(*board.land)) > 1
-        || area(*batches.front()) >= area(*board.land)
+    if (batches.size() < 2 || std::abs(batchArea - area(*board.land)) > 1 || area(*batches.front()) >= area(*board.land)
         || streamed.land->indices() != board.land->indices()
         || streamed.land->vertices().size() != board.land->vertices().size())
     {
@@ -273,9 +274,9 @@ bool testLandBoard()
         qCritical() << "Cancelling after a land batch must stop publication and final generation";
         return false;
     }
-    if (!board.land || !board.landEdges || !board.sea || !board.inlandWater
-        || board.land->boundsMinimum().y() != 3 || board.land->boundsMaximum().y() != 3
-        || board.sea->boundsMaximum().y() != 0 || board.inlandWater->boundsMaximum().y() != 0)
+    if (!board.land || !board.landEdges || !board.sea || !board.inlandWater || board.land->boundsMinimum().y() != 3
+        || board.land->boundsMaximum().y() != 3 || board.sea->boundsMaximum().y() != 0
+        || board.inlandWater->boundsMaximum().y() != 0)
     {
         qCritical() << "Land board must be exactly three metres above the water regardless of exaggeration";
         return false;
@@ -288,10 +289,9 @@ bool testLandBoard()
         const auto& b = vertices[i + 1];
         const auto& topA = vertices[i + 2];
         const auto& topB = vertices[i + 3];
-        if (a.position.y() != 0 || b.position.y() != 0
-            || topA.position - a.position != QVector3D(0, 3, 0)
-            || topB.position - b.position != QVector3D(0, 3, 0)
-            || a.normal.y() != 0 || std::abs(a.normal.length() - 1) > 0.00001)
+        if (a.position.y() != 0 || b.position.y() != 0 || topA.position - a.position != QVector3D(0, 3, 0)
+            || topB.position - b.position != QVector3D(0, 3, 0) || a.normal.y() != 0
+            || std::abs(a.normal.length() - 1) > 0.00001)
         {
             qCritical() << "Land board edges must be vertical with horizontal unit normals";
             return false;
@@ -349,10 +349,11 @@ bool testLandBoard()
             const QPointF direction(b.x() - a.x(), -(b.z() - a.z()));
             const double length = std::hypot(direction.x(), direction.y());
             const QPointF offset(-direction.y() * 0.1 / length, direction.x() * 0.1 / length);
-            if (count > 2 || (count == 1
-                && (waveSea->textureCoordinates()[first].y() != 0 || waveSea->textureCoordinates()[second].y() != 0
-                    || (length > 1 && terrain.seaFootprint().contains(midpoint + offset)
-                                   && terrain.seaFootprint().contains(midpoint - offset)))))
+            if (count > 2
+                || (count == 1
+                    && (waveSea->textureCoordinates()[first].y() != 0 || waveSea->textureCoordinates()[second].y() != 0
+                        || (length > 1 && terrain.seaFootprint().contains(midpoint + offset)
+                            && terrain.seaFootprint().contains(midpoint - offset)))))
             {
                 qCritical() << "Sea grid seams must be stitched and true boundaries pinned";
                 return false;
@@ -380,8 +381,8 @@ bool testOceanMesh()
     const QVector3D normal(0, 1, 0);
     CoastalTerrainMeshes meshes;
     meshes.sea = std::make_shared<const TerrainMesh>(
-        std::vector<TerrainVertex>{{{0, 0, 0}, normal}, {{1000, 0, 0}, normal},
-                                   {{1000, 0, 1000}, normal}, {{0, 0, 1000}, normal}},
+        std::vector<TerrainVertex>{
+            {{0, 0, 0}, normal}, {{1000, 0, 0}, normal}, {{1000, 0, 1000}, normal}, {{0, 0, 1000}, normal}},
         std::vector<std::uint32_t>{0, 2, 1, 0, 3, 2});
     const auto refined = buildOceanFftMesh(meshes.sea, nullptr);
     if (!refined || refined->indices().size() <= meshes.sea->indices().size()
@@ -404,7 +405,7 @@ bool testOceanMesh()
         const auto a = refined->vertices()[std::uint32_t(edge >> 32)].position;
         const auto b = refined->vertices()[std::uint32_t(edge)].position;
         const bool boundary = (a.x() == 0 && b.x() == 0) || (a.x() == 1000 && b.x() == 1000)
-                           || (a.z() == 0 && b.z() == 0) || (a.z() == 1000 && b.z() == 1000);
+                              || (a.z() == 0 && b.z() == 0) || (a.z() == 1000 && b.z() == 1000);
         if (count != (boundary ? 1u : 2u))
         {
             qCritical() << "Ocean mesh refinement must not leave cracks or overlapping edges";
@@ -434,13 +435,12 @@ bool testOceanMesh()
 
 bool testCoverage()
 {
-    const TerrainContours contours{
-        polygons({{{0,0,0},{4000,0,0},{4000,4000,0},{0,4000,0}},
-                  {{500,500,0},{1500,500,0},{1500,1500,0},{500,1500,0}},
-                  {{4500,0,0},{4520,0,0},{4520,20,0},{4500,20,0}}}),
-        polygons({}),
-        polygons({{{2000,2000,0},{3000,2000,0},{3000,3000,0},{2000,3000,0}},
-                  {{2400,2400,0},{2600,2400,0},{2600,2600,0},{2400,2600,0}}})};
+    const TerrainContours contours{polygons({{{0, 0, 0}, {4000, 0, 0}, {4000, 4000, 0}, {0, 4000, 0}},
+                                             {{500, 500, 0}, {1500, 500, 0}, {1500, 1500, 0}, {500, 1500, 0}},
+                                             {{4500, 0, 0}, {4520, 0, 0}, {4520, 20, 0}, {4500, 20, 0}}}),
+                                   polygons({}),
+                                   polygons({{{2000, 2000, 0}, {3000, 2000, 0}, {3000, 3000, 0}, {2000, 3000, 0}},
+                                             {{2400, 2400, 0}, {2600, 2400, 0}, {2600, 2600, 0}, {2400, 2600, 0}}})};
     TerrainParameters parameters;
     parameters.columns = parameters.rows = 17;
     parameters.verticalExaggeration = 5;
@@ -448,11 +448,11 @@ bool testCoverage()
     const auto meshes = terrain.generateMeshes();
     const double expectedLand = 4000.0 * 4000 - 1000.0 * 1000 - 1000.0 * 1000 + 200.0 * 200 + 20.0 * 20;
     const double expectedWater = 1000.0 * 1000 - 200.0 * 200;
-    if (!meshes.land || !meshes.sea || !meshes.inlandWater
-        || std::abs(area(*meshes.land) - expectedLand) > 2
+    if (!meshes.land || !meshes.sea || !meshes.inlandWater || std::abs(area(*meshes.land) - expectedLand) > 2
         || std::abs(area(*meshes.inlandWater) - expectedWater) > 2
         || std::abs(area(*meshes.land) + area(*meshes.sea) + area(*meshes.inlandWater)
-                    - terrain.parameters().mapBounds.width() * terrain.parameters().mapBounds.height()) > 5)
+                    - terrain.parameters().mapBounds.width() * terrain.parameters().mapBounds.height())
+               > 5)
     {
         qCritical() << "Clipped cells must preserve islands, coastal holes and lake islands without coverage gaps";
         return false;
@@ -461,10 +461,8 @@ bool testCoverage()
         return false;
     if (!testCellSeams(*meshes.land))
         return false;
-    if (terrain.lakes().size() != 1 || terrain.lakes()[0].elevation <= 0
-        || terrain.elevationAt(0, 2000) != 0
-        || terrain.elevationAt(1000, 1000) != 0
-        || terrain.elevationAt(2100, 2100) != terrain.lakes()[0].elevation
+    if (terrain.lakes().size() != 1 || terrain.lakes()[0].elevation <= 0 || terrain.elevationAt(0, 2000) != 0
+        || terrain.elevationAt(1000, 1000) != 0 || terrain.elevationAt(2100, 2100) != terrain.lakes()[0].elevation
         || std::abs(terrain.elevationAt(2000, 2500) - terrain.lakes()[0].elevation) > 0.0001
         || std::abs(terrain.elevationAt(2000.01, 2500) - terrain.lakes()[0].elevation) > 0.01)
     {
@@ -472,7 +470,7 @@ bool testCoverage()
         return false;
     }
     for (const auto& vertex : meshes.inlandWater->vertices())
-        if (vertex.position.y() != terrain.lakes()[0].elevation * 5 || vertex.normal != QVector3D(0,1,0))
+        if (vertex.position.y() != terrain.lakes()[0].elevation * 5 || vertex.normal != QVector3D(0, 1, 0))
             return false;
     bool smallIsland = false;
     for (const auto& vertex : meshes.land->vertices())
@@ -490,7 +488,7 @@ bool testCoverage()
     if (!terrain.generateMeshes(&cancelled).cancelled)
         return false;
     LayerGeometry roads;
-    roads.vertices = {{500,1800,999}, {3500,1800,999}};
+    roads.vertices = {{500, 1800, 999}, {3500, 1800, 999}};
     roads.rings = {0, 2};
     roads.renderType = {3};
     const auto roadMesh = generateTerrainRoads(roads, meshes, 8);
@@ -501,7 +499,7 @@ bool testCoverage()
     }
     for (const auto& vertex : roadMesh.mesh->vertices())
     {
-        const auto hit = meshes.land->intersectRay(vertex.position + QVector3D(0, 1000, 0), {0,-1,0}, 2000);
+        const auto hit = meshes.land->intersectRay(vertex.position + QVector3D(0, 1000, 0), {0, -1, 0}, 2000);
         if (!hit || std::abs(vertex.position.y() - hit->position.y() - 2) > 0.01)
         {
             qCritical() << "Road vertices must follow the actual terrain triangles";
@@ -526,28 +524,36 @@ bool testCoverage()
         qCritical() << "Invalid road rings must be rejected";
         return false;
     }
-    catch (const std::invalid_argument&) {}
+    catch (const std::invalid_argument&)
+    {
+    }
     try
     {
         generateTerrainRoads(roads, meshes, 0);
         qCritical() << "Invalid road widths must be rejected";
         return false;
     }
-    catch (const std::invalid_argument&) {}
+    catch (const std::invalid_argument&)
+    {
+    }
     try
     {
         CoastalTerrain invalid(parameters, {});
         qCritical() << "Missing contour snapshots must be rejected";
         return false;
     }
-    catch (const std::invalid_argument&) {}
+    catch (const std::invalid_argument&)
+    {
+    }
     try
     {
         terrain.elevationAt(std::numeric_limits<double>::quiet_NaN(), 0);
         qCritical() << "Invalid sampling coordinates must be rejected before spatial indexing";
         return false;
     }
-    catch (const std::invalid_argument&) {}
+    catch (const std::invalid_argument&)
+    {
+    }
     auto malformed = std::make_shared<LayerGeometry>(*contours.coast);
     malformed->rings.front() = 1;
     try
@@ -556,7 +562,9 @@ bool testCoverage()
         qCritical() << "Contour rings must start at the first vertex";
         return false;
     }
-    catch (const std::invalid_argument&) {}
+    catch (const std::invalid_argument&)
+    {
+    }
     return true;
 }
 
@@ -576,7 +584,7 @@ bool testMap()
     parameters.verticalExaggeration = 5;
     QElapsedTimer timer;
     timer.start();
-    CoastalTerrain terrain(parameters, {base,built,lakes});
+    CoastalTerrain terrain(parameters, {base, built, lakes});
     const auto meshes = terrain.generateMeshes();
     const qint64 clippingMilliseconds = timer.elapsed();
     if (!meshes.land || !meshes.sea || !meshes.inlandWater)
@@ -587,8 +595,8 @@ bool testMap()
     if (!renderedSea)
         return false;
     double seaArea = 0, poorArea = 0, oversizedArea = 0;
-    const double maxEdge = std::max(terrain.parameters().mapBounds.width(),
-                                    terrain.parameters().mapBounds.height()) / 128.0;
+    const double maxEdge =
+        std::max(terrain.parameters().mapBounds.width(), terrain.parameters().mapBounds.height()) / 128.0;
     std::size_t movable = 0;
     for (const auto& uv : renderedSea->textureCoordinates())
         movable += uv.y() > 0;
@@ -598,7 +606,7 @@ bool testMap()
         const auto& b = renderedSea->vertices()[renderedSea->indices()[i + 1]].position;
         const auto& c = renderedSea->vertices()[renderedSea->indices()[i + 2]].position;
         const double cross = std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
-                                    - (double(b.z()) - a.z()) * (double(c.x()) - a.x()));
+                                      - (double(b.z()) - a.z()) * (double(c.x()) - a.x()));
         const double lengths = (a - b).lengthSquared() + (b - c).lengthSquared() + (c - a).lengthSquared();
         seaArea += cross;
         if (lengths > 0 && 2 * std::sqrt(3.0) * cross / lengths < 0.05)
@@ -606,13 +614,12 @@ bool testMap()
         if (std::max({(a - b).length(), (b - c).length(), (c - a).length()}) > maxEdge)
             oversizedArea += cross;
     }
-    qInfo() << "Rendered sea vertices" << renderedSea->vertices().size()
-            << "triangles" << renderedSea->indices().size() / 3
-            << "movable vertices" << movable << "poor-triangle area fraction" << poorArea / seaArea
-            << "oversized-triangle area fraction" << oversizedArea / seaArea << "ms" << timer.elapsed();
+    qInfo() << "Rendered sea vertices" << renderedSea->vertices().size() << "triangles"
+            << renderedSea->indices().size() / 3 << "movable vertices" << movable << "poor-triangle area fraction"
+            << poorArea / seaArea << "oversized-triangle area fraction" << oversizedArea / seaArea << "ms"
+            << timer.elapsed();
     if (poorArea / seaArea >= 0.02 || oversizedArea / seaArea >= 0.001
-        || std::abs(area(*renderedSea) - area(*meshes.sea)) / area(*meshes.sea) >= 0.00001
-        || movable == 0)
+        || std::abs(area(*renderedSea) - area(*meshes.sea)) / area(*meshes.sea) >= 0.00001 || movable == 0)
     {
         qCritical() << "Real-map ocean waves need a local, nondegenerate grid that preserves the sea footprint";
         return false;
@@ -623,8 +630,7 @@ bool testMap()
         {
             const QPointF point(seaBounds.left() + (x + 0.37) * seaBounds.width() / 8,
                                 seaBounds.top() + (y + 0.41) * seaBounds.height() / 8);
-            const bool hit = bool(renderedSea->intersectRay(
-                {float(point.x()), 10, -float(point.y())}, {0, -1, 0}, 20));
+            const bool hit = bool(renderedSea->intersectRay({float(point.x()), 10, -float(point.y())}, {0, -1, 0}, 20));
             if (hit != terrain.seaFootprint().contains(point))
             {
                 qCritical() << "The gridded sea must match the real shoreline at" << point;
@@ -636,11 +642,14 @@ bool testMap()
     if (!testCellSeams(*meshes.land))
         return false;
     options.useWgs84BuildTransform = false;
-    struct RoadLayer { const char* path; float width; };
-    for (const RoadLayer layer : {RoadLayer{"./sgMap/singapore.osm-mainroads", 8},
-                                  RoadLayer{"./sgMap/singapore.osm-minorroads", 5},
-                                  RoadLayer{"./sgMap/singapore.osm-motorways", 14},
-                                  RoadLayer{"./sgMap/singapore.osm-aeroways", 14}})
+    struct RoadLayer
+    {
+        const char* path;
+        float width;
+    };
+    for (const RoadLayer layer :
+         {RoadLayer{"./sgMap/singapore.osm-mainroads", 8}, RoadLayer{"./sgMap/singapore.osm-minorroads", 5},
+          RoadLayer{"./sgMap/singapore.osm-motorways", 14}, RoadLayer{"./sgMap/singapore.osm-aeroways", 14}})
     {
         ShapefileLayerParser parser(layer.path);
         const auto roadSource = parser.parse(options);
@@ -653,8 +662,8 @@ bool testMap()
             return false;
         }
         qInfo() << layer.path << "draping ms" << roadMilliseconds << "source vertices" << roadSource.vertices.size()
-                << "mesh vertices" << roadMesh.mesh->vertices().size() << "triangles" << roadMesh.mesh->indices().size() / 3
-                << "uncovered pieces" << roadMesh.skippedSegments;
+                << "mesh vertices" << roadMesh.mesh->vertices().size() << "triangles"
+                << roadMesh.mesh->indices().size() / 3 << "uncovered pieces" << roadMesh.skippedSegments;
     }
     const double total = area(*meshes.land) + area(*meshes.sea) + area(*meshes.inlandWater);
     const auto bounds = terrain.parameters().mapBounds;
@@ -664,10 +673,10 @@ bool testMap()
     for (size_t i = 0; i < meshes.land->indices().size(); i += 3)
     {
         const auto& a = meshes.land->vertices()[meshes.land->indices()[i]].position;
-        const auto& b = meshes.land->vertices()[meshes.land->indices()[i+1]].position;
-        const auto& c = meshes.land->vertices()[meshes.land->indices()[i+2]].position;
-        const double projected = std::abs((double(b.x())-a.x()) * (double(c.z())-a.z())
-                                       - (double(b.z())-a.z()) * (double(c.x())-a.x()));
+        const auto& b = meshes.land->vertices()[meshes.land->indices()[i + 1]].position;
+        const auto& c = meshes.land->vertices()[meshes.land->indices()[i + 2]].position;
+        const double projected = std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
+                                          - (double(b.z()) - a.z()) * (double(c.x()) - a.x()));
         if (projected > largestArea)
         {
             largestArea = projected;
@@ -675,12 +684,12 @@ bool testMap()
         }
     }
     const auto& a = meshes.land->vertices()[meshes.land->indices()[largest]].position;
-    const auto& b = meshes.land->vertices()[meshes.land->indices()[largest+1]].position;
-    const auto& c = meshes.land->vertices()[meshes.land->indices()[largest+2]].position;
+    const auto& b = meshes.land->vertices()[meshes.land->indices()[largest + 1]].position;
+    const auto& c = meshes.land->vertices()[meshes.land->indices()[largest + 2]].position;
     const auto centroid = (a + b + c) / 3;
     QElapsedTimer pickingTimer;
     pickingTimer.start();
-    const auto picked = meshes.land->intersectRay({centroid.x(),10000,centroid.z()}, {0,-1,0}, 20000);
+    const auto picked = meshes.land->intersectRay({centroid.x(), 10000, centroid.z()}, {0, -1, 0}, 20000);
     const double pickingMilliseconds = pickingTimer.nsecsElapsed() / 1000000.0;
     if (!picked || (picked->position - centroid).length() > 0.1)
     {
@@ -689,15 +698,15 @@ bool testMap()
     }
     qInfo() << "Indexed real-map ray picking ms" << pickingMilliseconds;
     qInfo() << "Map clipping ms" << clippingMilliseconds << "land vertices" << meshes.land->vertices().size()
-            << "land triangles" << meshes.land->indices().size()/3 << "lake regions" << terrain.lakes().size()
-            << "discarded zero-area water fragments" << terrain.discardedWaterFragments()
-            << "relative coverage error" << std::abs(total-expected)/expected;
+            << "land triangles" << meshes.land->indices().size() / 3 << "lake regions" << terrain.lakes().size()
+            << "discarded zero-area water fragments" << terrain.discardedWaterFragments() << "relative coverage error"
+            << std::abs(total - expected) / expected;
     double lakePathArea = 0;
     for (const auto& lake : terrain.lakes())
         lakePathArea += pathArea(lake.footprint);
-    qInfo() << "Land mesh/path area" << area(*meshes.land) << pathArea(terrain.landFootprint())
-            << "sea mesh/path area" << area(*meshes.sea) << pathArea(terrain.seaFootprint())
-            << "lake mesh/path area" << area(*meshes.inlandWater) << lakePathArea << "domain" << expected;
+    qInfo() << "Land mesh/path area" << area(*meshes.land) << pathArea(terrain.landFootprint()) << "sea mesh/path area"
+            << area(*meshes.sea) << pathArea(terrain.seaFootprint()) << "lake mesh/path area"
+            << area(*meshes.inlandWater) << lakePathArea << "domain" << expected;
     QPainterPath lakePath;
     for (const auto& lake : terrain.lakes())
         lakePath.addPath(lake.footprint);
@@ -707,24 +716,24 @@ bool testMap()
         {
             const QPointF point(bounds.left() + (x + 0.5) * bounds.width() / 32,
                                 bounds.top() + (y + 0.5) * bounds.height() / 32);
-            const int coverage = terrain.landFootprint().contains(point)
-                + terrain.seaFootprint().contains(point) + lakePath.contains(point);
+            const int coverage = terrain.landFootprint().contains(point) + terrain.seaFootprint().contains(point)
+                                 + lakePath.contains(point);
             gaps += coverage == 0;
             overlaps += coverage > 1;
         }
-    qInfo() << "Path partition samples gaps/overlaps" << gaps << overlaps
-            << "fill rules" << terrain.landFootprint().fillRule() << terrain.seaFootprint().fillRule();
-    return std::abs(total-expected)/expected < 0.00001 && gaps == 0 && overlaps == 0
-        && std::abs(area(*meshes.land) - pathArea(terrain.landFootprint())) / expected < 0.00001;
+    qInfo() << "Path partition samples gaps/overlaps" << gaps << overlaps << "fill rules"
+            << terrain.landFootprint().fillRule() << terrain.seaFootprint().fillRule();
+    return std::abs(total - expected) / expected < 0.00001 && gaps == 0 && overlaps == 0
+           && std::abs(area(*meshes.land) - pathArea(terrain.landFootprint())) / expected < 0.00001;
 }
 #endif
-}
+}  // namespace
 
 int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
-    if (!testCoverage() || !testCoastalLakeLevel() || !testLandOverlayClipping()
-        || !testLandBoard() || !testOceanMesh())
+    if (!testCoverage() || !testCoastalLakeLevel() || !testLandOverlayClipping() || !testLandBoard()
+        || !testOceanMesh())
         return 1;
 #ifdef COASTAL_MAP_TEST
     if (app.arguments().contains(QStringLiteral("--map")) && !testMap())

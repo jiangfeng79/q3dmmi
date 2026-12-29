@@ -1,9 +1,12 @@
 #include "busLayerParser.h"
-#include <math.h>
+
+#include <QMutex>
+
 #include <algorithm>
+#include <math.h>
+
 #include "geoTransform.h"
 #include "liveMarkerLabels.h"
-#include <QMutex>
 
 // ---------------------------------------------------------------------------
 // BusLayerParser
@@ -128,15 +131,14 @@ LayerGeometry BusLayerParser::parse(const Options& a_options)
 
         // 2D top-down bus outline (nose pointing +Y/North), closed as a fan.
         static const float kOutline[][2] = {
-            { 0.00f,  1.00f }, { 0.50f,  0.95f }, { 0.85f,  0.75f }, { 0.85f,  0.50f },
-            { 0.85f, -0.75f }, { 0.85f, -0.90f }, { 0.50f, -1.00f }, { 0.00f, -1.00f },
-            {-0.50f, -1.00f }, {-0.85f, -0.90f }, {-0.85f, -0.75f }, {-0.85f,  0.50f },
-            {-0.85f,  0.75f }, {-0.50f,  0.95f },
+            {0.00f, 1.00f},   {0.50f, 0.95f},  {0.85f, 0.75f},  {0.85f, 0.50f},   {0.85f, -0.75f},
+            {0.85f, -0.90f},  {0.50f, -1.00f}, {0.00f, -1.00f}, {-0.50f, -1.00f}, {-0.85f, -0.90f},
+            {-0.85f, -0.75f}, {-0.85f, 0.50f}, {-0.85f, 0.75f}, {-0.50f, 0.95f},
         };
         const int kOutlineVerts = static_cast<int>(sizeof(kOutline) / sizeof(kOutline[0]));
         static const float kWindshield[][2] = {
-            {-0.55f, 0.80f}, {-0.25f, 0.87f}, {0.00f, 0.89f}, {0.25f, 0.87f}, {0.55f, 0.80f},
-            {0.62f, 0.68f}, {0.50f, 0.51f}, {0.00f, 0.47f}, {-0.50f, 0.51f}, {-0.62f, 0.68f},
+            {-0.55f, 0.80f}, {-0.25f, 0.87f}, {0.00f, 0.89f}, {0.25f, 0.87f},  {0.55f, 0.80f},
+            {0.62f, 0.68f},  {0.50f, 0.51f},  {0.00f, 0.47f}, {-0.50f, 0.51f}, {-0.62f, 0.68f},
         };
         const int kWindshieldVerts = static_cast<int>(sizeof(kWindshield) / sizeof(kWindshield[0]));
 
@@ -193,9 +195,10 @@ LayerGeometry BusLayerParser::parse(const Options& a_options)
                 label.latitude = info.bus.latitude;
                 label.angle = 0.0f;
 
-                label.text = busMarkerLabel(info.serviceNo, info.labelPrefix, info.bus.estimatedArrival,
-                                            info.bus.load, info.bus.type)
-                                 .replace(QStringLiteral("\n"), QStringLiteral(": ")).toStdString();
+                label.text = busMarkerLabel(info.serviceNo, info.labelPrefix, info.bus.estimatedArrival, info.bus.load,
+                                            info.bus.type)
+                                 .replace(QStringLiteral("\n"), QStringLiteral(": "))
+                                 .toStdString();
                 geo.labels.push_back(label);
             }
         }
@@ -214,8 +217,8 @@ LayerGeometry BusLayerParser::parse(const Options& a_options)
 // RouteLines: route between consecutive bus stops along the road network.
 // ---------------------------------------------------------------------------
 
-int BusLayerParser::appendPolylineVertices(LayerGeometry& geo, const RoadGraph::Polyline& path,
-                                            int layerDepth, const MapProperty& property) const
+int BusLayerParser::appendPolylineVertices(LayerGeometry& geo, const RoadGraph::Polyline& path, int layerDepth,
+                                           const MapProperty& property) const
 {
     int added = 0;
     // Convert the Web Mercator points into map-space vertices. The first point
@@ -275,8 +278,7 @@ LayerGeometry BusLayerParser::buildRouteLines(const Options& a_options,
 
     // Convert a WGS84 position to Web Mercator metres (the road graph's space).
     auto toMercator = [&](double lon, double lat) -> QPointF {
-        return QPointF(lon * geo.property.mapBuildScale,
-                       WGS84_TO_WGS84WEBMERCATOR(lat) * geo.property.mapBuildScale);
+        return QPointF(lon * geo.property.mapBuildScale, WGS84_TO_WGS84WEBMERCATOR(lat) * geo.property.mapBuildScale);
     };
 
     geo.rings.push_back(0);
@@ -384,10 +386,8 @@ LayerGeometry BusLayerParser::buildRouteLines(const Options& a_options,
             label.longitude = rstop.stop.longitude;
             label.latitude = rstop.stop.latitude;
             label.angle = 0.0f;
-            const QString desc =
-                rstop.stop.description.isEmpty() ? rstop.stop.busStopCode : rstop.stop.description;
-            label.text =
-                QString("D%1: %2 (%3)").arg(route.direction).arg(desc, rstop.stop.busStopCode).toStdString();
+            const QString desc = rstop.stop.description.isEmpty() ? rstop.stop.busStopCode : rstop.stop.description;
+            label.text = QString("D%1: %2 (%3)").arg(route.direction).arg(desc, rstop.stop.busStopCode).toStdString();
             geo.labels.push_back(label);
         }
 

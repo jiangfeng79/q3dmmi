@@ -1,6 +1,6 @@
-#include "OpenglWindow.h"
-
 #include <QGuiApplication>
+
+#include "OpenglWindow.h"
 
 class TestWindow : public OpenglWindow
 {

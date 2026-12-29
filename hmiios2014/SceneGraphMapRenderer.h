@@ -22,9 +22,8 @@ public:
         AboveCenter
     };
 
-    static QSGNode* update(QSGNode* oldNode, const QVector<MapLayer*>& layers, MapLayer* waterLayer,
-                           const QSizeF& size, const QMatrix4x4& mapMatrix, qreal mapScale,
-                           bool waterEffect, qreal pixelRatio);
+    static QSGNode* update(QSGNode* oldNode, const QVector<MapLayer*>& layers, MapLayer* waterLayer, const QSizeF& size,
+                           const QMatrix4x4& mapMatrix, qreal mapScale, bool waterEffect, qreal pixelRatio);
     static QColor layerColor(int index);
     static QSGNode* overlayNode(QSGNode* root);
     static void clearOverlay(QSGNode* overlay);

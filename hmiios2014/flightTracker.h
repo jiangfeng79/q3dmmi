@@ -78,10 +78,7 @@ public:
                     << "https://api.adsb.lol/v2/lat/%1/lon/%2/dist/%3";
     }
 
-    ~TrackerWorker() override
-    {
-        stop();
-    }
+    ~TrackerWorker() override { stop(); }
 
     // Start polling. Must be called from the worker thread (e.g. via
     // moveToThread). The network manager and timer are created here so they

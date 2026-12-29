@@ -20,8 +20,7 @@ Basic.Button {
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {
-        color: control.down ? control.theme.highlightColor
-              : control.hovered ? control.theme.controlColor : "transparent"
+        color: control.down ? control.theme.highlightColor : control.hovered ? control.theme.controlColor : "transparent"
         border.color: control.hovered ? control.theme.borderColor : "transparent"
         radius: 2
     }

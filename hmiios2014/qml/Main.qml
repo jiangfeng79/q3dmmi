@@ -58,7 +58,7 @@ Item {
             accountDialog.openAccountRequest()
     }
 
-    Keys.onPressed: function(event) {
+    Keys.onPressed: function (event) {
         if (event.key === Qt.Key_F) {
             controller.setFullscreenRequested(!controller.fullscreen)
             event.accepted = true
@@ -95,8 +95,12 @@ Item {
                 terrain3DAvailable: root.terrain3DSupported
                 terrain3DActive: root.terrain3DActive
                 terrainView: terrainLoader.item
-                onLayerPanelToggled: function(visible) { root.layerPanelVisible = visible }
-                onTerrain3DToggled: function(active) { root.terrain3DActive = active }
+                onLayerPanelToggled: function (visible) {
+                    root.layerPanelVisible = visible
+                }
+                onTerrain3DToggled: function (active) {
+                    root.terrain3DActive = active
+                }
             }
 
             ColumnLayout {
@@ -121,8 +125,7 @@ Item {
                         theme: appTheme
                         namePrefix: "map"
                         types: controller.mapLandUseTypes || []
-                        visible: !terrainLoader.active && Math.floor(mapViewModel.displayMask / 64) % 2 !== 0
-                                 && types.length > 0 && parent.width > 330 && parent.height > 250
+                        visible: !terrainLoader.active && Math.floor(mapViewModel.displayMask / 64) % 2 !== 0 && types.length > 0 && parent.width > 330 && parent.height > 250
                         anchors.top: parent.top
                         anchors.right: parent.right
                         anchors.margins: 12
@@ -134,7 +137,9 @@ Item {
                             z: -1
                             anchors.fill: parent
                             acceptedButtons: Qt.AllButtons
-                            onWheel: function(wheel) { wheel.accepted = true }
+                            onWheel: function (wheel) {
+                                wheel.accepted = true
+                            }
                         }
                     }
 
@@ -179,9 +184,7 @@ Item {
 
         StatusBar {
             theme: appTheme
-            renderFps: terrainLoader.active
-                       ? (terrainLoader.item ? terrainLoader.item.renderFps : -1)
-                       : controller.fps
+            renderFps: terrainLoader.active ? (terrainLoader.item ? terrainLoader.item.renderFps : -1) : controller.fps
         }
     }
 
@@ -193,13 +196,17 @@ Item {
     BusRequestDialog {
         id: requestDialog
         theme: appTheme
-        onSubmitted: function(value) { root.continueBusRequest(value) }
+        onSubmitted: function (value) {
+            root.continueBusRequest(value)
+        }
     }
 
     AccountDialog {
         id: accountDialog
         theme: appTheme
-        onKeySubmitted: function(key) { root.submitBusRequest(key) }
+        onKeySubmitted: function (key) {
+            root.submitBusRequest(key)
+        }
     }
 
     ConfigurationDialog {

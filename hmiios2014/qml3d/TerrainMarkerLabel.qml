@@ -10,11 +10,7 @@ Label {
     readonly property vector3d screenPosition: viewport.projectPoint(worldPosition)
     x: screenPosition.x + 10
     y: screenPosition.y + verticalOffset
-    visible: markerVisible && text.length > 0
-        && isFinite(screenPosition.x) && isFinite(screenPosition.y) && isFinite(screenPosition.z)
-        && screenPosition.z >= 0 && screenPosition.z <= viewport.farPlane - viewport.nearPlane
-        && screenPosition.x >= 0 && screenPosition.x < parent.width
-        && screenPosition.y >= 0 && screenPosition.y < parent.height
+    visible: markerVisible && text.length > 0 && isFinite(screenPosition.x) && isFinite(screenPosition.y) && isFinite(screenPosition.z) && screenPosition.z >= 0 && screenPosition.z <= viewport.farPlane - viewport.nearPlane && screenPosition.x >= 0 && screenPosition.x < parent.width && screenPosition.y >= 0 && screenPosition.y < parent.height
     color: "white"
     font.pixelSize: 12
     style: Text.Outline

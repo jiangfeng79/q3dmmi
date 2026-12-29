@@ -8,9 +8,9 @@ Node {
     required property var aircraftMesh
     required property real markerSize
     objectName: "terrainFlight_" + modelData.hex
-    readonly property var location: terrain.generationCount > 0
-        ? terrain.flightPosition(modelData.latitude, modelData.longitude, modelData.altitude)
-        : { visible: false }
+    readonly property var location: terrain.generationCount > 0 ? terrain.flightPosition(modelData.latitude, modelData.longitude, modelData.altitude) : {
+        visible: false
+    }
     visible: location.visible
     position: location.position || Qt.vector3d(0, 0, 0)
     eulerRotation.y: -Number(modelData.heading || 0)

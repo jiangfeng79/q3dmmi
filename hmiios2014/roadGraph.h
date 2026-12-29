@@ -89,7 +89,7 @@ private:
     {
         double x = 0.0;
         double y = 0.0;
-        int roadClass = 0;  // which shapefile this node came from
+        int roadClass = 0;     // which shapefile this node came from
         bool openEnd = false;  // minor-road dead end, excluded from snapping
     };
 
@@ -108,7 +108,7 @@ private:
     double m_maxX = 0.0, m_maxY = 0.0;
     double m_cellSize = 1.0;
     int m_gridW = 0, m_gridH = 0;
-    std::vector<int> m_grid;  // cell -> first node index; -1 if empty
+    std::vector<int> m_grid;      // cell -> first node index; -1 if empty
     std::vector<int> m_gridNext;  // node -> next node in the same cell
 };
 

@@ -35,16 +35,11 @@ ThemedFrame {
         readonly property real columnSpacing: 8
         readonly property real scrollbarWidth: 18
         readonly property real minimumTimeColumnWidth: 128
-        readonly property real minimumTableWidth:
-            serviceColumnWidth + scrollbarWidth + minimumTimeColumnWidth * 3 + columnSpacing * 3
-        readonly property real timeColumnWidth:
-            Math.max(minimumTimeColumnWidth,
-                     (arrivalListView.contentWidth - scrollbarWidth - serviceColumnWidth - columnSpacing * 3) / 3)
+        readonly property real minimumTableWidth: serviceColumnWidth + scrollbarWidth + minimumTimeColumnWidth * 3 + columnSpacing * 3
+        readonly property real timeColumnWidth: Math.max(minimumTimeColumnWidth, (arrivalListView.contentWidth - scrollbarWidth - serviceColumnWidth - columnSpacing * 3) / 3)
 
         Label {
-            text: busInfo.currentStopCode.length > 0
-                  ? qsTr("Bus Arrival Times - Stop %1").arg(busInfo.currentStopCode)
-                  : qsTr("Bus Arrival Times")
+            text: busInfo.currentStopCode.length > 0 ? qsTr("Bus Arrival Times - Stop %1").arg(busInfo.currentStopCode) : qsTr("Bus Arrival Times")
             font.bold: true
         }
 
@@ -134,8 +129,7 @@ ThemedFrame {
                     theme: panel.theme
                     flickable: arrivalListView
                     scrollStep: arrivalsTable.timeColumnWidth + arrivalsTable.columnSpacing
-                    policy: arrivalListView.contentWidth > arrivalListView.width
-                            ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                    policy: arrivalListView.contentWidth > arrivalListView.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                     parent: arrivalViewport
                     z: 1
                     anchors.left: parent.left
@@ -148,8 +142,7 @@ ThemedFrame {
                     id: arrivalRow
                     objectName: "arrivalDataRow"
                     required property var modelData
-                    readonly property bool selected:
-                        panel.selectedServiceNo === modelData.serviceNo
+                    readonly property bool selected: panel.selectedServiceNo === modelData.serviceNo
                     width: arrivalListView.contentWidth - arrivalsTable.scrollbarWidth
                     height: rowLayout.implicitHeight
 

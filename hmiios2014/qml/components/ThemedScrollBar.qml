@@ -22,8 +22,7 @@ Basic.ScrollBar {
         implicitWidth: 8
         implicitHeight: 8
         radius: width / 2
-        color: control.pressed ? control.theme.scrollbarPressedColor
-              : control.hovered ? control.theme.scrollbarHoveredColor : control.theme.scrollbarThumbColor
+        color: control.pressed ? control.theme.scrollbarPressedColor : control.hovered ? control.theme.scrollbarHoveredColor : control.theme.scrollbarThumbColor
     }
 
     ScrollArrowButton {
@@ -36,13 +35,9 @@ Basic.ScrollBar {
         enabled: control.vertical ? !control.flickable.atYBeginning : !control.flickable.atXBeginning
         onClicked: {
             if (control.vertical) {
-                control.flickable.contentY =
-                    Math.max(control.flickable.originY - control.flickable.topMargin,
-                             control.flickable.contentY - control.scrollStep)
+                control.flickable.contentY = Math.max(control.flickable.originY - control.flickable.topMargin, control.flickable.contentY - control.scrollStep)
             } else {
-                control.flickable.contentX =
-                    Math.max(control.flickable.originX - control.flickable.leftMargin,
-                             control.flickable.contentX - control.scrollStep)
+                control.flickable.contentX = Math.max(control.flickable.originX - control.flickable.leftMargin, control.flickable.contentX - control.scrollStep)
             }
         }
     }
@@ -57,15 +52,9 @@ Basic.ScrollBar {
         enabled: control.vertical ? !control.flickable.atYEnd : !control.flickable.atXEnd
         onClicked: {
             if (control.vertical) {
-                control.flickable.contentY =
-                    Math.min(control.flickable.originY + Math.max(-control.flickable.topMargin,
-                             control.flickable.contentHeight + control.flickable.bottomMargin - control.flickable.height),
-                             control.flickable.contentY + control.scrollStep)
+                control.flickable.contentY = Math.min(control.flickable.originY + Math.max(-control.flickable.topMargin, control.flickable.contentHeight + control.flickable.bottomMargin - control.flickable.height), control.flickable.contentY + control.scrollStep)
             } else {
-                control.flickable.contentX =
-                    Math.min(control.flickable.originX + Math.max(-control.flickable.leftMargin,
-                             control.flickable.contentWidth + control.flickable.rightMargin - control.flickable.width),
-                             control.flickable.contentX + control.scrollStep)
+                control.flickable.contentX = Math.min(control.flickable.originX + Math.max(-control.flickable.leftMargin, control.flickable.contentWidth + control.flickable.rightMargin - control.flickable.width), control.flickable.contentX + control.scrollStep)
             }
         }
     }

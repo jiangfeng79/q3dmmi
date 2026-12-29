@@ -1,11 +1,11 @@
 #ifndef TERRAINFLIGHTTRAILGEOMETRY_H
 #define TERRAINFLIGHTTRAILGEOMETRY_H
 
-#include "TerrainGeometry.h"
-
 #include <QPointer>
 #include <QQuick3DGeometry>
 #include <QVariantList>
+
+#include "TerrainGeometry.h"
 
 class TerrainFlightTrailGeometry : public QQuick3DGeometry
 {

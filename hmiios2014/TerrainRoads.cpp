@@ -13,7 +13,7 @@ namespace
 constexpr int gridSize = 128;
 constexpr int shapeArc = 3;
 constexpr double maximumSegmentLength = 50.0;
-}
+}  // namespace
 
 namespace
 {
@@ -22,13 +22,14 @@ struct Triangle
     const TerrainMesh* mesh;
     std::uint32_t index;
 };
-}
+}  // namespace
 
 class TerrainSurfaceIndex
 {
 public:
     TerrainSurfaceIndex(const CoastalTerrainMeshes& terrain, const std::atomic<bool>* cancelled, bool landOnly = false)
-        : m_terrain(terrain), m_minimum(std::numeric_limits<float>::max(), 0, std::numeric_limits<float>::max()),
+        : m_terrain(terrain),
+          m_minimum(std::numeric_limits<float>::max(), 0, std::numeric_limits<float>::max()),
           m_maximum(std::numeric_limits<float>::lowest(), 0, std::numeric_limits<float>::lowest()),
           m_cells(gridSize * gridSize)
     {
@@ -79,8 +80,7 @@ public:
             const auto& a = vertices[indices[triangle.index]].position;
             const auto& b = vertices[indices[triangle.index + 1]].position;
             const auto& c = vertices[indices[triangle.index + 2]].position;
-            const double denominator = (b.z() - c.z()) * (a.x() - c.x())
-                                     + (c.x() - b.x()) * (a.z() - c.z());
+            const double denominator = (b.z() - c.z()) * (a.x() - c.x()) + (c.x() - b.x()) * (a.z() - c.z());
             if (std::abs(denominator) < 1e-12)
                 continue;
             const double u = ((b.z() - c.z()) * (x - c.x()) + (c.x() - b.x()) * (z - c.z())) / denominator;
@@ -102,7 +102,7 @@ public:
             return result;
         const auto cross = [](const QVector3D& a, const QVector3D& b, const QVector3D& p) {
             return (double(b.x()) - a.x()) * (double(p.z()) - a.z())
-                 - (double(b.z()) - a.z()) * (double(p.x()) - a.x());
+                   - (double(b.z()) - a.z()) * (double(p.x()) - a.x());
         };
         const double signedArea = cross(source[0], source[1], source[2]);
         if (std::abs(signedArea) < 1e-10)
@@ -112,8 +112,8 @@ public:
         const double maximumX = std::max({double(source[0].x()), double(source[1].x()), double(source[2].x())});
         const double minimumZ = std::min({double(source[0].z()), double(source[1].z()), double(source[2].z())});
         const double maximumZ = std::max({double(source[0].z()), double(source[1].z()), double(source[2].z())});
-        if (maximumX < m_minimum.x() || minimumX > m_maximum.x()
-            || maximumZ < m_minimum.z() || minimumZ > m_maximum.z())
+        if (maximumX < m_minimum.x() || minimumX > m_maximum.x() || maximumZ < m_minimum.z()
+            || minimumZ > m_maximum.z())
             return result;
 
         const auto& vertices = m_terrain.land->vertices();
@@ -132,10 +132,8 @@ public:
                     const auto& a = vertices[indices[candidate.index]].position;
                     const auto& b = vertices[indices[candidate.index + 1]].position;
                     const auto& c = vertices[indices[candidate.index + 2]].position;
-                    if (std::max({a.x(), b.x(), c.x()}) < minimumX
-                        || std::min({a.x(), b.x(), c.x()}) > maximumX
-                        || std::max({a.z(), b.z(), c.z()}) < minimumZ
-                        || std::min({a.z(), b.z(), c.z()}) > maximumZ)
+                    if (std::max({a.x(), b.x(), c.x()}) < minimumX || std::min({a.x(), b.x(), c.x()}) > maximumX
+                        || std::max({a.z(), b.z(), c.z()}) < minimumZ || std::min({a.z(), b.z(), c.z()}) > maximumZ)
                         continue;
                     std::vector<QVector3D> polygon{a, b, c};
                     for (int edge = 0; edge < 3 && !polygon.empty(); ++edge)
@@ -187,14 +185,14 @@ private:
     std::vector<std::vector<Triangle>> m_cells;
 };
 
-std::shared_ptr<const TerrainSurfaceIndex> buildTerrainSurfaceIndex(
-    const CoastalTerrainMeshes& terrain, const std::atomic<bool>* cancelled)
+std::shared_ptr<const TerrainSurfaceIndex> buildTerrainSurfaceIndex(const CoastalTerrainMeshes& terrain,
+                                                                    const std::atomic<bool>* cancelled)
 {
     return std::make_shared<const TerrainSurfaceIndex>(terrain, cancelled);
 }
 
-std::shared_ptr<const TerrainSurfaceIndex> buildTerrainLandSurfaceIndex(
-    const CoastalTerrainMeshes& terrain, const std::atomic<bool>* cancelled)
+std::shared_ptr<const TerrainSurfaceIndex> buildTerrainLandSurfaceIndex(const CoastalTerrainMeshes& terrain,
+                                                                        const std::atomic<bool>* cancelled)
 {
     return std::make_shared<const TerrainSurfaceIndex>(terrain, cancelled, true);
 }
@@ -204,15 +202,15 @@ std::optional<float> terrainSurfaceHeight(const TerrainSurfaceIndex& index, doub
     return index.height(x, z);
 }
 
-std::vector<std::array<QVector3D, 3>> clipTriangleToTerrainLand(
-    const TerrainSurfaceIndex& index, const std::array<QVector3D, 3>& triangle,
-    const std::atomic<bool>* cancelled)
+std::vector<std::array<QVector3D, 3>> clipTriangleToTerrainLand(const TerrainSurfaceIndex& index,
+                                                                const std::array<QVector3D, 3>& triangle,
+                                                                const std::atomic<bool>* cancelled)
 {
     return index.clipToLand(triangle, cancelled);
 }
 
-TerrainRoadMesh generateTerrainRoads(const LayerGeometry& roads, const CoastalTerrainMeshes& terrain,
-                                     float width, const std::atomic<bool>* cancelled, float heightOffset)
+TerrainRoadMesh generateTerrainRoads(const LayerGeometry& roads, const CoastalTerrainMeshes& terrain, float width,
+                                     const std::atomic<bool>* cancelled, float heightOffset)
 {
     if (!std::isfinite(width) || width <= 0)
         throw std::invalid_argument("Road width must be finite and positive");
@@ -229,8 +227,7 @@ TerrainRoadMesh generateTerrainRoads(const LayerGeometry& roads, const CoastalTe
     }
     std::vector<TerrainVertex> vertices;
     std::vector<std::uint32_t> indices;
-    const int ringCount = std::min(static_cast<int>(roads.renderType.size()),
-                                   static_cast<int>(roads.rings.size()) - 1);
+    const int ringCount = std::min(static_cast<int>(roads.renderType.size()), static_cast<int>(roads.rings.size()) - 1);
     for (int ring = 0; ring < ringCount; ++ring)
     {
         if (roads.renderType[ring] != shapeArc)
@@ -274,9 +271,8 @@ TerrainRoadMesh generateTerrainRoads(const LayerGeometry& roads, const CoastalTe
                 const double z0 = -a.y + dz * t0;
                 const double x1 = a.x + dx * t1;
                 const double z1 = -a.y + dz * t1;
-                const std::array<QPointF, 4> corners{
-                    QPointF(x0 + sideX, z0 + sideZ), QPointF(x0 - sideX, z0 - sideZ),
-                    QPointF(x1 + sideX, z1 + sideZ), QPointF(x1 - sideX, z1 - sideZ)};
+                const std::array<QPointF, 4> corners{QPointF(x0 + sideX, z0 + sideZ), QPointF(x0 - sideX, z0 - sideZ),
+                                                     QPointF(x1 + sideX, z1 + sideZ), QPointF(x1 - sideX, z1 - sideZ)};
                 std::array<float, 4> heights;
                 bool covered = true;
                 for (std::size_t j = 0; j < corners.size(); ++j)

@@ -1,6 +1,3 @@
-#include "SyntheticTerrain.h"
-#include "geoTransform.h"
-
 #include <QCoreApplication>
 #include <QDebug>
 #include <QElapsedTimer>
@@ -10,9 +7,12 @@
 #include <limits>
 #include <stdexcept>
 
+#include "SyntheticTerrain.h"
+#include "geoTransform.h"
+
 namespace
 {
-template<class Exception, class Action>
+template <class Exception, class Action>
 bool rejects(Action action, const char* message)
 {
     try
@@ -50,8 +50,7 @@ bool testHeightField()
             const double mapX = -16000 + x * 1000;
             const double mapY = -12000 + y * 1000;
             const float height = terrain.elevationAt(mapX, mapY);
-            if (!std::isfinite(height) || height < 0 || height > 150
-                || height != repeated.elevationAt(mapX, mapY)
+            if (!std::isfinite(height) || height < 0 || height > 150 || height != repeated.elevationAt(mapX, mapY)
                 || height != exaggerated.elevationAt(mapX, mapY) || height != detailed.elevationAt(mapX, mapY)
                 || exaggerated.worldPositionAt(mapX, mapY).y() != height * 5)
             {
@@ -99,10 +98,9 @@ bool testHeightField()
     const double east = X_WGS84_BUILD_COORD_TO_MAP_COORD(property.centerX + 0.01, property);
     const double north = Y_WGS84_BUILD_COORD_TO_MAP_COORD(latitude + 0.01, property);
     const QVector3D world = exaggerated.worldPositionAt(east, north);
-    if (SyntheticTerrain::mapPosition(world) != QPointF(east, north)
-        || world.x() != east || world.z() != -north
-        || world.y() != terrain.elevationAt(east, north) * 5
-        || terrain.worldPositionAt(0, 0).x() != 0 || terrain.worldPositionAt(0, 0).z() != 0)
+    if (SyntheticTerrain::mapPosition(world) != QPointF(east, north) || world.x() != east || world.z() != -north
+        || world.y() != terrain.elevationAt(east, north) * 5 || terrain.worldPositionAt(0, 0).x() != 0
+        || terrain.worldPositionAt(0, 0).z() != 0)
     {
         qCritical() << "World coordinates must preserve the existing local metre origin and north/east axes";
         return false;
@@ -128,11 +126,9 @@ bool testInvalidParameters()
 {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const float infinity = std::numeric_limits<float>::infinity();
-    for (QRectF bounds : {QRectF(0, 0, 0, 10), QRectF(0, 0, 10, -1),
-                         QRectF(nan, 0, 10, 10), QRectF(0, 0, infinity, 10),
-                         QRectF(1e100, 0, 1e100, 10),
-                         QRectF(-std::numeric_limits<float>::max(), 0,
-                                2.0 * std::numeric_limits<float>::max(), 10)})
+    for (QRectF bounds : {QRectF(0, 0, 0, 10), QRectF(0, 0, 10, -1), QRectF(nan, 0, 10, 10), QRectF(0, 0, infinity, 10),
+                          QRectF(1e100, 0, 1e100, 10),
+                          QRectF(-std::numeric_limits<float>::max(), 0, 2.0 * std::numeric_limits<float>::max(), 10)})
     {
         TerrainParameters parameters;
         parameters.mapBounds = bounds;
@@ -141,43 +137,50 @@ bool testInvalidParameters()
     }
     TerrainParameters parameters;
     parameters.columns = 1;
-    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Invalid grid dimensions accepted"))
+    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); },
+                                        "Invalid grid dimensions accepted"))
         return false;
     parameters.columns = parameters.rows = 65537;
-    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Overflowing grid dimensions accepted"))
+    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); },
+                                        "Overflowing grid dimensions accepted"))
         return false;
     parameters.columns = 2;
     parameters.rows = std::numeric_limits<int>::max();
-    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Overflowing triangle count accepted"))
+    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); },
+                                        "Overflowing triangle count accepted"))
         return false;
     parameters = {};
     parameters.mapBounds = QRectF(1000000, 0, 1, 10);
-    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Collapsed float grid spacing accepted"))
+    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); },
+                                        "Collapsed float grid spacing accepted"))
         return false;
     parameters.mapBounds = QRectF(999999.96875, 0, 8, 10);
-    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Collapsing midpoint ties accepted"))
+    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); },
+                                        "Collapsing midpoint ties accepted"))
         return false;
     parameters = {};
     parameters.verticalExaggeration = 0;
     if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Zero exaggeration accepted"))
         return false;
     parameters.verticalExaggeration = infinity;
-    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Infinite exaggeration accepted"))
+    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); },
+                                        "Infinite exaggeration accepted"))
         return false;
     parameters.verticalExaggeration = std::numeric_limits<float>::max();
     if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Height overflow accepted"))
         return false;
     parameters = {};
     parameters.maximumElevationMetres = -1;
-    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); }, "Negative elevation limit accepted"))
+    if (!rejects<std::invalid_argument>([&] { SyntheticTerrain invalid(parameters); },
+                                        "Negative elevation limit accepted"))
         return false;
     SyntheticTerrain terrain;
     return rejects<std::invalid_argument>([&] { terrain.elevationAt(nan, 0); }, "Non-finite map sample accepted")
-        && rejects<std::out_of_range>([&] { terrain.elevationAt(25001, 0); }, "Outside map sample accepted")
-        && rejects<std::out_of_range>([&] { terrain.gridWorldPosition(-1, 0); }, "Negative grid index accepted")
-        && rejects<std::out_of_range>([&] { terrain.gridWorldPosition(129, 0); }, "Outside grid index accepted")
-        && rejects<std::invalid_argument>([&] { SyntheticTerrain::mapPosition(QVector3D(0, infinity, 0)); },
-                                         "Non-finite world sample accepted");
+           && rejects<std::out_of_range>([&] { terrain.elevationAt(25001, 0); }, "Outside map sample accepted")
+           && rejects<std::out_of_range>([&] { terrain.gridWorldPosition(-1, 0); }, "Negative grid index accepted")
+           && rejects<std::out_of_range>([&] { terrain.gridWorldPosition(129, 0); }, "Outside grid index accepted")
+           && rejects<std::invalid_argument>([&] { SyntheticTerrain::mapPosition(QVector3D(0, infinity, 0)); },
+                                             "Non-finite world sample accepted");
 }
 
 bool testMeshData()
@@ -194,7 +197,8 @@ bool testMeshData()
     TerrainMesh indexedBounds(withUnusedVertex, {0, 2, 1});
     if (mesh.boundsMinimum() != QVector3D(-4, 10, -3) || mesh.boundsMaximum() != QVector3D(2, 15, 8)
         || !mesh.textureCoordinates().empty() || textured.boundsMinimum() != mesh.boundsMinimum()
-        || indexedBounds.boundsMinimum() != mesh.boundsMinimum() || indexedBounds.boundsMaximum() != mesh.boundsMaximum())
+        || indexedBounds.boundsMinimum() != mesh.boundsMinimum()
+        || indexedBounds.boundsMaximum() != mesh.boundsMaximum())
     {
         qCritical() << "Bounds must cover indexed world vertices with optional texture coordinates";
         return false;
@@ -202,7 +206,7 @@ bool testMeshData()
     auto invalidVertices = vertices;
     invalidVertices.front().position.setX(std::numeric_limits<float>::quiet_NaN());
     if (!rejects<std::invalid_argument>([&] { TerrainMesh invalid(invalidVertices, {0, 2, 1}); },
-                                       "Non-finite mesh position accepted"))
+                                        "Non-finite mesh position accepted"))
         return false;
     invalidVertices = vertices;
     invalidVertices.front().normal = QVector3D();
@@ -212,19 +216,27 @@ bool testMeshData()
     auto collinear = vertices;
     collinear[2].position = (collinear[0].position + collinear[1].position) / 2;
     return rejects<std::invalid_argument>([&] { TerrainMesh invalid({}, {}); }, "Empty mesh accepted")
-        && rejects<std::invalid_argument>([&] { TerrainMesh invalid(vertices, {0, 1}); }, "Incomplete triangle accepted")
-        && rejects<std::out_of_range>([&] { TerrainMesh invalid(vertices, {0, 1, 3}); }, "Outside vertex index accepted")
-        && rejects<std::invalid_argument>([&] { TerrainMesh invalid(vertices, {0, 0, 1}); }, "Repeated triangle index accepted")
-        && rejects<std::invalid_argument>([&] { TerrainMesh invalid(collinear, {0, 2, 1}); }, "Collinear triangle accepted")
-        && rejects<std::invalid_argument>([&] { TerrainMesh invalid(excessiveBounds, {0, 2, 1}); },
-                                         "Float-overflowing mesh bounds accepted")
-        && rejects<std::invalid_argument>([&] { TerrainMesh invalid(invalidVertices, {0, 2, 1}); }, "Zero normal accepted")
-        && rejects<std::invalid_argument>([&] { TerrainMesh invalid(vertices, {0, 2, 1}, {QVector2D()}); },
-                                         "Mismatched texture coordinates accepted")
-        && rejects<std::invalid_argument>([&] {
-            TerrainMesh invalid(vertices, {0, 2, 1}, {QVector2D(std::numeric_limits<float>::infinity(), 0),
-                                                     QVector2D(), QVector2D()});
-        }, "Non-finite texture coordinates accepted");
+           && rejects<std::invalid_argument>([&] { TerrainMesh invalid(vertices, {0, 1}); },
+                                             "Incomplete triangle accepted")
+           && rejects<std::out_of_range>([&] { TerrainMesh invalid(vertices, {0, 1, 3}); },
+                                         "Outside vertex index accepted")
+           && rejects<std::invalid_argument>([&] { TerrainMesh invalid(vertices, {0, 0, 1}); },
+                                             "Repeated triangle index accepted")
+           && rejects<std::invalid_argument>([&] { TerrainMesh invalid(collinear, {0, 2, 1}); },
+                                             "Collinear triangle accepted")
+           && rejects<std::invalid_argument>([&] { TerrainMesh invalid(excessiveBounds, {0, 2, 1}); },
+                                             "Float-overflowing mesh bounds accepted")
+           && rejects<std::invalid_argument>([&] { TerrainMesh invalid(invalidVertices, {0, 2, 1}); },
+                                             "Zero normal accepted")
+           && rejects<std::invalid_argument>([&] { TerrainMesh invalid(vertices, {0, 2, 1}, {QVector2D()}); },
+                                             "Mismatched texture coordinates accepted")
+           && rejects<std::invalid_argument>(
+               [&] {
+                   TerrainMesh invalid(
+                       vertices, {0, 2, 1},
+                       {QVector2D(std::numeric_limits<float>::infinity(), 0), QVector2D(), QVector2D()});
+               },
+               "Non-finite texture coordinates accepted");
 }
 
 bool testGeneratedMesh()
@@ -244,11 +256,12 @@ bool testGeneratedMesh()
         {
             const size_t index = static_cast<size_t>(row) * parameters.columns + column;
             const auto& vertex = mesh.vertices()[index];
-            if (vertex.position != terrain.gridWorldPosition(column, row)
-                || vertex.normal.y() <= 0 || std::abs(vertex.normal.lengthSquared() - 1) > 0.00001
+            if (vertex.position != terrain.gridWorldPosition(column, row) || vertex.normal.y() <= 0
+                || std::abs(vertex.normal.lengthSquared() - 1) > 0.00001
                 || mesh.textureCoordinates()[index] != QVector2D(column / 128.0f, row / 128.0f))
             {
-                qCritical() << "Generated interior/edge vertices must use canonical heights, unit upward normals and UVs";
+                qCritical()
+                    << "Generated interior/edge vertices must use canonical heights, unit upward normals and UVs";
                 return false;
             }
         }
@@ -288,9 +301,10 @@ bool testGeneratedMesh()
         const size_t east = corner == 0 ? corner + 1 : corner;
         const size_t southIndex = corner == 0 ? corner : corner - 129;
         const size_t northIndex = corner == 0 ? corner + 129 : corner;
-        const auto expectedEdge = QVector3D::crossProduct(
-            mesh.vertices()[east].position - mesh.vertices()[west].position,
-            mesh.vertices()[northIndex].position - mesh.vertices()[southIndex].position).normalized();
+        const auto expectedEdge =
+            QVector3D::crossProduct(mesh.vertices()[east].position - mesh.vertices()[west].position,
+                                    mesh.vertices()[northIndex].position - mesh.vertices()[southIndex].position)
+                .normalized();
         if ((mesh.vertices()[corner].normal - expectedEdge).length() > 0.00001)
         {
             qCritical() << "Boundary normals must use one-sided world-space differences";
@@ -301,8 +315,8 @@ bool testGeneratedMesh()
     parameters.rows = 2;
     parameters.maximumElevationMetres = 0;
     const TerrainMesh flat = SyntheticTerrain(parameters).generateMesh();
-    if (flat.vertices().size() != 6 || flat.indices().size() != 12
-        || flat.boundsMinimum().y() != 0 || flat.boundsMaximum().y() != 0)
+    if (flat.vertices().size() != 6 || flat.indices().size() != 12 || flat.boundsMinimum().y() != 0
+        || flat.boundsMaximum().y() != 0)
         return false;
     for (const auto& vertex : flat.vertices())
         if (vertex.normal != QVector3D(0, 1, 0))
@@ -328,43 +342,46 @@ void benchmarkMeshes()
             if (iteration == 4)
             {
                 std::sort(times.begin(), times.end());
-                qInfo() << resolution << "grid: vertices" << mesh.vertices().size()
-                        << "triangles" << mesh.indices().size() / 3
-                        << "raw bytes" << mesh.vertices().size() * 32 + mesh.indices().size() * 4
-                        << "median CPU generation ms" << times[2];
+                qInfo() << resolution << "grid: vertices" << mesh.vertices().size() << "triangles"
+                        << mesh.indices().size() / 3 << "raw bytes"
+                        << mesh.vertices().size() * 32 + mesh.indices().size() * 4 << "median CPU generation ms"
+                        << times[2];
             }
         }
     }
 }
-}
+}  // namespace
 
 static bool testRayPicking()
 {
     const QVector3D up(0, 1, 0);
     for (const float offset : {0.0f, 100000.0f})
     {
-        const TerrainMesh mesh({
-            {{offset,0,offset},up}, {{offset+4,4,offset},up}, {{offset,0,offset-4},up},
-            {{offset,-10,offset},up}, {{offset+4,-10,offset},up}, {{offset,-10,offset-4},up}
-        }, {3,4,5,0,1,2});
-        const auto hit = mesh.intersectRay({offset+1,20,offset-1}, {0,-5,0}, 100);
-        const auto edge = mesh.intersectRay({offset+2,20,offset-2}, {0,-1,0}, 100);
-        if (!hit || hit->triangle != 1 || hit->position != QVector3D(offset+1,1,offset-1)
+        const TerrainMesh mesh({{{offset, 0, offset}, up},
+                                {{offset + 4, 4, offset}, up},
+                                {{offset, 0, offset - 4}, up},
+                                {{offset, -10, offset}, up},
+                                {{offset + 4, -10, offset}, up},
+                                {{offset, -10, offset - 4}, up}},
+                               {3, 4, 5, 0, 1, 2});
+        const auto hit = mesh.intersectRay({offset + 1, 20, offset - 1}, {0, -5, 0}, 100);
+        const auto edge = mesh.intersectRay({offset + 2, 20, offset - 2}, {0, -1, 0}, 100);
+        if (!hit || hit->triangle != 1 || hit->position != QVector3D(offset + 1, 1, offset - 1)
             || std::abs(hit->distance - 19) > 1e-8 || !edge || edge->position.y() != 2
-            || mesh.intersectRay({offset+3,20,offset-3}, {0,-1,0}, 100)
-            || mesh.intersectRay({offset+1,-20,offset-1}, {0,1,0}, 100)
-            || mesh.intersectRay({offset+1,20,offset-1}, {0,-1,0}, 18)
-            || mesh.intersectRay({offset+1,1,offset-1}, {1,1,0}, 100))
+            || mesh.intersectRay({offset + 3, 20, offset - 3}, {0, -1, 0}, 100)
+            || mesh.intersectRay({offset + 1, -20, offset - 1}, {0, 1, 0}, 100)
+            || mesh.intersectRay({offset + 1, 20, offset - 1}, {0, -1, 0}, 18)
+            || mesh.intersectRay({offset + 1, 1, offset - 1}, {1, 1, 0}, 100))
         {
             qCritical() << "Ray picking must select the nearest visible triangle, not its bounds or height sampler";
             return false;
         }
         if (!rejects<std::invalid_argument>([&] { mesh.intersectRay({}, {}, 100); }, "Zero picking ray accepted")
-            || !rejects<std::invalid_argument>([&] {
-                mesh.intersectRay({std::numeric_limits<float>::quiet_NaN(),0,0}, {0,-1,0}, 100);
-            }, "Nonfinite picking ray accepted")
-            || !rejects<std::invalid_argument>([&] { mesh.intersectRay({}, {0,-1,0}, 0); },
-                                              "Invalid picking distance accepted"))
+            || !rejects<std::invalid_argument>(
+                [&] { mesh.intersectRay({std::numeric_limits<float>::quiet_NaN(), 0, 0}, {0, -1, 0}, 100); },
+                "Nonfinite picking ray accepted")
+            || !rejects<std::invalid_argument>([&] { mesh.intersectRay({}, {0, -1, 0}, 0); },
+                                               "Invalid picking distance accepted"))
             return false;
     }
     return true;

@@ -21,7 +21,7 @@ QVariantMap arrivalBusToVariantMap(const ArrivalBus& bus)
         {QStringLiteral("heading"), bus.heading},
     };
 }
-}
+}  // namespace
 
 BusInfoService::BusInfoService(QObject* parent)
     : QObject(parent),
@@ -33,14 +33,11 @@ BusInfoService::BusInfoService(QObject* parent)
 
     connect(busWorker, &BusTrackerWorker::busArrivalUpdated, this, &BusInfoService::onBusArrivalUpdated,
             Qt::QueuedConnection);
-    connect(busWorker, &BusTrackerWorker::fetchFailed, [](const QString& error) {
-        qWarning().noquote() << "Bus fetch failed:" << error;
-    });
-    connect(routeWorker, &BusRouteWorker::busRouteReady, this, &BusInfoService::onBusRouteReady,
-            Qt::QueuedConnection);
-    connect(routeWorker, &BusRouteWorker::fetchFailed, [](const QString& error) {
-        qWarning().noquote() << "Bus route fetch failed:" << error;
-    });
+    connect(busWorker, &BusTrackerWorker::fetchFailed,
+            [](const QString& error) { qWarning().noquote() << "Bus fetch failed:" << error; });
+    connect(routeWorker, &BusRouteWorker::busRouteReady, this, &BusInfoService::onBusRouteReady, Qt::QueuedConnection);
+    connect(routeWorker, &BusRouteWorker::fetchFailed,
+            [](const QString& error) { qWarning().noquote() << "Bus route fetch failed:" << error; });
 }
 
 BusInfoService::~BusInfoService()
@@ -124,8 +121,8 @@ void BusInfoService::fetchBusRoute(const QString& busNo, const QString& accountK
     const QString key = m_accountKey;
     qWarning().noquote() << "Fetching route for bus service:" << targetBus;
     auto* worker = m_routeWorker->typedWorker();
-    QMetaObject::invokeMethod(worker, [worker, targetBus, key]() { worker->fetchRouteForBus(targetBus, key); },
-                              Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        worker, [worker, targetBus, key]() { worker->fetchRouteForBus(targetBus, key); }, Qt::QueuedConnection);
 }
 
 void BusInfoService::onBusRouteReady(const QString& busNo, const QList<BusRoute>& routes)
@@ -180,8 +177,8 @@ void BusInfoService::trackBusStop(const QString& stopCode, const QString& accoun
     const QString key = m_accountKey;
     qWarning().noquote() << "Tracking bus stop:" << targetStop;
     auto* worker = m_busWorker->typedWorker();
-    QMetaObject::invokeMethod(worker, [worker, targetStop, key]() { worker->trackBusStop(targetStop, key, 15000); },
-                              Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        worker, [worker, targetStop, key]() { worker->trackBusStop(targetStop, key, 15000); }, Qt::QueuedConnection);
 }
 
 void BusInfoService::onBusArrivalUpdated(const BusStopSnapshot& snapshot)

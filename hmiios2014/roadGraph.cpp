@@ -3,11 +3,11 @@
 #include <QFile>
 #include <QHash>
 #include <QPointF>
+#include <queue>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <queue>
 
 #include "shpReader.h"
 
@@ -468,8 +468,8 @@ int RoadGraph::snapToward(double x, double y, double dirX, double dirY, double m
 RoadGraph::Polyline RoadGraph::routeBetween(int startNode, int goalNode, const std::atomic<bool>* cancelled) const
 {
     Polyline result;
-    if ((cancelled && cancelled->load()) || m_nodes.empty() || startNode < 0 || goalNode < 0 ||
-        startNode >= static_cast<int>(m_nodes.size()) || goalNode >= static_cast<int>(m_nodes.size()))
+    if ((cancelled && cancelled->load()) || m_nodes.empty() || startNode < 0 || goalNode < 0
+        || startNode >= static_cast<int>(m_nodes.size()) || goalNode >= static_cast<int>(m_nodes.size()))
     {
         return result;
     }

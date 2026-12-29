@@ -7,7 +7,11 @@ Item {
     ResizeHandle {
         objectName: "leftResizeHandle"
         edges: Qt.LeftEdge
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            top: parent.top
+            bottom: parent.bottom
+        }
         width: grip
         cursorShape: Qt.SizeHorCursor
     }
@@ -15,7 +19,11 @@ Item {
     ResizeHandle {
         objectName: "rightResizeHandle"
         edges: Qt.RightEdge
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors {
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+        }
         width: grip
         cursorShape: Qt.SizeHorCursor
     }
@@ -23,7 +31,11 @@ Item {
     ResizeHandle {
         objectName: "topResizeHandle"
         edges: Qt.TopEdge
-        anchors { top: parent.top; left: parent.left; right: parent.right }
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+        }
         height: grip
         cursorShape: Qt.SizeVerCursor
     }
@@ -31,7 +43,11 @@ Item {
     ResizeHandle {
         objectName: "bottomResizeHandle"
         edges: Qt.BottomEdge
-        anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors {
+            bottom: parent.bottom
+            left: parent.left
+            right: parent.right
+        }
         height: grip
         cursorShape: Qt.SizeVerCursor
     }
@@ -40,7 +56,10 @@ Item {
         objectName: "topLeftResizeHandle"
         edges: Qt.TopEdge | Qt.LeftEdge
         z: 11
-        anchors { left: parent.left; top: parent.top }
+        anchors {
+            left: parent.left
+            top: parent.top
+        }
         width: 10
         height: 10
         cursorShape: Qt.SizeFDiagCursor
@@ -50,7 +69,10 @@ Item {
         objectName: "topRightResizeHandle"
         edges: Qt.TopEdge | Qt.RightEdge
         z: 11
-        anchors { right: parent.right; top: parent.top }
+        anchors {
+            right: parent.right
+            top: parent.top
+        }
         width: 10
         height: 10
         cursorShape: Qt.SizeBDiagCursor
@@ -60,7 +82,10 @@ Item {
         objectName: "bottomLeftResizeHandle"
         edges: Qt.BottomEdge | Qt.LeftEdge
         z: 11
-        anchors { left: parent.left; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            bottom: parent.bottom
+        }
         width: 10
         height: 10
         cursorShape: Qt.SizeBDiagCursor
@@ -70,7 +95,10 @@ Item {
         objectName: "bottomRightResizeHandle"
         edges: Qt.BottomEdge | Qt.RightEdge
         z: 11
-        anchors { right: parent.right; bottom: parent.bottom }
+        anchors {
+            right: parent.right
+            bottom: parent.bottom
+        }
         width: 10
         height: 10
         cursorShape: Qt.SizeFDiagCursor

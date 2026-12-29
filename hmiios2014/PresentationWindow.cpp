@@ -33,8 +33,8 @@ bool PresentationWindow::requestPresentationVsync(bool enabled)
         return true;
     }
     m_presentationView->create();
-    const bool created = m_presentationView->handle() &&
-                         m_presentationView->requestedFormat().swapInterval() == requestedFormat.swapInterval();
+    const bool created = m_presentationView->handle()
+                         && m_presentationView->requestedFormat().swapInterval() == requestedFormat.swapInterval();
     if (!created)
     {
         m_presentationView->destroy();

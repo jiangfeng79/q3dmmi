@@ -1,10 +1,10 @@
-#include "EblMeasurement.h"
-
 #include <QDebug>
 #include <QVector3D>
 
 #include <cmath>
 #include <limits>
+
+#include "EblMeasurement.h"
 
 int main()
 {

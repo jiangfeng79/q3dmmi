@@ -1,11 +1,11 @@
-#include <QStyleFactory>
+#include <QFont>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
-#include <QSurfaceFormat>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QStyleFactory>
+#include <QSurfaceFormat>
 #include <QUrl>
-#include <QFont>
 #include <QtCore/QDebug>
 #include <QtWidgets/QApplication>
 
@@ -32,7 +32,7 @@ int main(int argc, char* argv[])
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     // Set a modern CJK font stack
     QFont font("Microsoft YaHei UI", 10);
-    
+
     // Disable hinting so DirectWrite uses subpixel antialiasing/grayscale instead of pixel snapping
     font.setHintingPreference(QFont::PreferNoHinting);
     font.setStyleStrategy(QFont::PreferAntialias);

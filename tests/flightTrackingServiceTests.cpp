@@ -1,8 +1,8 @@
-#include "FlightTrackingService.h"
-
 #include <QCoreApplication>
 
 #include <cmath>
+
+#include "FlightTrackingService.h"
 
 int main(int argc, char* argv[])
 {
@@ -21,15 +21,15 @@ int main(int argc, char* argv[])
     {
         return 1;
     }
-    if (service.aircraftCount() != 1 || service.aircraft().size() != 1 ||
-        service.aircraft().first().toMap().value(QStringLiteral("hex")).toString() != QStringLiteral("abc123"))
+    if (service.aircraftCount() != 1 || service.aircraft().size() != 1
+        || service.aircraft().first().toMap().value(QStringLiteral("hex")).toString() != QStringLiteral("abc123"))
     {
         return 2;
     }
     const auto item = service.aircraft().first().toMap();
     const auto history = item.value(QStringLiteral("history")).toList();
-    if (std::abs(item.value(QStringLiteral("heading")).toDouble() - 90) > 0.01
-        || history.size() != 90 || history.first().toMap().value(QStringLiteral("altitude")).toInt() != 1005
+    if (std::abs(item.value(QStringLiteral("heading")).toDouble() - 90) > 0.01 || history.size() != 90
+        || history.first().toMap().value(QStringLiteral("altitude")).toInt() != 1005
         || history.last().toMap().value(QStringLiteral("altitude")).toInt() != 1094)
         return 4;
     aircraft.latest.track = 370;

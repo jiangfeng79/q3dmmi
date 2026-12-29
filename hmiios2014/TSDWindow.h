@@ -28,8 +28,8 @@
 #include "roadGraph.h"
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 #include "CoastalTerrain.h"
-#include "TerrainRoads.h"
 #include "TerrainBuildingLabels.h"
+#include "TerrainRoads.h"
 #endif
 
 class QQuickWindow;
@@ -71,22 +71,22 @@ public:
         MAN_MADE = 1 << 22,
         MAN_MADE_TEXT = 1 << 23,
 
-        MRT_POINT = 1 << 24,           // points
-        MRT_POINT_TEXT = 1 << 25,      // points
-        FLIGHTS = 1 << 26,             // live airflight markers (SHPT_POLYGON)
-        FLIGHTS_TEXT = 1 << 27,        // live airflight callsign labels
-        FLIGHT_TRAILS = 1 << 28,       // live airflight trails (SHPT_ARC)
+        MRT_POINT = 1 << 24,       // points
+        MRT_POINT_TEXT = 1 << 25,  // points
+        FLIGHTS = 1 << 26,         // live airflight markers (SHPT_POLYGON)
+        FLIGHTS_TEXT = 1 << 27,    // live airflight callsign labels
+        FLIGHT_TRAILS = 1 << 28,   // live airflight trails (SHPT_ARC)
         FLIGHT_TRAILS_TEXT = 1 << 29,
-        BUS_ROUTES = 1 << 30,          // bus route lines
-        BUS_ROUTES_TEXT = 1ULL << 31,  // bus route stop labels
-        BUS_ROUTES2 = 1ULL << 32,      // bus route lines2
+        BUS_ROUTES = 1 << 30,           // bus route lines
+        BUS_ROUTES_TEXT = 1ULL << 31,   // bus route stop labels
+        BUS_ROUTES2 = 1ULL << 32,       // bus route lines2
         BUS_ROUTES2_TEXT = 1ULL << 33,  // bus route stop labels for BUS_ROUTES2
-        BUS_STOPS = 1ULL << 34,        // bus stop nodes
-        BUS_STOPS_TEXT = 1ULL << 35,   // bus stop labels
-        BUS_STOPS2 = 1ULL << 36,  // return-direction bus stop nodes
-        BUS_STOPS2_TEXT = 1ULL << 37,  // return-direction bus stop labels
-        BUS_TRACKS = 1ULL << 38,       // bus tracking symbols
-        BUS_TRACKS_TEXT = 1ULL << 39,  // bus tracking vehicle labels
+        BUS_STOPS = 1ULL << 34,         // bus stop nodes
+        BUS_STOPS_TEXT = 1ULL << 35,    // bus stop labels
+        BUS_STOPS2 = 1ULL << 36,        // return-direction bus stop nodes
+        BUS_STOPS2_TEXT = 1ULL << 37,   // return-direction bus stop labels
+        BUS_TRACKS = 1ULL << 38,        // bus tracking symbols
+        BUS_TRACKS_TEXT = 1ULL << 39,   // bus tracking vehicle labels
         BUS_TRACKS_WINDSHIELD = 1ULL << 40,
     };
 

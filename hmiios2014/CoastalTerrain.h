@@ -1,15 +1,16 @@
 #ifndef COASTALTERRAIN_H
 #define COASTALTERRAIN_H
 
-#include "SyntheticTerrain.h"
-#include "layerGeometry.h"
-
 #include <QMetaType>
 #include <QPainterPath>
+
 #include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
+
+#include "SyntheticTerrain.h"
+#include "layerGeometry.h"
 
 struct TerrainContours
 {
@@ -50,7 +51,7 @@ public:
     float landElevationAt(double mapX, double mapY) const;
     using LandBatchCallback = std::function<void(std::shared_ptr<const TerrainMesh>)>;
     CoastalTerrainMeshes generateMeshes(const std::atomic<bool>* cancelled = nullptr,
-                                       const LandBatchCallback& publishLand = {}) const;
+                                        const LandBatchCallback& publishLand = {}) const;
     std::shared_ptr<const TerrainMesh> generateSeaWaveMesh(const std::atomic<bool>* cancelled = nullptr) const;
 
 private:

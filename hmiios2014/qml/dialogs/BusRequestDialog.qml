@@ -23,9 +23,7 @@ ThemedDialog {
     function submit() {
         const value = requestInput.text.trim()
         if (!value || !requestInput.acceptableInput) {
-            requestError.text = routeRequest
-                    ? qsTr("Enter a bus service using letters and digits.")
-                    : qsTr("Enter a bus stop number using digits.")
+            requestError.text = routeRequest ? qsTr("Enter a bus service using letters and digits.") : qsTr("Enter a bus stop number using digits.")
             return
         }
         close()

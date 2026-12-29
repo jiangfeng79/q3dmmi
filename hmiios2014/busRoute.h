@@ -85,20 +85,11 @@ public:
         qRegisterMetaType<QList<BusRoute>>("QList<BusRoute>");
     }
 
-    ~BusRouteWorker() override
-    {
-        stop();
-    }
+    ~BusRouteWorker() override { stop(); }
 
-    void setAccountKey(const QString& accountKey)
-    {
-        m_accountKey = accountKey.trimmed();
-    }
+    void setAccountKey(const QString& accountKey) { m_accountKey = accountKey.trimmed(); }
 
-    void setTargetBusNo(const QString& busNo)
-    {
-        m_targetBusNo = busNo.trimmed();
-    }
+    void setTargetBusNo(const QString& busNo) { m_targetBusNo = busNo.trimmed(); }
 
     void startFetchProcess(const QString& accountKey = QString())
     {
@@ -125,10 +116,7 @@ public:
         fetchBusStops();
     }
 
-    void start(const QString& accountKey = QString())
-    {
-        startFetchProcess(accountKey);
-    }
+    void start(const QString& accountKey = QString()) { startFetchProcess(accountKey); }
 
     void stop()
     {
@@ -197,9 +185,8 @@ private:
                 res.append(it.value());
             }
         }
-        std::sort(res.begin(), res.end(), [](const BusRoute& a, const BusRoute& b) {
-            return a.direction < b.direction;
-        });
+        std::sort(res.begin(), res.end(),
+                  [](const BusRoute& a, const BusRoute& b) { return a.direction < b.direction; });
         return res;
     }
 
@@ -297,15 +284,14 @@ private slots:
                     {
                         for (RouteStop& rs : r.stops)
                         {
-                            if ((rs.stop.latitude == 0.0 || rs.stop.longitude == 0.0) &&
-                                m_busStops.contains(rs.stop.busStopCode))
+                            if ((rs.stop.latitude == 0.0 || rs.stop.longitude == 0.0)
+                                && m_busStops.contains(rs.stop.busStopCode))
                             {
                                 rs.stop = m_busStops.value(rs.stop.busStopCode);
                             }
                         }
-                        std::sort(r.stops.begin(), r.stops.end(), [](const RouteStop& a, const RouteStop& b) {
-                            return a.sequence < b.sequence;
-                        });
+                        std::sort(r.stops.begin(), r.stops.end(),
+                                  [](const RouteStop& a, const RouteStop& b) { return a.sequence < b.sequence; });
                         QString key = QString("%1_%2").arg(r.serviceNo).arg(r.direction);
                         m_routeTable[key] = r;
                     }

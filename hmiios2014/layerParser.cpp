@@ -1,12 +1,12 @@
 #include "layerParser.h"
 
+#include <QDebug>
+
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
 #include <math.h>
 #include <set>
-
-#include <QDebug>
 
 #include "geoTransform.h"
 
@@ -34,7 +34,7 @@ std::vector<std::string> readFieldValues(const QString& fileName, const QString&
         DBFClose(table);
     return values;
 }
-}
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // ShapefileLayerParser
@@ -72,7 +72,7 @@ LayerGeometry ShapefileLayerParser::parseImpl(const Options& a_options, bool der
     // whole read -> consume -> release span to keep `entity` from being freed
     // or reallocated mid-parse.
     std::lock_guard<std::recursive_mutex> dbfLock(m_dbfFileReader.mutex());
-    std::lock_guard< std::recursive_mutex> shapeLock(m_shapeFileReader.mutex());
+    std::lock_guard<std::recursive_mutex> shapeLock(m_shapeFileReader.mutex());
 
 
     // Read the raw source layer (shapefile + dbf).

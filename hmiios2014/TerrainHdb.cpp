@@ -1,6 +1,4 @@
 #include "TerrainHdb.h"
-#include "TerrainGeometry.h"
-#include "geoTransform.h"
 
 #include <QDebug>
 #include <QFile>
@@ -12,6 +10,9 @@
 #include <cstring>
 #include <new>
 #include <stdexcept>
+
+#include "TerrainGeometry.h"
+#include "geoTransform.h"
 
 namespace
 {
@@ -30,20 +31,20 @@ QPointF svy21ToWgs84(double easting, double northing)
     const double ep2 = e2 / (1.0 - e2);
 
     const auto meridionalArc = [&](double latitude) {
-        return a * ((1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0) * latitude
-            - (3.0 * e2 / 8.0 + 3.0 * e2 * e2 / 32.0 + 45.0 * e2 * e2 * e2 / 1024.0) * std::sin(2.0 * latitude)
-            + (15.0 * e2 * e2 / 256.0 + 45.0 * e2 * e2 * e2 / 1024.0) * std::sin(4.0 * latitude)
-            - (35.0 * e2 * e2 * e2 / 3072.0) * std::sin(6.0 * latitude));
+        return a
+               * ((1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0) * latitude
+                  - (3.0 * e2 / 8.0 + 3.0 * e2 * e2 / 32.0 + 45.0 * e2 * e2 * e2 / 1024.0) * std::sin(2.0 * latitude)
+                  + (15.0 * e2 * e2 / 256.0 + 45.0 * e2 * e2 * e2 / 1024.0) * std::sin(4.0 * latitude)
+                  - (35.0 * e2 * e2 * e2 / 3072.0) * std::sin(6.0 * latitude));
     };
     const double m0 = meridionalArc(lat0);
     const double m1 = m0 + (northing - falseNorthing) / k0;
-    const double mu = m1 / (a * (1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0
-                               - 5.0 * e2 * e2 * e2 / 256.0));
+    const double mu = m1 / (a * (1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0));
     const double e1 = (1.0 - std::sqrt(1.0 - e2)) / (1.0 + std::sqrt(1.0 - e2));
     const double phi1 = mu + (3.0 * e1 / 2.0 - 27.0 * e1 * e1 * e1 / 32.0) * std::sin(2.0 * mu)
-        + (21.0 * e1 * e1 / 16.0 - 55.0 * e1 * e1 * e1 * e1 / 32.0) * std::sin(4.0 * mu)
-        + (151.0 * e1 * e1 * e1 / 96.0) * std::sin(6.0 * mu)
-        + (1097.0 * e1 * e1 * e1 * e1 / 512.0) * std::sin(8.0 * mu);
+                        + (21.0 * e1 * e1 / 16.0 - 55.0 * e1 * e1 * e1 * e1 / 32.0) * std::sin(4.0 * mu)
+                        + (151.0 * e1 * e1 * e1 / 96.0) * std::sin(6.0 * mu)
+                        + (1097.0 * e1 * e1 * e1 * e1 / 512.0) * std::sin(8.0 * mu);
     const double sin1 = std::sin(phi1);
     const double cos1 = std::cos(phi1);
     const double tan1 = std::tan(phi1);
@@ -58,11 +59,16 @@ QPointF svy21ToWgs84(double easting, double northing)
     const double d5 = d4 * d;
     const double d6 = d3 * d3;
 
-    const double latitude = phi1 - (n1 * tan1 / r1)
-        * (d2 / 2.0 - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * ep2) * d4 / 24.0
-           + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * ep2 - 3.0 * c1 * c1) * d6 / 720.0);
-    const double longitude = lon0 + (d - (1.0 + 2.0 * t1 + c1) * d3 / 6.0
-        + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * ep2 + 24.0 * t1 * t1) * d5 / 120.0) / cos1;
+    const double latitude =
+        phi1
+        - (n1 * tan1 / r1)
+              * (d2 / 2.0 - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * ep2) * d4 / 24.0
+                 + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * ep2 - 3.0 * c1 * c1) * d6 / 720.0);
+    const double longitude =
+        lon0
+        + (d - (1.0 + 2.0 * t1 + c1) * d3 / 6.0
+           + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * ep2 + 24.0 * t1 * t1) * d5 / 120.0)
+              / cos1;
     return QPointF(longitude * 180.0 / pi, latitude * 180.0 / pi);
 }
 
@@ -96,9 +102,8 @@ void loadHdbBuildingMeshes(QPromise<HdbBatch>& promise, const MapProperty& prope
         {
             const auto& vertex = mesh->vertices()[i];
             const auto& texCoord = mesh->textureCoordinates()[i];
-            const float packed[]{vertex.position.x(), vertex.position.y(), vertex.position.z(),
-                                 vertex.normal.x(), vertex.normal.y(), vertex.normal.z(),
-                                 texCoord.x(), texCoord.y()};
+            const float packed[]{vertex.position.x(), vertex.position.y(), vertex.position.z(), vertex.normal.x(),
+                                 vertex.normal.y(),   vertex.normal.z(),   texCoord.x(),        texCoord.y()};
             std::memcpy(batch.vertices.data() + i * sizeof(packed), packed, sizeof(packed));
         }
         batch.indices = QByteArray(reinterpret_cast<const char*>(mesh->indices().data()),
@@ -117,7 +122,10 @@ void loadHdbBuildingMeshes(QPromise<HdbBatch>& promise, const MapProperty& prope
         const QByteArray line = file.readLine();
         const char* p = line.constData();
         const char* end = p + line.size();
-        const auto skipSpace = [&] { while (p < end && (*p == ' ' || *p == '\t')) ++p; };
+        const auto skipSpace = [&] {
+            while (p < end && (*p == ' ' || *p == '\t'))
+                ++p;
+        };
         if (line.startsWith("v "))
         {
             p += 2;
@@ -131,8 +139,7 @@ void loadHdbBuildingMeshes(QPromise<HdbBatch>& promise, const MapProperty& prope
                 p = parsed.ptr;
             }
             const double east = values[0], north = values[1], height = values[2];
-            if (!std::isfinite(east) || !std::isfinite(north)
-                || !std::isfinite(height) || height < 0)
+            if (!std::isfinite(east) || !std::isfinite(north) || !std::isfinite(height) || height < 0)
                 throw std::runtime_error("Invalid coordinate or height in Singapore HDB 3D data");
             const QPointF wgs84 = svy21ToWgs84(east, north);
             const float x = X_WGS84_BUILD_COORD_TO_MAP_COORD(wgs84.x(), property);
@@ -150,13 +157,13 @@ void loadHdbBuildingMeshes(QPromise<HdbBatch>& promise, const MapProperty& prope
                     break;
                 int oneBased = 0;
                 const auto parsed = std::from_chars(p, end, oneBased);
-                if (parsed.ec != std::errc() || oneBased <= 0
-                    || static_cast<size_t>(oneBased) > sourceVertices.size())
+                if (parsed.ec != std::errc() || oneBased <= 0 || static_cast<size_t>(oneBased) > sourceVertices.size())
                     throw std::runtime_error("Invalid face index in Singapore HDB 3D data");
                 face.push_back(static_cast<std::uint32_t>(oneBased - 1));
                 p = parsed.ptr;
                 if (p < end && *p == '/')
-                    while (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') ++p;
+                    while (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r')
+                        ++p;
                 else if (p < end && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r')
                     throw std::runtime_error("Invalid face in Singapore HDB 3D data");
             }
@@ -188,7 +195,7 @@ void loadHdbBuildingMeshes(QPromise<HdbBatch>& promise, const MapProperty& prope
         throw std::runtime_error("Singapore HDB 3D data contains no building mesh");
     publish();
 }
-}
+}  // namespace
 
 int HdbGeometryModel::rowCount(const QModelIndex& parent) const
 {
@@ -197,8 +204,7 @@ int HdbGeometryModel::rowCount(const QModelIndex& parent) const
 
 QVariant HdbGeometryModel::data(const QModelIndex& index, int role) const
 {
-    if (!index.isValid() || index.row() < 0 || index.row() >= m_geometries.size()
-        || role != Qt::UserRole + 1)
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_geometries.size() || role != Qt::UserRole + 1)
         return {};
     return QVariant::fromValue(m_geometries[index.row()]);
 }
@@ -277,10 +283,9 @@ TerrainHdb::~TerrainHdb()
 void TerrainHdb::load(MapProperty property)
 {
     m_requestedProperty = property;
-    const bool sameTransform = m_started
-        && property.centerX == m_mapProperty.centerX
-        && property.centerY == m_mapProperty.centerY
-        && property.mapBuildScale == m_mapProperty.mapBuildScale;
+    const bool sameTransform = m_started && property.centerX == m_mapProperty.centerX
+                               && property.centerY == m_mapProperty.centerY
+                               && property.mapBuildScale == m_mapProperty.mapBuildScale;
     if (sameTransform && !m_restartPending)
         return;
     if (m_loading)
@@ -314,10 +319,25 @@ void TerrainHdb::load(MapProperty property)
         {
             loadHdbBuildingMeshes(promise, property, cancelled);
         }
-        catch (const std::runtime_error& exception) { reportFailure(exception); }
-        catch (const std::invalid_argument& exception) { reportFailure(exception); }
-        catch (const std::out_of_range& exception) { reportFailure(exception); }
-        catch (const std::length_error& exception) { reportFailure(exception); }
-        catch (const std::bad_alloc& exception) { reportFailure(exception); }
+        catch (const std::runtime_error& exception)
+        {
+            reportFailure(exception);
+        }
+        catch (const std::invalid_argument& exception)
+        {
+            reportFailure(exception);
+        }
+        catch (const std::out_of_range& exception)
+        {
+            reportFailure(exception);
+        }
+        catch (const std::length_error& exception)
+        {
+            reportFailure(exception);
+        }
+        catch (const std::bad_alloc& exception)
+        {
+            reportFailure(exception);
+        }
     }));
 }

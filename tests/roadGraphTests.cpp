@@ -1,10 +1,10 @@
-#include "roadGraph.h"
-
 #include <QCoreApplication>
 #include <QDebug>
 #include <QTemporaryDir>
 
 #include <shapefil.h>
+
+#include "roadGraph.h"
 
 static bool createRoad(const QString& path, double endX)
 {
@@ -47,8 +47,8 @@ int main(int argc, char** argv)
     }
 
     RoadGraph graph;
-    if (graph.build(missing, missing, missing) || graph.isValid() ||
-        graph.build(degenerate, missing, missing) || graph.isValid())
+    if (graph.build(missing, missing, missing) || graph.isValid() || graph.build(degenerate, missing, missing)
+        || graph.isValid())
     {
         qCritical() << "Graph without edges should be invalid";
         return 3;

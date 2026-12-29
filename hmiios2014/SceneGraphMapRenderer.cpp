@@ -3,6 +3,10 @@
 #include <QColor>
 #include <QElapsedTimer>
 #include <QFontMetricsF>
+#include <QSGGeometry>
+#include <QSGSimpleRectNode>
+#include <QSGTextNode>
+#include <QSGTransformNode>
 #include <QSet>
 #include <QTextLayout>
 #include <QtMath>
@@ -11,14 +15,8 @@
 #include <array>
 #include <cmath>
 #include <memory>
-#include <vector>
-
 #include <shapefil.h>
-
-#include <QSGGeometry>
-#include <QSGSimpleRectNode>
-#include <QSGTextNode>
-#include <QSGTransformNode>
+#include <vector>
 
 #include "MapLayer.h"
 #include "SceneGraphGeometry.h"
@@ -93,26 +91,26 @@ struct SceneGraphRoot final : QSGNode
 };
 
 const std::array<QColor, 41> kLayerColors = {
-    QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),       QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),
-    QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),       QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),
-    QColor::fromRgbF(0.9, 0.1, 0.2, 0.6),       QColor::fromRgbF(0.0, 0.7, 0.0, 0.7),
-    QColor::fromRgbF(0.35, 0.35, 0.35, 0.5),    QColor::fromRgbF(0.8, 0.4, 0.2, 0.7),
-    QColor::fromRgbF(0.05, 0.12, 0.25, 1.0),    QColor::fromRgbF(0.8, 0.1, 0.4, 0.7),
-    QColor::fromRgbF(0.1, 0.1, 0.1, 0.5),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.7, 0.7, 0.7, 0.5),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.9, 0.9, 0.1, 0.3),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.7, 0.7, 0.7, 0.7),       QColor::fromRgbF(0.2, 0.6, 0.1, 1.0),
-    QColor::fromRgbF(0.1, 0.1, 0.2, 0.1),       QColor::fromRgbF(0.1, 0.1, 0.9, 0.7),
-    QColor::fromRgbF(0.0, 1.0, 0.0, 0.6),       QColor::fromRgbF(0.24, 0.14, 0.08, 0.7),
-    QColor::fromRgbF(0.0, 0.6, 0.0, 1.0),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),       QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(1.0, 0.65, 0.0, 0.92),     QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(1.0, 0.65, 0.0, 0.5),      QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.0, 0.85, 0.85, 0.9),     QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.75, 0.0, 0.0, 0.7),      QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.15, 0.15, 0.8, 0.9),     QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(0.8, 0.15, 0.15, 0.9),     QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
-    QColor::fromRgbF(1.0, 0.65, 0.0, 0.82),     QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),    QColor::fromRgbF(0.0, 0.5, 0.0, 1.0),
+    QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),    QColor::fromRgbF(0.9, 0.1, 0.2, 0.7),
+    QColor::fromRgbF(0.9, 0.1, 0.2, 0.6),    QColor::fromRgbF(0.0, 0.7, 0.0, 0.7),
+    QColor::fromRgbF(0.35, 0.35, 0.35, 0.5), QColor::fromRgbF(0.8, 0.4, 0.2, 0.7),
+    QColor::fromRgbF(0.05, 0.12, 0.25, 1.0), QColor::fromRgbF(0.8, 0.1, 0.4, 0.7),
+    QColor::fromRgbF(0.1, 0.1, 0.1, 0.5),    QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.7, 0.7, 0.7, 0.5),    QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.9, 0.9, 0.1, 0.3),    QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.7, 0.7, 0.7, 0.7),    QColor::fromRgbF(0.2, 0.6, 0.1, 1.0),
+    QColor::fromRgbF(0.1, 0.1, 0.2, 0.1),    QColor::fromRgbF(0.1, 0.1, 0.9, 0.7),
+    QColor::fromRgbF(0.0, 1.0, 0.0, 0.6),    QColor::fromRgbF(0.24, 0.14, 0.08, 0.7),
+    QColor::fromRgbF(0.0, 0.6, 0.0, 1.0),    QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),    QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(1.0, 0.65, 0.0, 0.92),  QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(1.0, 0.65, 0.0, 0.5),   QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.0, 0.85, 0.85, 0.9),  QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.75, 0.0, 0.0, 0.7),   QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.15, 0.15, 0.8, 0.9),  QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(0.8, 0.15, 0.15, 0.9),  QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
+    QColor::fromRgbF(1.0, 0.65, 0.0, 0.82),  QColor::fromRgbF(0.0, 0.0, 0.0, 0.0),
     QColor::fromRgbF(0.12, 0.36, 0.48, 0.9)};
 
 int layerColorIndex(std::uint64_t id)
@@ -149,9 +147,9 @@ public:
         const auto geometry = m_layer->geometry();
         const qreal normalizedScale = qMax(qAbs(mapScale), qreal(1e-6));
         const bool visible = m_layer->isVisible() && (m_linePass || !geometry->vertices.empty());
-        if (visible && (m_geometry != geometry || (m_scaleDependent && !qFuzzyCompare(m_geometryScale, normalizedScale))
-                        || (m_isWater && m_waterEffect != waterEffect)
-                        || m_filterRevision != m_layer->filterRevision()))
+        if (visible
+            && (m_geometry != geometry || (m_scaleDependent && !qFuzzyCompare(m_geometryScale, normalizedScale))
+                || (m_isWater && m_waterEffect != waterEffect) || m_filterRevision != m_layer->filterRevision()))
         {
             removeChildren();
             m_geometry = geometry;
@@ -169,10 +167,7 @@ public:
         }
     }
 
-    bool isSubtreeBlocked() const override
-    {
-        return !m_visible;
-    }
+    bool isSubtreeBlocked() const override { return !m_visible; }
 
 private:
     void removeChildren()
@@ -193,8 +188,8 @@ private:
         std::vector<QSGGeometry::ColoredPoint2D> fillVertices;
         std::vector<QSGGeometry::ColoredPoint2D> lineVertices;
         std::vector<QSGGeometry::ColoredPoint2D> pointVertices;
-        const int ringCount = std::min(static_cast<int>(geometry.renderType.size()),
-                                       static_cast<int>(geometry.rings.size()) - 1);
+        const int ringCount =
+            std::min(static_cast<int>(geometry.renderType.size()), static_cast<int>(geometry.rings.size()) - 1);
         const bool fillPolygons = m_layer->fillMode() != MapLayer::FillMode::None;
 
         for (int ring = 0; ring < ringCount; ++ring)
@@ -259,14 +254,14 @@ private:
                         const qreal a0 = qreal(segment) * 6.28318530717958647692 / segments;
                         const qreal a1 = qreal(segment + 1) * 6.28318530717958647692 / segments;
                         pointVertices.push_back(coloredVertex(center, color));
-                        pointVertices.push_back(coloredVertex(
-                            Vertex{static_cast<float>(center.x + qCos(a0) * radius),
-                                   static_cast<float>(center.y + qSin(a0) * radius), center.z},
-                            color));
-                        pointVertices.push_back(coloredVertex(
-                            Vertex{static_cast<float>(center.x + qCos(a1) * radius),
-                                   static_cast<float>(center.y + qSin(a1) * radius), center.z},
-                            color));
+                        pointVertices.push_back(
+                            coloredVertex(Vertex{static_cast<float>(center.x + qCos(a0) * radius),
+                                                 static_cast<float>(center.y + qSin(a0) * radius), center.z},
+                                          color));
+                        pointVertices.push_back(
+                            coloredVertex(Vertex{static_cast<float>(center.x + qCos(a1) * radius),
+                                                 static_cast<float>(center.y + qSin(a1) * radius), center.z},
+                                          color));
                     }
                 }
             }
@@ -317,15 +312,13 @@ private:
                     continue;
                 }
 
-                const int category = ring < static_cast<int>(geometry.ringCategory.size())
-                                         ? geometry.ringCategory[ring]
-                                         : -1;
+                const int category =
+                    ring < static_cast<int>(geometry.ringCategory.size()) ? geometry.ringCategory[ring] : -1;
                 const bool categorised = category >= 0 && category < static_cast<int>(categoryColors.size());
                 if (categorised && categoryHidden[category])
                     continue;
                 const QColor& fillColor = categorised ? categoryColors[category] : color;
-                const std::vector<Vertex> ringFill =
-                    triangulatePolygonRings(geometry.vertices, {{start, end}});
+                const std::vector<Vertex> ringFill = triangulatePolygonRings(geometry.vertices, {{start, end}});
                 for (const Vertex& vertex : ringFill)
                 {
                     fillVertices.push_back(coloredVertex(vertex, fillColor));
@@ -334,8 +327,7 @@ private:
 
             if (subtractHoles)
             {
-                const std::vector<Vertex> fill =
-                    triangulatePolygonRings(geometry.vertices, polygonRings);
+                const std::vector<Vertex> fill = triangulatePolygonRings(geometry.vertices, polygonRings);
                 for (const Vertex& vertex : fill)
                 {
                     fillVertices.push_back(coloredVertex(vertex, color));
@@ -353,8 +345,8 @@ private:
             else if (colorIndex == 28 || colorIndex == 30 || colorIndex == 32)
                 width = 1.0;
             if (auto* node = colorIndex == kMinorRoadColorIndex && geometry.vertexOpacity.empty()
-                                ? createIndexedLineGeometry(lineVertices, width)
-                                : createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, width))
+                                 ? createIndexedLineGeometry(lineVertices, width)
+                                 : createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, width))
                 appendChildNode(node);
         }
         else
@@ -368,8 +360,9 @@ private:
                 }
                 appendChildNode(node);
             }
-            if (auto* node = colorIndex == kBuildingColorIndex ? createIndexedLineGeometry(lineVertices, 0.6)
-                                                              : createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, 0.6))
+            if (auto* node = colorIndex == kBuildingColorIndex
+                                 ? createIndexedLineGeometry(lineVertices, 0.6)
+                                 : createSceneGraphGeometry(lineVertices, QSGGeometry::DrawLines, 0.6))
                 appendChildNode(node);
             if (auto* node = createSceneGraphGeometry(pointVertices, QSGGeometry::DrawTriangles, 1.0))
                 appendChildNode(node);
@@ -417,7 +410,7 @@ SceneGraphRoot::SceneGraphRoot(const QVector<MapLayer*>& layers, MapLayer* water
         lineLayers.append(lineLayer);
     }
 }
-}
+}  // namespace
 
 QSGNode* SceneGraphMapRenderer::update(QSGNode* oldNode, const QVector<MapLayer*>& layers, MapLayer* waterLayer,
                                        const QSizeF& size, const QMatrix4x4& mapMatrix, qreal mapScale,
@@ -445,8 +438,9 @@ QSGNode* SceneGraphMapRenderer::update(QSGNode* oldNode, const QVector<MapLayer*
         const Vertex bottomLeft{0, static_cast<float>(size.height()), 0};
         const Vertex bottomRight{static_cast<float>(size.width()), static_cast<float>(size.height()), 0};
         const std::vector<QSGGeometry::ColoredPoint2D> vertices = {
-            coloredVertex(topLeft, waterColor), coloredVertex(topRight, waterColor), coloredVertex(bottomRight, waterColor),
-            coloredVertex(topLeft, waterColor), coloredVertex(bottomRight, waterColor), coloredVertex(bottomLeft, waterColor)};
+            coloredVertex(topLeft, waterColor),     coloredVertex(topRight, waterColor),
+            coloredVertex(bottomRight, waterColor), coloredVertex(topLeft, waterColor),
+            coloredVertex(bottomRight, waterColor), coloredVertex(bottomLeft, waterColor)};
         QSGNode* node = createSceneGraphGeometry(vertices, QSGGeometry::DrawTriangles, 1.0);
         applyWaterMaterial(node, time, deviceScale);
         root->waterBackground->appendChildNode(node);
@@ -572,7 +566,7 @@ void SceneGraphMapRenderer::addText(QSGNode* overlay, QQuickWindow* window, cons
 }
 
 void SceneGraphMapRenderer::addPolyline(QSGNode* overlay, const QVector<QPointF>& points, const QColor& color,
-                                       qreal lineWidth)
+                                        qreal lineWidth)
 {
     if (points.size() < 2)
     {
@@ -618,7 +612,7 @@ void SceneGraphMapRenderer::addPolygon(QSGNode* overlay, const QVector<QPointF>&
 }
 
 void SceneGraphMapRenderer::addPoints(QSGNode* overlay, const QVector<QPointF>& points, const QColor& color,
-                                     qreal pointSize)
+                                      qreal pointSize)
 {
     std::vector<QSGGeometry::ColoredPoint2D> vertices;
     constexpr int segments = 12;
@@ -631,14 +625,12 @@ void SceneGraphMapRenderer::addPoints(QSGNode* overlay, const QVector<QPointF>& 
             const qreal a0 = qreal(segment) * 6.28318530717958647692 / segments;
             const qreal a1 = qreal(segment + 1) * 6.28318530717958647692 / segments;
             vertices.push_back(coloredVertex(center, color));
-            vertices.push_back(coloredVertex(
-                Vertex{static_cast<float>(point.x() + qCos(a0) * pointSize / 2.0),
-                       static_cast<float>(point.y() + qSin(a0) * pointSize / 2.0), 0.0f},
-                color));
-            vertices.push_back(coloredVertex(
-                Vertex{static_cast<float>(point.x() + qCos(a1) * pointSize / 2.0),
-                       static_cast<float>(point.y() + qSin(a1) * pointSize / 2.0), 0.0f},
-                color));
+            vertices.push_back(coloredVertex(Vertex{static_cast<float>(point.x() + qCos(a0) * pointSize / 2.0),
+                                                    static_cast<float>(point.y() + qSin(a0) * pointSize / 2.0), 0.0f},
+                                             color));
+            vertices.push_back(coloredVertex(Vertex{static_cast<float>(point.x() + qCos(a1) * pointSize / 2.0),
+                                                    static_cast<float>(point.y() + qSin(a1) * pointSize / 2.0), 0.0f},
+                                             color));
         }
     }
     if (auto* node = createSceneGraphGeometry(vertices, QSGGeometry::DrawTriangles, 1.0))

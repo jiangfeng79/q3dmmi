@@ -1,7 +1,7 @@
-#include "BusInfoService.h"
-
 #include <QCoreApplication>
 #include <QMetaObject>
+
+#include "BusInfoService.h"
 
 static bool deliverRoute(BusInfoService& service, const QString& busNo, const QList<BusRoute>& routes)
 {
@@ -76,18 +76,23 @@ int main(int argc, char* argv[])
         return 7;
     }
     const QVariantList arrivals = service.qmlArrivals();
-    if (service.currentStopCode() != QStringLiteral("12345") || service.arrivalServiceCount() != 1 ||
-        arrivals.size() != 1 ||
-        arrivals.first().toMap().value(QStringLiteral("nextBus")).toMap()
-                .value(QStringLiteral("estimatedArrival")).toString() != QStringLiteral("2026-01-01T00:00:00")
+    if (service.currentStopCode() != QStringLiteral("12345") || service.arrivalServiceCount() != 1
+        || arrivals.size() != 1
+        || arrivals.first()
+                   .toMap()
+                   .value(QStringLiteral("nextBus"))
+                   .toMap()
+                   .value(QStringLiteral("estimatedArrival"))
+                   .toString()
+               != QStringLiteral("2026-01-01T00:00:00")
         || routeChanges != 3)
     {
         return 8;
     }
 
     service.clearBusInfo();
-    if (!service.activeRoutes().isEmpty() || !service.currentBusNo().isEmpty() ||
-        !service.currentSnapshot().busStopCode.isEmpty())
+    if (!service.activeRoutes().isEmpty() || !service.currentBusNo().isEmpty()
+        || !service.currentSnapshot().busStopCode.isEmpty())
     {
         return 9;
     }

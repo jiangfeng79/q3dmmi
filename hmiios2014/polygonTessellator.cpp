@@ -71,7 +71,7 @@ void TESS_CALL addVertex(void* vertexData, void* data)
     ++result.count;
 }
 
-void TESS_CALL combineVertex(GLdouble coordinates[3], void* [4], GLfloat [4], void** output, void* data)
+void TESS_CALL combineVertex(GLdouble coordinates[3], void* [4], GLfloat[4], void** output, void* data)
 {
     auto& result = *static_cast<Tessellation*>(data);
     result.combinedVertices.push_back({static_cast<float>(coordinates[0]), static_cast<float>(coordinates[1]), 0.0f});
@@ -82,7 +82,7 @@ void TESS_CALL tessellationError(GLenum error, void* data)
 {
     static_cast<Tessellation*>(data)->error = error;
 }
-}
+}  // namespace
 
 std::vector<Vertex> triangulatePolygonRings(const std::vector<Vertex>& vertices,
                                             const std::vector<PolygonRingRange>& rings)
@@ -93,10 +93,10 @@ std::vector<Vertex> triangulatePolygonRings(const std::vector<Vertex>& vertices,
         throw std::runtime_error("Unable to allocate polygon tessellator");
 
     Tessellation result;
-    gluTessCallback(tessellator.get(), GLU_TESS_BEGIN_DATA, reinterpret_cast<void (TESS_CALL*)()>(beginPrimitive));
-    gluTessCallback(tessellator.get(), GLU_TESS_VERTEX_DATA, reinterpret_cast<void (TESS_CALL*)()>(addVertex));
-    gluTessCallback(tessellator.get(), GLU_TESS_COMBINE_DATA, reinterpret_cast<void (TESS_CALL*)()>(combineVertex));
-    gluTessCallback(tessellator.get(), GLU_TESS_ERROR_DATA, reinterpret_cast<void (TESS_CALL*)()>(tessellationError));
+    gluTessCallback(tessellator.get(), GLU_TESS_BEGIN_DATA, reinterpret_cast<void(TESS_CALL*)()>(beginPrimitive));
+    gluTessCallback(tessellator.get(), GLU_TESS_VERTEX_DATA, reinterpret_cast<void(TESS_CALL*)()>(addVertex));
+    gluTessCallback(tessellator.get(), GLU_TESS_COMBINE_DATA, reinterpret_cast<void(TESS_CALL*)()>(combineVertex));
+    gluTessCallback(tessellator.get(), GLU_TESS_ERROR_DATA, reinterpret_cast<void(TESS_CALL*)()>(tessellationError));
     gluTessProperty(tessellator.get(), GLU_TESS_WINDING_RULE, GLU_TESS_WINDING_ODD);
     gluTessNormal(tessellator.get(), 0.0, 0.0, 1.0);
     gluTessBeginPolygon(tessellator.get(), &result);

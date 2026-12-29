@@ -1,7 +1,6 @@
-#include "polygonTessellator.h"
-#include "SceneGraphGeometry.h"
-#include "SceneGraphMapRenderer.h"
-#include "WaterMaterial.h"
+#include <QSGFlatColorMaterial>
+#include <QSGGeometryNode>
+#include <QSGTransformNode>
 
 #include <algorithm>
 #include <chrono>
@@ -12,11 +11,14 @@
 #include <utility>
 #include <vector>
 
-#include <QSGGeometryNode>
-#include <QSGTransformNode>
-#include <QSGFlatColorMaterial>
+#include "SceneGraphGeometry.h"
+#include "SceneGraphMapRenderer.h"
+#include "WaterMaterial.h"
+#include "polygonTessellator.h"
 
 #ifdef POLYGON_TESSELLATION_MAP_TEST
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QGuiApplication>
 #include <QImage>
 #include <QOpenGLContext>
@@ -26,9 +28,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
-#include <QElapsedTimer>
 #include <QThread>
-#include <QEventLoop>
 #include <QTimer>
 
 #include "layerParser.h"
@@ -120,13 +120,12 @@ void testIndexedLines()
             const auto& first = points[indices[i]];
             const auto& second = points[indices[i + 1]];
             const size_t offset = segmentCount * 2 + static_cast<size_t>(i);
-            require(first.x == edges[offset].x && first.y == edges[offset].y
-                        && second.x == edges[offset + 1].x && second.y == edges[offset + 1].y,
+            require(first.x == edges[offset].x && first.y == edges[offset].y && second.x == edges[offset + 1].x
+                        && second.y == edges[offset + 1].y,
                     "Indexed chunks must preserve complete edges in order without joining separate lines");
         }
         const auto* material = static_cast<QSGFlatColorMaterial*>(static_cast<QSGGeometryNode*>(child)->material());
-        require(material->color().alpha() == 128
-                    && qRound(material->color().redF() * material->color().alpha()) == 80,
+        require(material->color().alpha() == 128 && qRound(material->color().redF() * material->color().alpha()) == 80,
                 "Indexed lines must retain premultiplied color and opacity");
         segmentCount += geometry->indexCount() / 2;
         vertexCount += geometry->vertexCount();
@@ -198,8 +197,8 @@ public:
         {
             const auto* geometry = static_cast<QSGGeometryNode*>(child)->geometry();
             vertexCount += geometry->vertexCount();
-            bufferBytes += geometry->vertexCount() * geometry->sizeOfVertex()
-                           + geometry->indexCount() * geometry->sizeOfIndex();
+            bufferBytes +=
+                geometry->vertexCount() * geometry->sizeOfVertex() + geometry->indexCount() * geometry->sizeOfIndex();
             ++nodeCount;
         }
         return oldNode;
@@ -223,24 +222,21 @@ bool testStaticLineRendering(bool minorRoads)
     LayerParser::Options options;
     options.baseProperty = coast.parseBase().property;
     ShapefileLayerParser parser(minorRoads ? QStringLiteral("hmiios2014/sgMap/singapore.osm-minorroads")
-                                          : QStringLiteral("hmiios2014/sgMap/singapore.osm-buildings"));
+                                           : QStringLiteral("hmiios2014/sgMap/singapore.osm-buildings"));
     const LayerGeometry geometry = parser.parse(options);
     std::vector<QSGGeometry::ColoredPoint2D> edges;
     const QColor color = SceneGraphMapRenderer::layerColor(minorRoads ? 14 : 10);
     for (size_t ring = 0; ring + 1 < geometry.rings.size(); ++ring)
     {
-        if (ring >= geometry.renderType.size()
-            || geometry.renderType[ring] != (minorRoads ? SHPT_ARC : SHPT_POLYGON))
+        if (ring >= geometry.renderType.size() || geometry.renderType[ring] != (minorRoads ? SHPT_ARC : SHPT_POLYGON))
             continue;
         for (int i = geometry.rings[ring] + 1; i < geometry.rings[ring + 1]; ++i)
             for (int index : {i - 1, i})
             {
                 QSGGeometry::ColoredPoint2D point;
                 const int alpha = color.alpha();
-                point.set(geometry.vertices[index].x, geometry.vertices[index].y,
-                          qRound(color.red() * alpha / 255.0),
-                          qRound(color.green() * alpha / 255.0),
-                          qRound(color.blue() * alpha / 255.0), alpha);
+                point.set(geometry.vertices[index].x, geometry.vertices[index].y, qRound(color.red() * alpha / 255.0),
+                          qRound(color.green() * alpha / 255.0), qRound(color.blue() * alpha / 255.0), alpha);
                 edges.push_back(point);
             }
     }
@@ -304,8 +300,7 @@ bool testStaticLineRendering(bool minorRoads)
                 std::printf("%s scale %.6f: %zu / %zu differing pixels\n", name, double(scale), differences, coverage);
                 require(coverage > 0, "Static line raster comparison must include visible lines");
                 require(differences <= coverage / 100, "Indexed static lines must preserve raster output within 1%");
-                require(item->vertexCount < edges.size() * 0.60
-                            && item->bufferBytes < edges.size() * 12 * 0.60,
+                require(item->vertexCount < edges.size() * 0.60 && item->bufferBytes < edges.size() * 12 * 0.60,
                         "Compact static lines must reduce vertices and buffer bytes by at least 40%");
             }
             const int builds = item->builds;
@@ -316,24 +311,31 @@ bool testStaticLineRendering(bool minorRoads)
             QElapsedTimer frame, throughput;
             std::vector<double> times;
             int frames = 0;
-            const auto before = QObject::connect(&window, &QQuickWindow::beforeSynchronizing, &window,
-                                                  [&frame] { frame.start(); }, Qt::DirectConnection);
-            const auto after = QObject::connect(&window, &QQuickWindow::afterRendering, &window, [&] {
-                if (frames >= 10)
-                    times.push_back(frame.nsecsElapsed() / 1e6);
-            }, Qt::DirectConnection);
-            const auto swapped = QObject::connect(&window, &QQuickWindow::frameSwapped, &loop, [&] {
-                ++frames;
-                if (frames == 10)
-                    throughput.start();
-                if (frames == 110)
-                    loop.quit();
-                else
-                {
-                    item->angle = 13 + frames * 0.05;
-                    item->update();
-                }
-            }, Qt::QueuedConnection);
+            const auto before = QObject::connect(
+                &window, &QQuickWindow::beforeSynchronizing, &window, [&frame] { frame.start(); },
+                Qt::DirectConnection);
+            const auto after = QObject::connect(
+                &window, &QQuickWindow::afterRendering, &window,
+                [&] {
+                    if (frames >= 10)
+                        times.push_back(frame.nsecsElapsed() / 1e6);
+                },
+                Qt::DirectConnection);
+            const auto swapped = QObject::connect(
+                &window, &QQuickWindow::frameSwapped, &loop,
+                [&] {
+                    ++frames;
+                    if (frames == 10)
+                        throughput.start();
+                    if (frames == 110)
+                        loop.quit();
+                    else
+                    {
+                        item->angle = 13 + frames * 0.05;
+                        item->update();
+                    }
+                },
+                Qt::QueuedConnection);
             item->update();
             timeout.start(10000);
             loop.exec();
@@ -344,10 +346,11 @@ bool testStaticLineRendering(bool minorRoads)
             require(frames == 110 && times.size() == 100, "Static line benchmark must complete all retained frames");
             require(item->builds == builds, "Camera changes must not rebuild cached static line geometry");
             std::sort(times.begin(), times.end());
-            std::printf("%s %s scale %.6f: %zu vertices, %zu buffer bytes, %zu nodes; median CPU sync/submit %.3f ms; %.1f renders/s\n",
-                        name, indexed ? "compact/indexed" : "original", double(scale), item->vertexCount,
-                        item->bufferBytes, item->nodeCount,
-                        times[50], 100000.0 / elapsed);
+            std::printf(
+                "%s %s scale %.6f: %zu vertices, %zu buffer bytes, %zu nodes; median CPU sync/submit %.3f ms; %.1f "
+                "renders/s\n",
+                name, indexed ? "compact/indexed" : "original", double(scale), item->vertexCount, item->bufferBytes,
+                item->nodeCount, times[50], 100000.0 / elapsed);
         }
     }
     return true;
@@ -356,10 +359,7 @@ bool testStaticLineRendering(bool minorRoads)
 class WaterMeshItem : public QQuickItem
 {
 public:
-    explicit WaterMeshItem(const std::vector<Vertex>& triangles) : m_triangles(triangles)
-    {
-        setFlag(ItemHasContents);
-    }
+    explicit WaterMeshItem(const std::vector<Vertex>& triangles) : m_triangles(triangles) { setFlag(ItemHasContents); }
 
     void setEffect(bool enabled, float time)
     {
@@ -404,10 +404,7 @@ private:
 class WaterEffectItem : public QQuickItem
 {
 public:
-    WaterEffectItem()
-    {
-        setFlag(ItemHasContents);
-    }
+    WaterEffectItem() { setFlag(ItemHasContents); }
 
     void setEffect(bool enabled, float time)
     {
@@ -457,9 +454,9 @@ private:
             result.set(x, y, color.red(), color.green(), color.blue(), 255);
             return result;
         };
-        const std::vector<QSGGeometry::ColoredPoint2D> vertices = {
-            point(left, top), point(right, top), point(right, bottom),
-            point(left, top), point(right, bottom), point(left, bottom)};
+        const std::vector<QSGGeometry::ColoredPoint2D> vertices = {point(left, top),     point(right, top),
+                                                                   point(right, bottom), point(left, top),
+                                                                   point(right, bottom), point(left, bottom)};
         return createSceneGraphGeometry(vertices, QSGGeometry::DrawTriangles, 1.0);
     }
 
@@ -483,8 +480,8 @@ public:
 
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override
     {
-        return SceneGraphMapRenderer::update(oldNode, {}, nullptr, size(), QMatrix4x4(), 1.0,
-                                             m_enabled, window()->effectiveDevicePixelRatio());
+        return SceneGraphMapRenderer::update(oldNode, {}, nullptr, size(), QMatrix4x4(), 1.0, m_enabled,
+                                             window()->effectiveDevicePixelRatio());
     }
 
 private:
@@ -534,8 +531,7 @@ bool testWaterEffectRendering()
                 {
                     const QRgb before = first.pixel(x, y);
                     const QRgb after = advancing.pixel(x + dx, y + dy);
-                    error += std::abs(qGreen(before) - qGreen(after))
-                             + std::abs(qBlue(before) - qBlue(after));
+                    error += std::abs(qGreen(before) - qGreen(after)) + std::abs(qBlue(before) - qBlue(after));
                 }
             }
         }
@@ -558,8 +554,8 @@ bool testWaterEffectRendering()
             }
         }
     }
-    std::printf("Water wave motion: (%d, %d) pixels over 0.25 s, error %d vs stationary %d\n",
-                bestDx, bestDy, bestError, stationaryError);
+    std::printf("Water wave motion: (%d, %d) pixels over 0.25 s, error %d vs stationary %d\n", bestDx, bestDy,
+                bestError, stationaryError);
     require(bestDx > 0 && bestError < stationaryError * 9 / 10,
             "Water waves must propagate coherently rather than wobble in place");
     item->setEffect(true, 3);
@@ -577,8 +573,7 @@ bool testWaterEffectRendering()
                 continue;
             const QRgb full = first.pixel(x, y);
             const QRgb half = translucent.pixel(x, y);
-            require(std::abs(qRed(half) * 2 - qRed(full)) <= 2
-                        && std::abs(qGreen(half) * 2 - qGreen(full)) <= 2
+            require(std::abs(qRed(half) * 2 - qRed(full)) <= 2 && std::abs(qGreen(half) * 2 - qGreen(full)) <= 2
                         && std::abs(qBlue(half) * 2 - qBlue(full)) <= 2,
                     "Bright water caustics must blend correctly at half opacity");
         }
@@ -611,8 +606,7 @@ bool testWaterEffectRendering()
         {
             const QColor color = animatedBackground.pixelColor(x, y);
             mutedHighlights += color.green() > 36 && color.blue() > 80;
-            navyBody += color.red() < 32 && color.green() < 60
-                        && color.blue() > 25 && color.blue() < 110
+            navyBody += color.red() < 32 && color.green() < 60 && color.blue() > 25 && color.blue() < 110
                         && color.blue() > color.green() + 15;
             blueDominant += color.blue() > color.green() && color.green() > color.red();
         }
@@ -652,8 +646,8 @@ void testCoastlineRasterParity()
     constexpr int imageWidth = 1024;
     constexpr int imageHeight = 768;
     constexpr double padding = 8.0;
-    const double scale = std::min((imageWidth - 2.0 * padding) / (maxX - minX),
-                                  (imageHeight - 2.0 * padding) / (maxY - minY));
+    const double scale =
+        std::min((imageWidth - 2.0 * padding) / (maxX - minX), (imageHeight - 2.0 * padding) / (maxY - minY));
     const double drawnWidth = (maxX - minX) * scale;
     const double drawnHeight = (maxY - minY) * scale;
     const double offsetX = (imageWidth - drawnWidth) / 2.0;
@@ -673,8 +667,8 @@ void testCoastlineRasterParity()
     tessellatedPainter.setPen(Qt::NoPen);
     tessellatedPainter.setBrush(Qt::white);
 
-    const int ringCount = std::min(static_cast<int>(geometry.renderType.size()),
-                                   static_cast<int>(geometry.rings.size()) - 1);
+    const int ringCount =
+        std::min(static_cast<int>(geometry.renderType.size()), static_cast<int>(geometry.rings.size()) - 1);
     for (int ring = 0; ring < ringCount; ++ring)
     {
         if (geometry.renderType[ring] != SHPT_POLYGON)
@@ -807,7 +801,7 @@ void testLargeLayers()
                                    {"singapore.osm-polygon", false, true}})
     {
         ShapefileLayerParser parser(QStringLiteral("hmiios2014/sgMap/") + QString::fromLatin1(layer.name),
-                                   layer.manMade ? QStringLiteral("man_made") : QString());
+                                    layer.manMade ? QStringLiteral("man_made") : QString());
         options.useWgs84BuildTransform = layer.manMade;
         const LayerGeometry geometry = parser.parse(options);
         require(!geometry.vertices.empty(), "Large map layer should load");
@@ -826,13 +820,12 @@ void testLargeLayers()
         }
         if (layer.subtract)
             outputVertices = triangulatePolygonRings(geometry.vertices, rings).size();
-        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - start);
-        std::printf("%s: %zu source vertices, %zu triangle vertices, %lld ms\n",
-                    layer.name, geometry.vertices.size(), outputVertices, static_cast<long long>(elapsed.count()));
+        const auto elapsed =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+        std::printf("%s: %zu source vertices, %zu triangle vertices, %lld ms\n", layer.name, geometry.vertices.size(),
+                    outputVertices, static_cast<long long>(elapsed.count()));
         require(outputVertices > 0, "Large map layer should produce triangles");
-        require(outputVertices < geometry.vertices.size() * 30,
-                "Large map tessellation must not explode in size");
+        require(outputVertices < geometry.vertices.size() * 30, "Large map tessellation must not explode in size");
     }
 }
 
@@ -961,8 +954,8 @@ bool testWaterRasterParity(bool renderScene)
                     {
                         const int nx = x + dx;
                         const int ny = y + dy;
-                        if (nx >= 0 && nx < width && ny >= 0 && ny < height &&
-                            (qRed(reference.pixel(nx, ny)) != 0) == (qRed(scene[x]) != 0))
+                        if (nx >= 0 && nx < width && ny >= 0 && ny < height
+                            && (qRed(reference.pixel(nx, ny)) != 0) == (qRed(scene[x]) != 0))
                             nearMatch = true;
                     }
                 sceneFarDifference += !nearMatch;
@@ -977,8 +970,7 @@ bool testWaterRasterParity(bool renderScene)
         std::printf("Scene water mask: %zu distant differences\n", sceneFarDifference);
         std::printf("Water effect: %zu coverage differences, %zu animated pixels, %zu restore differences\n",
                     effectCoverageDifference, animatedPixels, restoredDifference);
-        require(sceneFarDifference <= unionPixels / 100,
-                "Scene graph water mesh must match odd-even contour coverage");
+        require(sceneFarDifference <= unionPixels / 100, "Scene graph water mesh must match odd-even contour coverage");
         require(effectCoverageDifference == 0, "Water effect must stay inside the inland water mesh");
         require(animatedPixels > unionPixels / 10, "Inland water effect must animate");
         require(restoredDifference == 0, "Disabling the effect must restore the inland water mesh");
@@ -986,7 +978,7 @@ bool testWaterRasterParity(bool renderScene)
     return true;
 }
 #endif
-}
+}  // namespace
 
 int main(int argc, char** argv)
 {
@@ -1006,14 +998,13 @@ int main(int argc, char** argv)
 #endif
     testSceneGraphGeometryChunks();
     testIndexedLines();
-    const std::vector<Vertex> concave = {
-        vertex(0, 0), vertex(4, 0), vertex(4, 1), vertex(1, 1), vertex(1, 4), vertex(0, 4), vertex(0, 0)};
+    const std::vector<Vertex> concave = {vertex(0, 0), vertex(4, 0), vertex(4, 1), vertex(1, 1),
+                                         vertex(1, 4), vertex(0, 4), vertex(0, 0)};
     const auto concaveTriangles = triangulatePolygonRings(concave, {{0, static_cast<int>(concave.size())}});
     require(std::abs(totalArea(concaveTriangles) - 7.0) < 1e-5, "Concave polygon area must be preserved");
 
-    const std::vector<Vertex> polygonWithHole = {
-        vertex(0, 0), vertex(4, 0), vertex(4, 4), vertex(0, 4), vertex(0, 0),
-        vertex(1, 1), vertex(1, 3), vertex(3, 3), vertex(3, 1), vertex(1, 1)};
+    const std::vector<Vertex> polygonWithHole = {vertex(0, 0), vertex(4, 0), vertex(4, 4), vertex(0, 4), vertex(0, 0),
+                                                 vertex(1, 1), vertex(1, 3), vertex(3, 3), vertex(3, 1), vertex(1, 1)};
     const auto holedTriangles = triangulatePolygonRings(polygonWithHole, {{0, 5}, {5, 10}});
     require(std::abs(totalArea(holedTriangles) - 12.0) < 1e-5, "Polygon holes must remain unfilled");
 
@@ -1021,11 +1012,9 @@ int main(int argc, char** argv)
     const auto openTriangles = triangulatePolygonRings(openTriangle, {{0, 3}});
     require(std::abs(totalArea(openTriangles) - 2.0) < 1e-5, "Open rings must be closed during tessellation");
 
-    const std::vector<Vertex> crossing = {
-        vertex(0, 0), vertex(4, 4), vertex(0, 4), vertex(4, 0)};
+    const std::vector<Vertex> crossing = {vertex(0, 0), vertex(4, 4), vertex(0, 4), vertex(4, 0)};
     const auto crossingTriangles = triangulatePolygonRings(crossing, {{0, 4}});
-    require(std::abs(totalArea(crossingTriangles) - 8.0) < 1e-5,
-            "Self-intersections must use odd-even coverage");
+    require(std::abs(totalArea(crossingTriangles) - 8.0) < 1e-5, "Self-intersections must use odd-even coverage");
 
 #ifdef POLYGON_TESSELLATION_MAP_TEST
     testCoastlineRasterParity();

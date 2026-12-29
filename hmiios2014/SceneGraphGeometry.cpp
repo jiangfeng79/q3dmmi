@@ -1,8 +1,8 @@
 #include "SceneGraphGeometry.h"
 
+#include <QSGFlatColorMaterial>
 #include <QSGGeometryNode>
 #include <QSGVertexColorMaterial>
-#include <QSGFlatColorMaterial>
 
 #include <algorithm>
 
@@ -35,8 +35,8 @@ QSGNode* createIndexedLineGeometry(const std::vector<QSGGeometry::ColoredPoint2D
             first += 2;
         }
         auto* node = new QSGGeometryNode;
-        auto* geometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(),
-                                         static_cast<int>(points.size()), static_cast<int>(indices.size()));
+        auto* geometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), static_cast<int>(points.size()),
+                                         static_cast<int>(indices.size()));
         geometry->setDrawingMode(QSGGeometry::DrawLines);
         geometry->setLineWidth(static_cast<float>(lineWidth));
         geometry->setVertexDataPattern(QSGGeometry::StaticPattern);
@@ -48,8 +48,8 @@ QSGNode* createIndexedLineGeometry(const std::vector<QSGGeometry::ColoredPoint2D
         auto* material = new QSGFlatColorMaterial;
         // Vertex-color shaders consume premultiplied bytes; QColor expects straight RGB.
         material->setColor(color.a == 0 ? QColor(Qt::transparent)
-                                       : QColor::fromRgbF(qreal(color.r) / color.a, qreal(color.g) / color.a,
-                                                          qreal(color.b) / color.a, qreal(color.a) / 255));
+                                        : QColor::fromRgbF(qreal(color.r) / color.a, qreal(color.g) / color.a,
+                                                           qreal(color.b) / color.a, qreal(color.a) / 255));
         node->setMaterial(material);
         node->setFlag(QSGNode::OwnsMaterial);
         root->appendChildNode(node);

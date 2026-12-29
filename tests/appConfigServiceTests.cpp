@@ -1,7 +1,7 @@
-#include "AppConfigService.h"
-
 #include <QFile>
 #include <QTemporaryDir>
+
+#include "AppConfigService.h"
 
 int main()
 {
@@ -21,14 +21,14 @@ int main()
     {
         return 3;
     }
-    if (service.value(QStringLiteral("app"), QStringLiteral("language")) != QStringLiteral("zh") ||
-        service.values().value(QStringLiteral("app.language")).toString() != QStringLiteral("zh"))
+    if (service.value(QStringLiteral("app"), QStringLiteral("language")) != QStringLiteral("zh")
+        || service.values().value(QStringLiteral("app.language")).toString() != QStringLiteral("zh"))
     {
         return 4;
     }
 
-    if (service.setValue(QStringLiteral("app"), QStringLiteral("unknown"), QStringLiteral("value")) ||
-        service.setValue(QStringLiteral("app"), QStringLiteral("fullscreen"), QStringLiteral("invalid")))
+    if (service.setValue(QStringLiteral("app"), QStringLiteral("unknown"), QStringLiteral("value"))
+        || service.setValue(QStringLiteral("app"), QStringLiteral("fullscreen"), QStringLiteral("invalid")))
     {
         return 5;
     }
@@ -40,27 +40,25 @@ int main()
     if (service.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != QStringLiteral("[]")
         || !service.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), landUsageMask))
         return 25;
-    for (const QString& invalid : {QStringLiteral("forest"), QStringLiteral("{}"),
-                                   QStringLiteral("[1]"), QStringLiteral("[\"\"]"), QStringLiteral("[\"  \"]")})
+    for (const QString& invalid : {QStringLiteral("forest"), QStringLiteral("{}"), QStringLiteral("[1]"),
+                                   QStringLiteral("[\"\"]"), QStringLiteral("[\"  \"]")})
         if (service.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), invalid)
             || service.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != landUsageMask)
             return 26;
 
     const QString outputPath = directory.filePath(QStringLiteral("saved.json"));
     const QVariantMap terrainCamera{
-        {QStringLiteral("panX"), QStringLiteral("1250.25")},
-        {QStringLiteral("panY"), QStringLiteral("12.5")},
-        {QStringLiteral("panZ"), QStringLiteral("-840.75")},
-        {QStringLiteral("yaw"), QStringLiteral("123.5")},
-        {QStringLiteral("pitch"), QStringLiteral("27.25")},
-        {QStringLiteral("roll"), QStringLiteral("-15.5")},
+        {QStringLiteral("panX"), QStringLiteral("1250.25")},        {QStringLiteral("panY"), QStringLiteral("12.5")},
+        {QStringLiteral("panZ"), QStringLiteral("-840.75")},        {QStringLiteral("yaw"), QStringLiteral("123.5")},
+        {QStringLiteral("pitch"), QStringLiteral("27.25")},         {QStringLiteral("roll"), QStringLiteral("-15.5")},
         {QStringLiteral("zoomScale"), QStringLiteral("0.0000125")},
     };
     for (auto field = terrainCamera.cbegin(); field != terrainCamera.cend(); ++field)
         if (!service.setValue(QStringLiteral("terrainCamera"), field.key(), field.value().toString()))
             return 18;
     if (service.value(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion")) != QStringLiteral("true")
-        || !service.setValue(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion"), QStringLiteral("false")))
+        || !service.setValue(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion"),
+                             QStringLiteral("false")))
         return 12;
     if (service.value(QStringLiteral("display"), QStringLiteral("terrainWaves")) != QStringLiteral("true")
         || !service.setValue(QStringLiteral("display"), QStringLiteral("terrainWaves"), QStringLiteral("false")))
@@ -104,7 +102,8 @@ int main()
         return 11;
     if (!service.setValue(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion"), QStringLiteral("true"))
         || !service.loadFromFile(outputPath)
-        || service.value(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion")) != QStringLiteral("false"))
+        || service.value(QStringLiteral("display"), QStringLiteral("terrainAmbientOcclusion"))
+               != QStringLiteral("false"))
         return 13;
     if (service.value(QStringLiteral("display"), QStringLiteral("terrainWaves")) != QStringLiteral("false"))
         return 15;
@@ -115,7 +114,8 @@ int main()
     AppConfigService legacyService;
     if (!legacyService.loadFromFile(legacy.fileName())
         || legacyService.value(QStringLiteral("display"), QStringLiteral("terrainWaves")) != QStringLiteral("true")
-        || legacyService.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != QStringLiteral("[]"))
+        || legacyService.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"))
+               != QStringLiteral("[]"))
         return 17;
     if (legacyService.value(QStringLiteral("terrainCamera"), QStringLiteral("zoomScale")).toDouble() != 1
         || legacyService.value(QStringLiteral("terrainCamera"), QStringLiteral("pitch")).toDouble() != 40
@@ -123,9 +123,9 @@ int main()
         return 22;
     for (AppConfig::Field field : AppConfig::fields())
     {
-        if (AppConfig::fieldGroup(field) == QStringLiteral("app") &&
-            AppConfig::fieldName(field) == QStringLiteral("language") &&
-            AppConfig::fieldValue(field, saved) != QStringLiteral("zh"))
+        if (AppConfig::fieldGroup(field) == QStringLiteral("app")
+            && AppConfig::fieldName(field) == QStringLiteral("language")
+            && AppConfig::fieldValue(field, saved) != QStringLiteral("zh"))
         {
             return 8;
         }

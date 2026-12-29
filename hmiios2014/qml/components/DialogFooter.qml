@@ -13,6 +13,8 @@ Item {
         anchors.margins: 12
         spacing: 12
 
-        Item { Layout.fillWidth: true }
+        Item {
+            Layout.fillWidth: true
+        }
     }
 }

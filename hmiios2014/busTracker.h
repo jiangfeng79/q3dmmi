@@ -62,20 +62,11 @@ public:
         qRegisterMetaType<BusStopSnapshot>("BusStopSnapshot");
     }
 
-    ~BusTrackerWorker() override
-    {
-        stop();
-    }
+    ~BusTrackerWorker() override { stop(); }
 
-    void setAccountKey(const QString& accountKey)
-    {
-        m_accountKey = accountKey.trimmed();
-    }
+    void setAccountKey(const QString& accountKey) { m_accountKey = accountKey.trimmed(); }
 
-    void setBusStopCode(const QString& busStopCode)
-    {
-        m_busStopCode = busStopCode.trimmed();
-    }
+    void setBusStopCode(const QString& busStopCode) { m_busStopCode = busStopCode.trimmed(); }
 
     void setPollInterval(int pollIntervalMs)
     {
@@ -111,7 +102,8 @@ public:
         m_timer->start();
     }
 
-    void start(const QString& accountKey = QString(), const QString& busStopCode = QString(), int pollIntervalMs = 15000)
+    void start(const QString& accountKey = QString(), const QString& busStopCode = QString(),
+               int pollIntervalMs = 15000)
     {
         trackBusStop(busStopCode, accountKey, pollIntervalMs);
     }
@@ -141,10 +133,7 @@ signals:
     void fetchFailed(const QString& errorString);
 
 public slots:
-    void fetchArrivals()
-    {
-        fetchArrivalsFor(m_busStopCode, m_accountKey);
-    }
+    void fetchArrivals() { fetchArrivalsFor(m_busStopCode, m_accountKey); }
 
     void fetchArrivalsFor(const QString& busStopCode, const QString& accountKey = QString())
     {
@@ -218,8 +207,7 @@ private slots:
         snapshot.lastUpdated = QDateTime::currentDateTime();
         QJsonArray services = root.value("Services").toArray();
 
-        auto parseBus = [](const QJsonObject& obj) -> ArrivalBus
-        {
+        auto parseBus = [](const QJsonObject& obj) -> ArrivalBus {
             ArrivalBus bus;
             bus.originCode = obj.value("OriginCode").toString();
             bus.destinationCode = obj.value("DestinationCode").toString();

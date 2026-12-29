@@ -1,11 +1,11 @@
-#include "flightLayerParser.h"
-#include "liveMarkerLabels.h"
-
 #include <QCoreApplication>
 #include <QDebug>
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
+
+#include "flightLayerParser.h"
+#include "liveMarkerLabels.h"
 
 static TrackedAircraft aircraftWithSamples(int count)
 {
@@ -51,9 +51,8 @@ int main(int argc, char* argv[])
             continue;
         const size_t count = i - start;
         ++trailCount;
-        if ((count != 2 && count != 90) ||
-            std::abs(geometry.vertexOpacity[geometry.lineIndices[start]] - 0.1f) > 0.001f ||
-            std::abs(geometry.vertexOpacity[geometry.lineIndices[i - 1]] - 1.0f) > 0.001f)
+        if ((count != 2 && count != 90) || std::abs(geometry.vertexOpacity[geometry.lineIndices[start]] - 0.1f) > 0.001f
+            || std::abs(geometry.vertexOpacity[geometry.lineIndices[i - 1]] - 1.0f) > 0.001f)
         {
             qCritical() << "Trail opacity endpoints or history limit are incorrect";
             return 4;
@@ -98,13 +97,15 @@ int main(int argc, char* argv[])
         }
     }
     const auto now = QDateTime::fromString(QStringLiteral("2026-01-01T12:00:00Z"), Qt::ISODate);
-    if (busMarkerLabel(QStringLiteral("10"), QStringLiteral("2nd"),
-                       now.addSecs(119).toString(Qt::ISODate), QStringLiteral("LSD"), QStringLiteral("DD"), now)
-            .replace(QStringLiteral("\n"), QStringLiteral(": ")) != QStringLiteral("Svc 10 (2nd): 1m [LSD,DD]")
-        || busMarkerLabel(QStringLiteral("10"), QStringLiteral("Next"),
-                          now.addSecs(-1).toString(Qt::ISODate), {}, {}, now) != QStringLiteral("Svc 10 (Next)\n0m [SEA,SD]")
-        || busMarkerLabel(QStringLiteral("10"), QStringLiteral("3rd"),
-                          QStringLiteral("invalid"), {}, {}, now) != QStringLiteral("Svc 10 (3rd)\nArr [SEA,SD]"))
+    if (busMarkerLabel(QStringLiteral("10"), QStringLiteral("2nd"), now.addSecs(119).toString(Qt::ISODate),
+                       QStringLiteral("LSD"), QStringLiteral("DD"), now)
+                .replace(QStringLiteral("\n"), QStringLiteral(": "))
+            != QStringLiteral("Svc 10 (2nd): 1m [LSD,DD]")
+        || busMarkerLabel(QStringLiteral("10"), QStringLiteral("Next"), now.addSecs(-1).toString(Qt::ISODate), {}, {},
+                          now)
+               != QStringLiteral("Svc 10 (Next)\n0m [SEA,SD]")
+        || busMarkerLabel(QStringLiteral("10"), QStringLiteral("3rd"), QStringLiteral("invalid"), {}, {}, now)
+               != QStringLiteral("Svc 10 (3rd)\nArr [SEA,SD]"))
     {
         qCritical() << "Shared bus formatting must preserve ETA rounding, past arrivals and defaults";
         return 8;

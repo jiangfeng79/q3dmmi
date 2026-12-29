@@ -24,9 +24,11 @@ public:
     {
         for (const auto& vertex : {a, b, c})
         {
-            const float packed[]{vertex.position.x(), vertex.position.y(), vertex.position.z(),
-                                 vertex.normal.x(), vertex.normal.y(), vertex.normal.z(),
-                                 vertex.color.redF(), vertex.color.greenF(), vertex.color.blueF(), 1};
+            const float packed[]{vertex.position.x(),  vertex.position.y(),
+                                 vertex.position.z(),  vertex.normal.x(),
+                                 vertex.normal.y(),    vertex.normal.z(),
+                                 vertex.color.redF(),  vertex.color.greenF(),
+                                 vertex.color.blueF(), 1};
             data.append(reinterpret_cast<const char*>(packed), sizeof(packed));
         }
     }
@@ -52,8 +54,8 @@ struct Section
     float radius;
 };
 
-void body(MeshBuilder& mesh, float x, float y, const std::vector<Section>& sections,
-          float verticalScale, const QColor& color)
+void body(MeshBuilder& mesh, float x, float y, const std::vector<Section>& sections, float verticalScale,
+          const QColor& color)
 {
     constexpr int sides = 20;
     for (size_t section = 1; section < sections.size(); ++section)
@@ -82,21 +84,21 @@ void body(MeshBuilder& mesh, float x, float y, const std::vector<Section>& secti
 
 void wing(MeshBuilder& mesh, int side)
 {
-    struct Station { float x, leading, trailing, height, thickness; };
-    const std::array<Station, 5> stations{{
-        {3.8f, -10, 10, -1.0f, 0.55f},
-        {14, -6, 12, -0.5f, 0.45f},
-        {32, 3, 18, 0.8f, 0.4f},
-        {43, 12, 21, 2.0f, 0.22f},
-        {50, 20, 22, 3.4f, 0.08f}
-    }};
+    struct Station
+    {
+        float x, leading, trailing, height, thickness;
+    };
+    const std::array<Station, 5> stations{{{3.8f, -10, 10, -1.0f, 0.55f},
+                                           {14, -6, 12, -0.5f, 0.45f},
+                                           {32, 3, 18, 0.8f, 0.4f},
+                                           {43, 12, 21, 2.0f, 0.22f},
+                                           {50, 20, 22, 3.4f, 0.08f}}};
     const QColor top("#d8e1e6"), bottom("#a3b2bb"), edge("#8497a4");
     const auto point = [side](const Station& s, bool leading, bool upper) {
-        return QVector3D(side * s.x, s.height + (upper ? s.thickness : -s.thickness),
-                         leading ? s.leading : s.trailing);
+        return QVector3D(side * s.x, s.height + (upper ? s.thickness : -s.thickness), leading ? s.leading : s.trailing);
     };
-    const auto quad = [&](const QVector3D& a, const QVector3D& b, const QVector3D& c,
-                          const QVector3D& d, const QColor& color) {
+    const auto quad = [&](const QVector3D& a, const QVector3D& b, const QVector3D& c, const QVector3D& d,
+                          const QColor& color) {
         if (side > 0)
             mesh.quad(d, c, b, a, color);
         else
@@ -123,43 +125,51 @@ void tail(MeshBuilder& mesh)
         if (side < 0)
         {
             mesh.quad(root, tip, end, back, top);
-            mesh.quad(back - QVector3D(0, 0.35f, 0), end - QVector3D(0, 0.35f, 0),
-                      tip - QVector3D(0, 0.35f, 0), root - QVector3D(0, 0.35f, 0), top);
+            mesh.quad(back - QVector3D(0, 0.35f, 0), end - QVector3D(0, 0.35f, 0), tip - QVector3D(0, 0.35f, 0),
+                      root - QVector3D(0, 0.35f, 0), top);
         }
         else
         {
             mesh.quad(back, end, tip, root, top);
-            mesh.quad(root - QVector3D(0, 0.35f, 0), tip - QVector3D(0, 0.35f, 0),
-                      end - QVector3D(0, 0.35f, 0), back - QVector3D(0, 0.35f, 0), top);
+            mesh.quad(root - QVector3D(0, 0.35f, 0), tip - QVector3D(0, 0.35f, 0), end - QVector3D(0, 0.35f, 0),
+                      back - QVector3D(0, 0.35f, 0), top);
         }
     }
-    mesh.quad(QVector3D(-0.4f, 2, 31), QVector3D(-0.4f, 15, 41),
-              QVector3D(-0.4f, 15, 44), QVector3D(-0.4f, 2, 47), fin);
-    mesh.quad(QVector3D(0.4f, 2, 47), QVector3D(0.4f, 15, 44),
-              QVector3D(0.4f, 15, 41), QVector3D(0.4f, 2, 31), fin);
-    mesh.quad(QVector3D(-0.42f, 11, 38), QVector3D(-0.42f, 15, 41),
-              QVector3D(-0.42f, 15, 44), QVector3D(-0.42f, 11, 41), accent);
-    mesh.quad(QVector3D(0.42f, 11, 41), QVector3D(0.42f, 15, 44),
-              QVector3D(0.42f, 15, 41), QVector3D(0.42f, 11, 38), accent);
+    mesh.quad(QVector3D(-0.4f, 2, 31), QVector3D(-0.4f, 15, 41), QVector3D(-0.4f, 15, 44), QVector3D(-0.4f, 2, 47),
+              fin);
+    mesh.quad(QVector3D(0.4f, 2, 47), QVector3D(0.4f, 15, 44), QVector3D(0.4f, 15, 41), QVector3D(0.4f, 2, 31), fin);
+    mesh.quad(QVector3D(-0.42f, 11, 38), QVector3D(-0.42f, 15, 41), QVector3D(-0.42f, 15, 44),
+              QVector3D(-0.42f, 11, 41), accent);
+    mesh.quad(QVector3D(0.42f, 11, 41), QVector3D(0.42f, 15, 44), QVector3D(0.42f, 15, 41), QVector3D(0.42f, 11, 38),
+              accent);
 }
-}
+}  // namespace
 
 AircraftGeometry::AircraftGeometry(QQuick3DObject* parent) : QQuick3DGeometry(parent)
 {
     MeshBuilder mesh;
-    body(mesh, 0, 0, {{-50, 0.1f}, {-48, 1.7f}, {-44, 3.2f}, {-39, 4.3f}, {-30, 4.5f},
-                      {22, 4.5f}, {34, 3.8f}, {44, 2.2f}, {50, 0.1f}}, 0.93f, QColor("#eef2f3"));
+    body(mesh, 0, 0,
+         {{-50, 0.1f},
+          {-48, 1.7f},
+          {-44, 3.2f},
+          {-39, 4.3f},
+          {-30, 4.5f},
+          {22, 4.5f},
+          {34, 3.8f},
+          {44, 2.2f},
+          {50, 0.1f}},
+         0.93f, QColor("#eef2f3"));
     wing(mesh, -1);
     wing(mesh, 1);
     tail(mesh);
     for (float x : {-17.5f, 17.5f})
     {
-        body(mesh, x, -4.7f, {{-12, 2.1f}, {-11, 2.8f}, {-7, 3.1f}, {1, 3.0f}, {5, 2.2f},
-                              {7, 0.3f}}, 1, QColor("#dce4e8"));
+        body(mesh, x, -4.7f, {{-12, 2.1f}, {-11, 2.8f}, {-7, 3.1f}, {1, 3.0f}, {5, 2.2f}, {7, 0.3f}}, 1,
+             QColor("#dce4e8"));
         body(mesh, x, -4.7f, {{-12.05f, 0.1f}, {-12.0f, 2.15f}}, 1, QColor("#283c49"));
     }
-    mesh.quad(QVector3D(-2.4f, 4.0f, -39), QVector3D(2.4f, 4.0f, -39),
-              QVector3D(2.2f, 2.9f, -43), QVector3D(-2.2f, 2.9f, -43), QColor("#253e50"));
+    mesh.quad(QVector3D(-2.4f, 4.0f, -39), QVector3D(2.4f, 4.0f, -39), QVector3D(2.2f, 2.9f, -43),
+              QVector3D(-2.2f, 2.9f, -43), QColor("#253e50"));
     setStride(10 * sizeof(float));
     setPrimitiveType(PrimitiveType::Triangles);
     addAttribute(Attribute::PositionSemantic, 0, Attribute::F32Type);

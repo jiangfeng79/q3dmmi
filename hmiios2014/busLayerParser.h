@@ -2,10 +2,10 @@
 #define BUSLAYERPARSER_H
 
 #include <QList>
-#include <vector>
 
 #include <atomic>
 #include <memory>
+#include <vector>
 
 #include "busRoute.h"
 #include "busTracker.h"
@@ -78,14 +78,13 @@ public:
 private:
     // Build the RouteLines geometry for the given routes, routing between
     // consecutive stops along the road network when available.
-    LayerGeometry buildRouteLines(const Options& a_options,
-                                  const std::shared_ptr<const QList<BusRoute>>& routes) const;
+    LayerGeometry buildRouteLines(const Options& a_options, const std::shared_ptr<const QList<BusRoute>>& routes) const;
 
     // Emit the vertices of a Web-Mercator polyline into map space, skipping
     // the first point (which the caller has already emitted). Each vertex gets
     // a sequential line index so the renderer draws it as a continuous strip.
-    int appendPolylineVertices(LayerGeometry& geo, const RoadGraph::Polyline& path,
-                                int layerDepth, const MapProperty& property) const;
+    int appendPolylineVertices(LayerGeometry& geo, const RoadGraph::Polyline& path, int layerDepth,
+                               const MapProperty& property) const;
 
     // ------------------------------------------------------------------
     // Thread-safety

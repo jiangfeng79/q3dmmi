@@ -5,6 +5,7 @@
 #include <QQuickItem>
 #include <QVariantList>
 #include <QVector3D>
+
 #include <vector>
 
 class TerrainBuildingLabelItem : public QQuickItem
@@ -44,7 +45,7 @@ protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
 
 private:
-    template<typename T>
+    template <typename T>
     void setCameraValue(T& target, const T& value)
     {
         if (target == value)

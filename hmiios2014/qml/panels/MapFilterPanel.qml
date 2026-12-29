@@ -7,21 +7,66 @@ ThemedFrame {
     id: panel
     objectName: "mapFilterPanel"
     property var filters: [
-        { key: "land", label: qsTr("Land") },
-        { key: "waterArea", label: qsTr("Water Area") },
-        { key: "landUsage", label: qsTr("Land Usage") },
-        { key: "buildings", label: qsTr("Buildings") },
-        { key: "places", label: qsTr("Places") },
-        { key: "motorWays", label: qsTr("Motor Ways") },
-        { key: "railways", label: qsTr("Railways") },
-        { key: "mainRoads", label: qsTr("Main Roads") },
-        { key: "minorRoads", label: qsTr("Minor Roads") },
-        { key: "airWays", label: qsTr("Aero Ways") },
-        { key: "amenities", label: qsTr("Amenities") },
-        { key: "manMade", label: qsTr("Man Made") },
-        { key: "flights", label: qsTr("Flights") },
-        { key: "busRoutes", label: qsTr("Bus Routes") },
-        { key: "busTracks", label: qsTr("Bus Tracks") }
+        {
+            key: "land",
+            label: qsTr("Land")
+        },
+        {
+            key: "waterArea",
+            label: qsTr("Water Area")
+        },
+        {
+            key: "landUsage",
+            label: qsTr("Land Usage")
+        },
+        {
+            key: "buildings",
+            label: qsTr("Buildings")
+        },
+        {
+            key: "places",
+            label: qsTr("Places")
+        },
+        {
+            key: "motorWays",
+            label: qsTr("Motor Ways")
+        },
+        {
+            key: "railways",
+            label: qsTr("Railways")
+        },
+        {
+            key: "mainRoads",
+            label: qsTr("Main Roads")
+        },
+        {
+            key: "minorRoads",
+            label: qsTr("Minor Roads")
+        },
+        {
+            key: "airWays",
+            label: qsTr("Aero Ways")
+        },
+        {
+            key: "amenities",
+            label: qsTr("Amenities")
+        },
+        {
+            key: "manMade",
+            label: qsTr("Man Made")
+        },
+        {
+            key: "flights",
+            label: qsTr("Flights")
+        },
+        {
+            key: "busRoutes",
+            label: qsTr("Bus Routes")
+        },
+        {
+            key: "busTracks",
+            label: qsTr("Bus Tracks")
+        }
     ]
 
     Layout.preferredWidth: 210
@@ -79,8 +124,7 @@ ThemedFrame {
                 theme: panel.theme
                 flickable: filterScrollView.contentItem
                 scrollStep: 26
-                policy: flickable.contentHeight > flickable.height
-                        ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                policy: flickable.contentHeight > flickable.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
@@ -93,8 +137,7 @@ ThemedFrame {
                 theme: panel.theme
                 flickable: filterScrollView.contentItem
                 scrollStep: 26
-                policy: flickable.contentWidth > flickable.width
-                        ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                policy: flickable.contentWidth > flickable.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom

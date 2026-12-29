@@ -1,8 +1,7 @@
 #include "CoastalTerrain.h"
-#include "polygonTessellator.h"
 
-#include <QPolygonF>
 #include <QDebug>
+#include <QPolygonF>
 
 #include <algorithm>
 #include <array>
@@ -10,6 +9,8 @@
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
+
+#include "polygonTessellator.h"
 
 namespace
 {
@@ -75,14 +76,16 @@ class MeshBuilder
 public:
     explicit MeshBuilder(const CoastalTerrain& terrain, bool flat = false, float elevation = 0, float offset = 0,
                          bool stitchFlat = false)
-        : m_terrain(terrain), m_flat(flat), m_elevation(elevation), m_offset(offset), m_stitchFlat(stitchFlat) {}
+        : m_terrain(terrain), m_flat(flat), m_elevation(elevation), m_offset(offset), m_stitchFlat(stitchFlat)
+    {
+    }
 
     void triangle(Vertex a, Vertex b, Vertex c, bool addInterior)
     {
         const double area = (static_cast<double>(b.x) - a.x) * (static_cast<double>(c.y) - a.y)
-            - (static_cast<double>(b.y) - a.y) * (static_cast<double>(c.x) - a.x);
+                            - (static_cast<double>(b.y) - a.y) * (static_cast<double>(c.x) - a.x);
         if (area == 0)
-            return; // Boolean clipping can leave zero-area boundary fragments.
+            return;  // Boolean clipping can leave zero-area boundary fragments.
         if (area < 0)
             std::swap(b, c);
         if (addInterior)
@@ -155,11 +158,11 @@ public:
                         const float first = std::min(m_vertices[a].position[along], m_vertices[b].position[along]);
                         const float last = std::max(m_vertices[a].position[along], m_vertices[b].position[along]);
                         const auto begin = std::upper_bound(line.begin(), line.end(), first,
-                            [&](float coordinate, std::uint32_t vertex) {
-                                return coordinate < m_vertices[vertex].position[along];
-                            });
-                        const auto end = std::lower_bound(begin, line.end(), last,
-                            [&](std::uint32_t vertex, float coordinate) {
+                                                            [&](float coordinate, std::uint32_t vertex) {
+                                                                return coordinate < m_vertices[vertex].position[along];
+                                                            });
+                        const auto end =
+                            std::lower_bound(begin, line.end(), last, [&](std::uint32_t vertex, float coordinate) {
                                 return m_vertices[vertex].position[along] < coordinate;
                             });
                         if (begin == end)
@@ -225,9 +228,9 @@ private:
             const double south = std::max(bounds.top(), y - spacingY);
             const double north = std::min(bounds.bottom(), y + spacingY);
             const double dx = (m_terrain.landElevationAt(right, y) - m_terrain.landElevationAt(left, y))
-                * parameters.verticalExaggeration / (right - left);
+                              * parameters.verticalExaggeration / (right - left);
             const double dy = (m_terrain.landElevationAt(x, north) - m_terrain.landElevationAt(x, south))
-                * parameters.verticalExaggeration / (north - south);
+                              * parameters.verticalExaggeration / (north - south);
             const double length = std::hypot(dx, 1.0, dy);
             normal = QVector3D(-dx / length, 1 / length, dy / length);
         }
@@ -235,7 +238,8 @@ private:
             throw std::length_error("Clipped terrain exceeds 32-bit vertex indices");
         const auto result = static_cast<std::uint32_t>(m_vertices.size());
         m_lookup.emplace(key, result);
-        m_vertices.push_back({QVector3D(vertex.x, elevation * parameters.verticalExaggeration + m_offset, -vertex.y), normal});
+        m_vertices.push_back(
+            {QVector3D(vertex.x, elevation * parameters.verticalExaggeration + m_offset, -vertex.y), normal});
         m_uv.emplace_back((x - bounds.left()) / bounds.width(), (y - bounds.top()) / bounds.height());
         return result;
     }
@@ -251,7 +255,7 @@ private:
     std::vector<QVector2D> m_uv;
     std::map<std::pair<float, float>, std::uint32_t> m_lookup;
 };
-}
+}  // namespace
 
 CoastalTerrain::CoastalTerrain(TerrainParameters parameters, const TerrainContours& contours, bool inlandWaterEnabled,
                                bool landBoard)
@@ -309,8 +313,7 @@ CoastalTerrain::CoastalTerrain(TerrainParameters parameters, const TerrainContou
             const auto& a = triangles[j];
             const auto& b = triangles[j + 1];
             const auto& c = triangles[j + 2];
-            hasArea |= (double(b.x) - a.x) * (double(c.y) - a.y)
-                     != (double(b.y) - a.y) * (double(c.x) - a.x);
+            hasArea |= (double(b.x) - a.x) * (double(c.y) - a.y) != (double(b.y) - a.y) * (double(c.x) - a.x);
         }
         if (!hasArea)
         {
@@ -373,7 +376,7 @@ std::vector<std::pair<int, double>> CoastalTerrain::boundaryDistances(const QPoi
                 if (distance >= ShoreWidth * ShoreWidth)
                     continue;
                 const auto existing = std::find_if(distances.begin(), distances.end(),
-                    [&](const auto& value) { return value.first == segment.region; });
+                                                   [&](const auto& value) { return value.first == segment.region; });
                 if (existing == distances.end())
                     distances.emplace_back(segment.region, distance);
                 else
@@ -554,14 +557,16 @@ CoastalTerrainMeshes CoastalTerrain::generateMeshes(const std::atomic<bool>* can
                     throw std::length_error("Land edges exceed 32-bit vertex indices");
                 const QVector3D normal = QVector3D::crossProduct(bottomB - bottomA, QVector3D(0, 1, 0)).normalized();
                 const auto first = static_cast<std::uint32_t>(vertices.size());
-                vertices.insert(vertices.end(), {{bottomA, normal}, {bottomB, normal},
-                    {bottomA + QVector3D(0, BoardHeightMetres, 0), normal},
-                    {bottomB + QVector3D(0, BoardHeightMetres, 0), normal}});
+                vertices.insert(vertices.end(), {{bottomA, normal},
+                                                 {bottomB, normal},
+                                                 {bottomA + QVector3D(0, BoardHeightMetres, 0), normal},
+                                                 {bottomB + QVector3D(0, BoardHeightMetres, 0), normal}});
                 uv.insert(uv.end(), {{0, 0}, {1, 0}, {0, 1}, {1, 1}});
                 indices.insert(indices.end(), {first, first + 1, first + 2, first + 1, first + 3, first + 2});
             }
         if (!indices.empty())
-            result.landEdges = std::make_shared<const TerrainMesh>(std::move(vertices), std::move(indices), std::move(uv));
+            result.landEdges =
+                std::make_shared<const TerrainMesh>(std::move(vertices), std::move(indices), std::move(uv));
     }
     if (cancelled && cancelled->load())
         return {{}, {}, {}, {}, true, {}};
@@ -593,7 +598,7 @@ CoastalTerrainMeshes CoastalTerrain::generateMeshes(const std::atomic<bool>* can
             waterIndices.push_back(offset + index);
     }
     if (!waterIndices.empty())
-        result.inlandWater = std::make_shared<const TerrainMesh>(
-            std::move(waterVertices), std::move(waterIndices), std::move(waterUV));
+        result.inlandWater =
+            std::make_shared<const TerrainMesh>(std::move(waterVertices), std::move(waterIndices), std::move(waterUV));
     return result;
 }

@@ -1,34 +1,25 @@
-#include "BusInfoService.h"
-#include "FlightTrackingService.h"
-#include "MapLayer.h"
-#include "MapViewModel.h"
-#include "SceneGraphMapRenderer.h"
-#include "TSDWindow.h"
-#include "TSDMapItem.h"
-#include "flightLayerParser.h"
-
-#include <QGuiApplication>
-#include <QImage>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFontMetricsF>
+#include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QOpenGLContext>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QSGRendererInterface>
-#include <QSGGeometryNode>
-#include <QElapsedTimer>
-#include <QEventLoop>
-#include <QTimer>
-#include <QScreen>
-#include <QSGTextNode>
-#include <QSGSimpleRectNode>
-#include <QFontMetricsF>
-#include <QTextLayout>
 #include <QSGFlatColorMaterial>
+#include <QSGGeometryNode>
+#include <QSGRendererInterface>
+#include <QSGSimpleRectNode>
+#include <QSGTextNode>
+#include <QSaveFile>
+#include <QScreen>
+#include <QTextLayout>
+#include <QTimer>
 #include <QtMath>
 
 #include <algorithm>
@@ -36,6 +27,15 @@
 #include <memory>
 #include <utility>
 #include <vector>
+
+#include "BusInfoService.h"
+#include "FlightTrackingService.h"
+#include "MapLayer.h"
+#include "MapViewModel.h"
+#include "SceneGraphMapRenderer.h"
+#include "TSDMapItem.h"
+#include "TSDWindow.h"
+#include "flightLayerParser.h"
 
 namespace
 {
@@ -65,10 +65,7 @@ public:
 class TrailItem : public QQuickItem
 {
 public:
-    explicit TrailItem(const QVector<MapLayer*>& layers) : m_layers(layers)
-    {
-        setFlag(ItemHasContents);
-    }
+    explicit TrailItem(const QVector<MapLayer*>& layers) : m_layers(layers) { setFlag(ItemHasContents); }
 
     void setView(qreal scale, qreal rotation = 0)
     {
@@ -83,8 +80,8 @@ public:
         matrix.translate(m_rotation == 0 ? 0 : 80, m_rotation == 0 ? 20 : 0);
         matrix.scale(m_scale);
         matrix.rotate(m_rotation, 0, 0, 1);
-        return SceneGraphMapRenderer::update(oldNode, m_layers, nullptr, size(), matrix, m_scale,
-                                             false, window()->effectiveDevicePixelRatio());
+        return SceneGraphMapRenderer::update(oldNode, m_layers, nullptr, size(), matrix, m_scale, false,
+                                             window()->effectiveDevicePixelRatio());
     }
 
 private:
@@ -107,8 +104,8 @@ bool matchesSourceOver(const QColor& pixel, const QColor& color, const QColor& b
         return qRound(qRound(source * alpha) + destination * (1 - alpha));
     };
     return qAbs(pixel.red() - blend(color.red(), background.red())) <= 2
-        && qAbs(pixel.green() - blend(color.green(), background.green())) <= 2
-        && qAbs(pixel.blue() - blend(color.blue(), background.blue())) <= 2;
+           && qAbs(pixel.green() - blend(color.green(), background.green())) <= 2
+           && qAbs(pixel.blue() - blend(color.blue(), background.blue())) <= 2;
 }
 
 bool testHiddenCategories(TSDWindow& backend)
@@ -124,8 +121,8 @@ bool testHiddenCategories(TSDWindow& backend)
 
     std::unique_ptr<QSGNode> root;
     const auto filledVertices = [&] {
-        root.reset(SceneGraphMapRenderer::update(root.release(), {&landUse}, nullptr, QSizeF(180, 90),
-                                                 QMatrix4x4(), 1, false, 1));
+        root.reset(SceneGraphMapRenderer::update(root.release(), {&landUse}, nullptr, QSizeF(180, 90), QMatrix4x4(), 1,
+                                                 false, 1));
         int count = 0;
         const auto visit = [&count](const auto& self, QSGNode* node) -> void {
             if (node->type() == QSGNode::GeometryNodeType)
@@ -161,8 +158,8 @@ bool testStaticLineLayers(TSDWindow& backend)
     TestLayer roads(TSDWindow::MINOR_ROADS, mask, backend, geometry);
     for (MapLayer* layer : {&building, &roads})
     {
-        std::unique_ptr<QSGNode> root(SceneGraphMapRenderer::update(
-            nullptr, {layer}, nullptr, QSizeF(180, 90), QMatrix4x4(), 1, false, 1));
+        std::unique_ptr<QSGNode> root(
+            SceneGraphMapRenderer::update(nullptr, {layer}, nullptr, QSizeF(180, 90), QMatrix4x4(), 1, false, 1));
         int indexedNodes = 0;
         bool colorsPreserved = true;
         const auto visit = [&](const auto& self, QSGNode* node) -> void {
@@ -177,7 +174,8 @@ bool testStaticLineLayers(TSDWindow& backend)
                     const QColor color = SceneGraphMapRenderer::layerColor(layer == &roads ? 14 : 10);
                     const auto* material = static_cast<QSGFlatColorMaterial*>(geometryNode->material());
                     const QColor actual = material->color();
-                    colorsPreserved = actual.alpha() == color.alpha()
+                    colorsPreserved =
+                        actual.alpha() == color.alpha()
                         && qRound(actual.redF() * actual.alpha()) == qRound(color.red() * color.alpha() / 255.0)
                         && qRound(actual.greenF() * actual.alpha()) == qRound(color.green() * color.alpha() / 255.0)
                         && qRound(actual.blueF() * actual.alpha()) == qRound(color.blue() * color.alpha() / 255.0);
@@ -187,8 +185,9 @@ bool testStaticLineLayers(TSDWindow& backend)
                 self(self, child);
         };
         visit(visit, root.get());
-        if (!check(indexedNodes == 1 && colorsPreserved,
-                   "Actual BUILDING and MINOR_ROADS layers must use compact indexed geometry with correct palette alpha"))
+        if (!check(
+                indexedNodes == 1 && colorsPreserved,
+                "Actual BUILDING and MINOR_ROADS layers must use compact indexed geometry with correct palette alpha"))
             return false;
     }
     return true;
@@ -241,19 +240,21 @@ int testRoadAlphaRendering(TSDWindow::DisplayMaskBits layer)
     const QColor fullPixel = full.pixelColor(80, 40);
     const QColor uniformPixel = uniform.pixelColor(80, 40);
     const QColor color = SceneGraphMapRenderer::layerColor(colorIndex);
-    std::printf("Road palette %u alpha: zero=(%d,%d,%d), low=(%d,%d,%d), full=(%d,%d,%d)\n",
-                colorIndex, zeroPixel.red(), zeroPixel.green(), zeroPixel.blue(),
-                lowPixel.red(), lowPixel.green(),
-                lowPixel.blue(), fullPixel.red(), fullPixel.green(), fullPixel.blue());
+    std::printf("Road palette %u alpha: zero=(%d,%d,%d), low=(%d,%d,%d), full=(%d,%d,%d)\n", colorIndex,
+                zeroPixel.red(), zeroPixel.green(), zeroPixel.blue(), lowPixel.red(), lowPixel.green(), lowPixel.blue(),
+                fullPixel.red(), fullPixel.green(), fullPixel.blue());
     return check(zeroPixel == background, "Zero road alpha must leave the background unchanged")
-        && check(color.alpha() == 0 || (fullPixel.red() > lowPixel.red() && lowPixel.red() >= background.red()),
-                 "Increasing road alpha must increase road intensity")
-        && check(matchesSourceOver(fullPixel, color, background),
-                 "Road pixels must use source-over blending with the palette alpha")
-        && check(qAbs(uniformPixel.red() - fullPixel.red()) <= 2
-                     && qAbs(uniformPixel.green() - fullPixel.green()) <= 2
-                     && qAbs(uniformPixel.blue() - fullPixel.blue()) <= 2,
-                 "Uniform and per-vertex-opacity road paths must agree") ? 0 : 1;
+                   && check(
+                       color.alpha() == 0 || (fullPixel.red() > lowPixel.red() && lowPixel.red() >= background.red()),
+                       "Increasing road alpha must increase road intensity")
+                   && check(matchesSourceOver(fullPixel, color, background),
+                            "Road pixels must use source-over blending with the palette alpha")
+                   && check(qAbs(uniformPixel.red() - fullPixel.red()) <= 2
+                                && qAbs(uniformPixel.green() - fullPixel.green()) <= 2
+                                && qAbs(uniformPixel.blue() - fullPixel.blue()) <= 2,
+                            "Uniform and per-vertex-opacity road paths must agree")
+               ? 0
+               : 1;
 }
 
 class ColorAlphaItem : public QQuickItem
@@ -264,13 +265,12 @@ public:
 
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override
     {
-        QSGNode* root = SceneGraphMapRenderer::update(oldNode, m_layers, nullptr, size(), QMatrix4x4(), 1,
-                                                     false, window()->effectiveDevicePixelRatio());
+        QSGNode* root = SceneGraphMapRenderer::update(oldNode, m_layers, nullptr, size(), QMatrix4x4(), 1, false,
+                                                      window()->effectiveDevicePixelRatio());
         QSGNode* overlay = SceneGraphMapRenderer::overlayNode(root);
         SceneGraphMapRenderer::beginOverlay(overlay);
         SceneGraphMapRenderer::addPolyline(overlay, {QPointF(10, 20), QPointF(60, 20)}, overlayColor, 1);
-        SceneGraphMapRenderer::addPolygon(overlay, {QPointF(80, 10), QPointF(140, 10), QPointF(110, 40)},
-                                          overlayColor);
+        SceneGraphMapRenderer::addPolygon(overlay, {QPointF(80, 10), QPointF(140, 10), QPointF(110, 40)}, overlayColor);
         SceneGraphMapRenderer::addPoints(overlay, {QPointF(180, 20)}, overlayColor, 12);
         SceneGraphMapRenderer::addRect(overlay, QRectF(220, 10, 40, 30), overlayColor);
         SceneGraphMapRenderer::endOverlay(overlay);
@@ -406,8 +406,8 @@ int testFullMap(bool vsync, const QString& outputDirectory)
     item->setParentItem(window.contentItem());
     item->setSize(QSizeF(1280, 768));
     item->setRenderer(&backend);
-    QObject::connect(&window, &QQuickWindow::frameSwapped, &backend,
-                     &OpenglWindow::presentationSwapped, Qt::QueuedConnection);
+    QObject::connect(&window, &QQuickWindow::frameSwapped, &backend, &OpenglWindow::presentationSwapped,
+                     Qt::QueuedConnection);
     backend.setAnimating(true);
     window.show();
     const auto wait = [](int milliseconds) {
@@ -439,14 +439,16 @@ int testFullMap(bool vsync, const QString& outputDirectory)
         std::vector<double> frameIntervals;
         QElapsedTimer elapsed;
         elapsed.start();
-        const auto connection = QObject::connect(&window, &QQuickWindow::frameSwapped, &window,
-                                                 [&] {
-            const double now = elapsed.nsecsElapsed() / 1e6;
-            if (frames > 0)
-                frameIntervals.push_back(now - previousSwap);
-            previousSwap = now;
-            ++frames;
-        }, Qt::DirectConnection);
+        const auto connection = QObject::connect(
+            &window, &QQuickWindow::frameSwapped, &window,
+            [&] {
+                const double now = elapsed.nsecsElapsed() / 1e6;
+                if (frames > 0)
+                    frameIntervals.push_back(now - previousSwap);
+                previousSwap = now;
+                ++frames;
+            },
+            Qt::DirectConnection);
         wait(2000);
         const double milliseconds = elapsed.nsecsElapsed() / 1e6;
         QObject::disconnect(connection);
@@ -455,19 +457,24 @@ int testFullMap(bool vsync, const QString& outputDirectory)
             return 1;
         std::sort(item->updateTimes.begin(), item->updateTimes.end());
         std::sort(frameIntervals.begin(), frameIntervals.end());
-        std::printf("Full map %s: %.1f renders/s, updatePaintNode p50/p95/p99 %.3f/%.3f/%.3f ms, frameSwapped interval p50/p95/p99 %.3f/%.3f/%.3f ms, %zu loaded vertices, idle=%s, vsync=%d, monitor=%.1f Hz\n",
-                    mode == 0 ? "wide" : mode == 1 ? "zoomed/labels" : "water effect",
-                    frames * 1000 / milliseconds,
-                    percentile(item->updateTimes, 0.5), percentile(item->updateTimes, 0.95),
-                    percentile(item->updateTimes, 0.99), percentile(frameIntervals, 0.5),
-                    percentile(frameIntervals, 0.95), percentile(frameIntervals, 0.99),
-                    item->vertices, qEnvironmentVariable("QT_QPA_UPDATE_IDLE_TIME", "default").toUtf8().constData(),
-                    vsync, window.screen()->refreshRate());
+        std::printf(
+            "Full map %s: %.1f renders/s, updatePaintNode p50/p95/p99 %.3f/%.3f/%.3f ms, frameSwapped interval "
+            "p50/p95/p99 %.3f/%.3f/%.3f ms, %zu loaded vertices, idle=%s, vsync=%d, monitor=%.1f Hz\n",
+            mode == 0   ? "wide"
+            : mode == 1 ? "zoomed/labels"
+                        : "water effect",
+            frames * 1000 / milliseconds, percentile(item->updateTimes, 0.5), percentile(item->updateTimes, 0.95),
+            percentile(item->updateTimes, 0.99), percentile(frameIntervals, 0.5), percentile(frameIntervals, 0.95),
+            percentile(frameIntervals, 0.99), item->vertices,
+            qEnvironmentVariable("QT_QPA_UPDATE_IDLE_TIME", "default").toUtf8().constData(), vsync,
+            window.screen()->refreshRate());
         if (!outputDirectory.isEmpty())
         {
-            const QString modeName = mode == 0 ? QStringLiteral("wide")
-                : mode == 1 ? QStringLiteral("zoomed-labels") : QStringLiteral("water");
-            const QString imageName = modeName + (vsync ? QStringLiteral("-vsync.png") : QStringLiteral("-uncapped.png"));
+            const QString modeName = mode == 0   ? QStringLiteral("wide")
+                                     : mode == 1 ? QStringLiteral("zoomed-labels")
+                                                 : QStringLiteral("water");
+            const QString imageName =
+                modeName + (vsync ? QStringLiteral("-vsync.png") : QStringLiteral("-uncapped.png"));
             const QImage image = window.grabWindow();
             if (image.isNull() || !image.save(QDir(outputDirectory).filePath(imageName)))
             {
@@ -503,7 +510,8 @@ int testFullMap(bool vsync, const QString& outputDirectory)
     if (!outputDirectory.isEmpty())
     {
         const QJsonObject baseline{
-            {QStringLiteral("scope"), QStringLiteral("2D map pipeline; not full QML UI, live-data or physical presentation FPS")},
+            {QStringLiteral("scope"),
+             QStringLiteral("2D map pipeline; not full QML UI, live-data or physical presentation FPS")},
             {QStringLiteral("capturedAtUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
             {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
             {QStringLiteral("revision"), QStringLiteral(PROJECT_REVISION)},
@@ -521,8 +529,9 @@ int testFullMap(bool vsync, const QString& outputDirectory)
             {QStringLiteral("autoSwing"), true},
             {QStringLiteral("measurements"), measurements},
         };
-        QSaveFile report(QDir(outputDirectory).filePath(vsync ? QStringLiteral("map-baseline-vsync.json")
-                                                            : QStringLiteral("map-baseline-uncapped.json")));
+        QSaveFile report(QDir(outputDirectory)
+                             .filePath(vsync ? QStringLiteral("map-baseline-vsync.json")
+                                             : QStringLiteral("map-baseline-uncapped.json")));
         const QByteArray data = QJsonDocument(baseline).toJson();
         if (!report.open(QIODevice::WriteOnly) || report.write(data) != data.size() || !report.commit())
         {
@@ -535,18 +544,20 @@ int testFullMap(bool vsync, const QString& outputDirectory)
 
 bool testOverlayReuse(QQuickWindow& window)
 {
-    std::unique_ptr<QSGNode> root(SceneGraphMapRenderer::update(
-        nullptr, {}, nullptr, QSizeF(180, 90), QMatrix4x4(), 1, false, 1));
+    std::unique_ptr<QSGNode> root(
+        SceneGraphMapRenderer::update(nullptr, {}, nullptr, QSizeF(180, 90), QMatrix4x4(), 1, false, 1));
     QSGNode* overlay = SceneGraphMapRenderer::overlayNode(root.get());
     QFont font(QStringLiteral("Tahoma"));
     font.setPixelSize(12);
     const auto draw = [&](const QPointF& baseline, qreal angle, bool second) {
         SceneGraphMapRenderer::beginOverlay(overlay);
-        SceneGraphMapRenderer::addText(overlay, &window, baseline, QStringLiteral("Road label"), font, Qt::white, angle);
+        SceneGraphMapRenderer::addText(overlay, &window, baseline, QStringLiteral("Road label"), font, Qt::white,
+                                       angle);
         if (second)
         {
             SceneGraphMapRenderer::addRect(overlay, QRectF(0, 0, 20, 20), Qt::red);
-            SceneGraphMapRenderer::addText(overlay, &window, QPointF(60, 40), QStringLiteral("Second"), font, Qt::white);
+            SceneGraphMapRenderer::addText(overlay, &window, QPointF(60, 40), QStringLiteral("Second"), font,
+                                           Qt::white);
         }
         SceneGraphMapRenderer::endOverlay(overlay);
     };
@@ -554,8 +565,8 @@ bool testOverlayReuse(QQuickWindow& window)
     QSGNode* first = overlay->firstChild();
     QSGNode* second = overlay->lastChild();
     draw(QPointF(30, 40), 25, true);
-    if (!check(overlay->firstChild() == first && overlay->lastChild() == second
-                   && first->nextSibling() != second && first->nextSibling()->nextSibling() == second,
+    if (!check(overlay->firstChild() == first && overlay->lastChild() == second && first->nextSibling() != second
+                   && first->nextSibling()->nextSibling() == second,
                "Overlay text nodes must be reused while retaining text/shape paint order"))
         return false;
     const auto* text = static_cast<QSGTextNode*>(first);
@@ -634,9 +645,9 @@ public:
 
 bool testMapLabelDispatch(TSDWindow& backend)
 {
-    const std::uint64_t mask = TSDWindow::PLACES | TSDWindow::PLACES_TEXT
-        | TSDWindow::MINOR_ROADS | TSDWindow::MINOR_ROADS_TEXT
-        | TSDWindow::FLIGHTS | TSDWindow::FLIGHTS_TEXT | TSDWindow::BUS_TRACKS | TSDWindow::BUS_TRACKS_TEXT;
+    const std::uint64_t mask = TSDWindow::PLACES | TSDWindow::PLACES_TEXT | TSDWindow::MINOR_ROADS
+                               | TSDWindow::MINOR_ROADS_TEXT | TSDWindow::FLIGHTS | TSDWindow::FLIGHTS_TEXT
+                               | TSDWindow::BUS_TRACKS | TSDWindow::BUS_TRACKS_TEXT;
     const QPointF anchor(140.25, 120.75);
     QPointF actualAnchor;
     qreal actualAngle = -1;
@@ -644,7 +655,9 @@ bool testMapLabelDispatch(TSDWindow& backend)
     int mapCalls = 0;
     QVector<QPointF> baselines;
     const MapLayerRenderContext context = {
-        1, 320, 240,
+        1,
+        320,
+        240,
         [anchor](double, double) { return anchor; },
         [&baselines](int x, int y, const QString&) { baselines.append(QPointF(x, y)); },
         [&](const QPointF& point, const QString&, qreal angle, bool follows) {
@@ -653,7 +666,8 @@ bool testMapLabelDispatch(TSDWindow& backend)
             followsMapRotation = follows;
             ++mapCalls;
         },
-        12, 3};
+        12,
+        3};
     Label label;
     label.longitude = 103;
     label.latitude = 1;
@@ -669,8 +683,8 @@ bool testMapLabelDispatch(TSDWindow& backend)
 
     ShapefileLayerParser parser(QStringLiteral("./sgMap/singapore.osm-minorroads"));
     LayerGeometry roads = parser.parse(LayerParser::Options());
-    const auto named = std::find_if(roads.labels.begin(), roads.labels.end(),
-                                   [](const Label& entry) { return !entry.text.empty(); });
+    const auto named =
+        std::find_if(roads.labels.begin(), roads.labels.end(), [](const Label& entry) { return !entry.text.empty(); });
     if (!check(named != roads.labels.end(), "Minor-road dataset must contain a named label"))
         return false;
     Label horizontal = *named;
@@ -690,9 +704,10 @@ bool testMapLabelDispatch(TSDWindow& backend)
     TestLiveLayer bus(TSDWindow::BUS_TRACKS, TSDWindow::BUS_TRACKS_TEXT, mask, backend, points,
                       LiveMapLayer::LabelStyle::Bus);
     bus.drawText(context);
-    return check(mapCalls == 2 && baselines == QVector<QPointF>{
-                     QPointF(150, 119), QPointF(150, 131), QPointF(150, 90), QPointF(150, 102)},
-                 "Flight and bus labels must retain their separate right-side baseline placement");
+    return check(
+        mapCalls == 2
+            && baselines == QVector<QPointF>{QPointF(150, 119), QPointF(150, 131), QPointF(150, 90), QPointF(150, 102)},
+        "Flight and bus labels must retain their separate right-side baseline placement");
 }
 
 class MapLabelItem : public QQuickItem
@@ -715,8 +730,8 @@ public:
         SceneGraphMapRenderer::beginOverlay(overlay);
         QFont font(QStringLiteral("Tahoma"));
         font.setPixelSize(pixelSize);
-        SceneGraphMapRenderer::addText(overlay, window(), anchor, QStringLiteral("Point / road label"), font,
-                                       Qt::white, angle, SceneGraphMapRenderer::TextAnchor::AboveCenter);
+        SceneGraphMapRenderer::addText(overlay, window(), anchor, QStringLiteral("Point / road label"), font, Qt::white,
+                                       angle, SceneGraphMapRenderer::TextAnchor::AboveCenter);
         if (expectReuse)
         {
             reusePassed = reusePassed && textNode == overlay->firstChild();
@@ -759,13 +774,18 @@ int testMapLabelRendering()
         std::fprintf(stderr, "Skipping label alignment: no exposed OpenGL window\n");
         return 77;
     }
-    struct Pose { qreal angle; qreal uprightAngle; QPointF anchor; int pixelSize; };
-    const Pose poses[] = {
-        {0, 0, QPointF(160.25, 140.75), 18},
-        {45, 45, QPointF(147.75, 133.25), 18},
-        {135, -45, QPointF(173.25, 145.5), 18},
-        {-135, 45, QPointF(160.25, 140.75), 18},
-        {180, 0, QPointF(160.25, 140.75), 24}};
+    struct Pose
+    {
+        qreal angle;
+        qreal uprightAngle;
+        QPointF anchor;
+        int pixelSize;
+    };
+    const Pose poses[] = {{0, 0, QPointF(160.25, 140.75), 18},
+                          {45, 45, QPointF(147.75, 133.25), 18},
+                          {135, -45, QPointF(173.25, 145.5), 18},
+                          {-135, 45, QPointF(160.25, 140.75), 18},
+                          {180, 0, QPointF(160.25, 140.75), 24}};
     int previousSize = 0;
     for (const Pose& pose : poses)
     {
@@ -794,8 +814,7 @@ int testMapLabelRendering()
                 maxY = qMax(maxY, -sine * dx + cosine * dy);
                 ++pixels;
             }
-        std::printf("Map label angle %.0f: center %.2f, bottom %.2f\n",
-                    pose.angle, (minX + maxX) / 2, maxY);
+        std::printf("Map label angle %.0f: center %.2f, bottom %.2f\n", pose.angle, (minX + maxX) / 2, maxY);
         if (!check(pixels > 30 && qAbs((minX + maxX) / 2) <= 3.0,
                    "Rendered label pixels must be horizontally centered about the feature in label-local space")
             || !check(maxY <= -4.0,
@@ -804,7 +823,9 @@ int testMapLabelRendering()
         previousSize = pose.pixelSize;
     }
     return check(item->reuseChecked && item->reusePassed,
-                 "Changing a centered label's anchor or angle must reuse its cached glyph node") ? 0 : 1;
+                 "Changing a centered label's anchor or angle must reuse its cached glyph node")
+               ? 0
+               : 1;
 }
 
 int testOverlayRendering()
@@ -843,14 +864,16 @@ int testOverlayRendering()
         const QImage actual = capture(true);
         if (version)
             reference = capture(false);
-        if (!check(!reference.isNull() && reference.size() == actual.size(), "Overlay comparison must render both paths"))
+        if (!check(!reference.isNull() && reference.size() == actual.size(),
+                   "Overlay comparison must render both paths"))
             return 1;
         size_t differences = 0, coverage = 0;
         for (int y = 0; y < actual.height(); ++y)
             for (int x = 0; x < actual.width(); ++x)
             {
                 differences += reference.pixel(x, y) != actual.pixel(x, y);
-                coverage += reference.pixel(x, y) != reference.pixel(0, 0) || actual.pixel(x, y) != reference.pixel(0, 0);
+                coverage +=
+                    reference.pixel(x, y) != reference.pixel(0, 0) || actual.pixel(x, y) != reference.pixel(0, 0);
             }
         std::printf("Cached overlay version %d: %zu / %zu differing pixels\n", version, differences, coverage);
         if (!check(coverage > 0 && differences <= coverage / 100,
@@ -859,14 +882,14 @@ int testOverlayRendering()
     }
     return item->reusePassed ? 0 : 1;
 }
-}
+}  // namespace
 
 int main(int argc, char* argv[])
 {
     qputenv("QSG_RENDER_LOOP", "basic");
 #if defined(Q_OS_UNIX) && !defined(Q_OS_DARWIN)
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && qEnvironmentVariableIsEmpty("DISPLAY") &&
-        qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && qEnvironmentVariableIsEmpty("DISPLAY")
+        && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
         qputenv("QT_QPA_PLATFORM", "offscreen");
 #endif
     QGuiApplication app(argc, argv);
@@ -879,7 +902,8 @@ int main(int argc, char* argv[])
     {
         if (baselineArgument + 1 >= arguments.size() || arguments[baselineArgument + 1].startsWith(QLatin1String("--"))
             || arguments[baselineArgument + 1].isEmpty()
-            || (!arguments.contains(QStringLiteral("--full-map")) && !arguments.contains(QStringLiteral("--full-map-vsync"))))
+            || (!arguments.contains(QStringLiteral("--full-map"))
+                && !arguments.contains(QStringLiteral("--full-map-vsync"))))
         {
             qCritical() << "--baseline-output requires a directory and --full-map or --full-map-vsync";
             return 1;
@@ -916,7 +940,8 @@ int main(int argc, char* argv[])
     second.history = {{0.0, 100.0, {}}, {0.0, 150.0, {}}};
     TrackedAircraft stationary;
     stationary.history = {{0.0, 85.0, {}}, {0.0, 85.0, {}}};
-    parser.setTable({{QStringLiteral("first"), first}, {QStringLiteral("second"), second},
+    parser.setTable({{QStringLiteral("first"), first},
+                     {QStringLiteral("second"), second},
                      {QStringLiteral("stationary"), stationary}});
     LayerParser::Options options;
     options.baseProperty.mapBuildScale = 1;
@@ -962,17 +987,17 @@ int main(int argc, char* argv[])
     const QColor oldSecond = image.pixelColor(105, 20);
     const QColor newSecond = image.pixelColor(145, 20);
     if (!check(newEnd.red() > oldEnd.red() + 40 && oldEnd.red() > background.red(),
-               "Flight trail must fade from the oldest position toward the aircraft") ||
-        !check(newSecond.red() > oldSecond.red() + 40 && oldSecond.red() > background.red(),
-               "Each flight trail must have its own fade") ||
-        !check(image.pixelColor(85, 19) == background && image.pixelColor(85, 20) == background,
-               "Separate flight trails must not be joined") ||
-        !check(image.pixelColor(45, 19) != background && image.pixelColor(45, 20) != background &&
-                   image.pixelColor(45, 18) == background && image.pixelColor(45, 21) == background,
-               "Flight trails must be two pixels wide") ||
-        !check(image.pixelColor(25, 40).green() > background.green() + 40 &&
-                   qAbs(image.pixelColor(25, 40).green() - image.pixelColor(145, 40).green()) <= 2,
-               "Other line layers must not acquire the trail fade"))
+               "Flight trail must fade from the oldest position toward the aircraft")
+        || !check(newSecond.red() > oldSecond.red() + 40 && oldSecond.red() > background.red(),
+                  "Each flight trail must have its own fade")
+        || !check(image.pixelColor(85, 19) == background && image.pixelColor(85, 20) == background,
+                  "Separate flight trails must not be joined")
+        || !check(image.pixelColor(45, 19) != background && image.pixelColor(45, 20) != background
+                      && image.pixelColor(45, 18) == background && image.pixelColor(45, 21) == background,
+                  "Flight trails must be two pixels wide")
+        || !check(image.pixelColor(25, 40).green() > background.green() + 40
+                      && qAbs(image.pixelColor(25, 40).green() - image.pixelColor(145, 40).green()) <= 2,
+                  "Other line layers must not acquire the trail fade"))
         return 1;
 
     item->setView(0.5);
@@ -980,8 +1005,8 @@ int main(int argc, char* argv[])
     if (!check(!zoomed.isNull(), "Zoomed flight trail scene did not render"))
         return 1;
     const QColor zoomedBackground = zoomed.pixelColor(85, 20);
-    if (!check(zoomed.pixelColor(22, 19) != zoomedBackground && zoomed.pixelColor(22, 20) != zoomedBackground &&
-                   zoomed.pixelColor(22, 18) == zoomedBackground && zoomed.pixelColor(22, 21) == zoomedBackground,
+    if (!check(zoomed.pixelColor(22, 19) != zoomedBackground && zoomed.pixelColor(22, 20) != zoomedBackground
+                   && zoomed.pixelColor(22, 18) == zoomedBackground && zoomed.pixelColor(22, 21) == zoomedBackground,
                "Flight trail width must remain constant while zooming"))
         return 1;
 
@@ -990,11 +1015,9 @@ int main(int argc, char* argv[])
     if (!check(!rotated.isNull(), "Rotated flight trail scene did not render"))
         return 1;
     const QColor rotatedBackground = rotated.pixelColor(100, 25);
-    if (!check(rotated.pixelColor(79, 25) != rotatedBackground &&
-                   rotated.pixelColor(80, 25) != rotatedBackground &&
-                   rotated.pixelColor(78, 25) == rotatedBackground &&
-                   rotated.pixelColor(81, 25) == rotatedBackground &&
-                   rotated.pixelColor(80, 65).red() > rotated.pixelColor(80, 25).red() + 40,
+    if (!check(rotated.pixelColor(79, 25) != rotatedBackground && rotated.pixelColor(80, 25) != rotatedBackground
+                   && rotated.pixelColor(78, 25) == rotatedBackground && rotated.pixelColor(81, 25) == rotatedBackground
+                   && rotated.pixelColor(80, 65).red() > rotated.pixelColor(80, 25).red() + 40,
                "Rotating the map must preserve trail width and fade direction"))
         return 1;
     return 0;

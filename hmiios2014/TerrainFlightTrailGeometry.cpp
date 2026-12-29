@@ -117,7 +117,8 @@ void TerrainFlightTrailGeometry::rebuild()
                     return;
                 }
                 const auto point = m_terrain->flightWorldPosition(sample.value(QStringLiteral("latitude")).toDouble(),
-                    sample.value(QStringLiteral("longitude")).toDouble(), sample.value(QStringLiteral("altitude")).toDouble());
+                                                                  sample.value(QStringLiteral("longitude")).toDouble(),
+                                                                  sample.value(QStringLiteral("altitude")).toDouble());
                 if (previous && point)
                 {
                     const QVector3D delta = *point - *previous;

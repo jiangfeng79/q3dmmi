@@ -10,7 +10,8 @@
 #include <unordered_set>
 #include <vector>
 
-namespace {
+namespace
+{
 constexpr std::size_t maximumTriangles = 300000;
 constexpr std::uint32_t noVertex = std::numeric_limits<std::uint32_t>::max();
 
@@ -23,13 +24,12 @@ std::uint64_t edgeKey(std::uint32_t a, std::uint32_t b)
 
 bool needsSplit(const TerrainVertex& a, const TerrainVertex& b, double spacing)
 {
-    return std::hypot(double(a.position.x()) - b.position.x(),
-                      double(a.position.z()) - b.position.z()) > spacing;
+    return std::hypot(double(a.position.x()) - b.position.x(), double(a.position.z()) - b.position.z()) > spacing;
 }
-}
+}  // namespace
 
 std::shared_ptr<const TerrainMesh> buildOceanFftMesh(const std::shared_ptr<const TerrainMesh>& mesh,
-                                                    const std::atomic<bool>* cancelled)
+                                                     const std::atomic<bool>* cancelled)
 {
     if (!mesh)
         return {};
@@ -76,10 +76,10 @@ std::shared_ptr<const TerrainMesh> buildOceanFftMesh(const std::shared_ptr<const
                 const auto& b = vertices[indices[i + 1]].position;
                 const auto& c = vertices[indices[i + 2]].position;
                 const double cross = (double(b.x()) - a.x()) * (double(c.z()) - a.z())
-                                   - (double(b.z()) - a.z()) * (double(c.x()) - a.x());
-                const double coordinate = std::max({std::abs(double(a.x())), std::abs(double(a.z())),
-                                                    std::abs(double(b.x())), std::abs(double(b.z())),
-                                                    std::abs(double(c.x())), std::abs(double(c.z())), 1.0});
+                                     - (double(b.z()) - a.z()) * (double(c.x()) - a.x());
+                const double coordinate =
+                    std::max({std::abs(double(a.x())), std::abs(double(a.z())), std::abs(double(b.x())),
+                              std::abs(double(b.z())), std::abs(double(c.x())), std::abs(double(c.z())), 1.0});
                 const double longest = std::max({std::hypot(double(a.x()) - b.x(), double(a.z()) - b.z()),
                                                  std::hypot(double(b.x()) - c.x(), double(b.z()) - c.z()),
                                                  std::hypot(double(c.x()) - a.x(), double(c.z()) - a.z())});
@@ -94,7 +94,7 @@ std::shared_ptr<const TerrainMesh> buildOceanFftMesh(const std::shared_ptr<const
                 unsigned splitCount = 0;
                 for (std::size_t j = 0; j < 3; ++j)
                     splitCount += !blocked.contains(edgeKey(indices[i + j], indices[i + (j + 1) % 3]))
-                               && needsSplit(vertices[indices[i + j]], vertices[indices[i + (j + 1) % 3]], spacing);
+                                  && needsSplit(vertices[indices[i + j]], vertices[indices[i + (j + 1) % 3]], spacing);
                 anySplit |= splitCount != 0;
                 nextCount += 1 + splitCount;
                 if (nextCount > triangleLimit)
@@ -139,8 +139,7 @@ std::shared_ptr<const TerrainMesh> buildOceanFftMesh(const std::shared_ptr<const
                 if ((i % 3072) == 0 && cancelled && cancelled->load())
                     return {};
                 const std::array<std::uint32_t, 3> v{indices[i], indices[i + 1], indices[i + 2]};
-                const std::array<std::uint32_t, 3> m{midpoint(v[0], v[1]), midpoint(v[1], v[2]),
-                                                     midpoint(v[2], v[0])};
+                const std::array<std::uint32_t, 3> m{midpoint(v[0], v[1]), midpoint(v[1], v[2]), midpoint(v[2], v[0])};
                 const int splits = int(m[0] != noVertex) + int(m[1] != noVertex) + int(m[2] != noVertex);
                 if (splits == 0)
                     triangle(v[0], v[1], v[2]);
@@ -152,8 +151,8 @@ std::shared_ptr<const TerrainMesh> buildOceanFftMesh(const std::shared_ptr<const
                 }
                 else if (splits == 2)
                 {
-                    const int j = m[0] != noVertex && m[1] != noVertex ? 0
-                                : (m[1] != noVertex && m[2] != noVertex ? 1 : 2);
+                    const int j =
+                        m[0] != noVertex && m[1] != noVertex ? 0 : (m[1] != noVertex && m[2] != noVertex ? 1 : 2);
                     const auto a = v[j], b = v[(j + 1) % 3], c = v[(j + 2) % 3];
                     const auto ab = m[j], bc = m[(j + 1) % 3];
                     triangle(a, ab, c);

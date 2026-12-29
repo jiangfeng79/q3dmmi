@@ -1,6 +1,6 @@
-#include "MapViewModel.h"
-
 #include <QCoreApplication>
+
+#include "MapViewModel.h"
 
 int main(int argc, char* argv[])
 {
@@ -24,8 +24,7 @@ int main(int argc, char* argv[])
     viewModel.setAutoSwing(true);
     viewModel.setShaderToys(true);
     viewModel.setMapOperationMode(2);
-    if (!viewModel.autoZoom() || !viewModel.autoSwing() || !viewModel.shaderToys() ||
-        viewModel.mapOperationMode() != 2)
+    if (!viewModel.autoZoom() || !viewModel.autoSwing() || !viewModel.shaderToys() || viewModel.mapOperationMode() != 2)
     {
         return 3;
     }

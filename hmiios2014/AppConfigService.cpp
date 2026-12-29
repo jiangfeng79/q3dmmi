@@ -7,9 +7,7 @@
 
 AppConfigService::AppConfigService(QObject* parent) : QObject(parent)
 {
-    m_observerId = m_database.addObserver([this](AppConfig::Field, const AppConfig::Data&) {
-        emit valuesChanged();
-    });
+    m_observerId = m_database.addObserver([this](AppConfig::Field, const AppConfig::Data&) { emit valuesChanged(); });
 }
 
 AppConfigService::~AppConfigService()

@@ -1,21 +1,23 @@
 #include "TerrainGeometry.h"
-#include "TerrainRoads.h"
-#include "ocean_fft/OceanFftMesh.h"
-#include "geoTransform.h"
 
 #include <QDebug>
 #include <QPromise>
 #include <QtConcurrent/QtConcurrentRun>
 
-#include <cmath>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <new>
 #include <stdexcept>
 
-namespace {
+#include "TerrainRoads.h"
+#include "geoTransform.h"
+#include "ocean_fft/OceanFftMesh.h"
+
+namespace
+{
 void configureTerrainGeometry(QQuick3DGeometry& geometry)
 {
     using Attribute = QQuick3DGeometry::Attribute;
@@ -26,18 +28,23 @@ void configureTerrainGeometry(QQuick3DGeometry& geometry)
     geometry.addAttribute(Attribute::TexCoordSemantic, 6 * sizeof(float), Attribute::F32Type);
     geometry.addAttribute(Attribute::IndexSemantic, 0, Attribute::U32Type);
 }
-}
+}  // namespace
 
 TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
-    : QQuick3DGeometry(parent), m_seaGeometry(new QQuick3DGeometry(this)),
+    : QQuick3DGeometry(parent),
+      m_seaGeometry(new QQuick3DGeometry(this)),
       m_inlandWaterGeometry(new QQuick3DGeometry(this)),
-      m_seaWireGeometry(new QQuick3DGeometry(this)), m_inlandWaterWireGeometry(new QQuick3DGeometry(this)),
-      m_landEdgeGeometry(new QQuick3DGeometry(this)), m_landPatches(this), m_hdb(this)
+      m_seaWireGeometry(new QQuick3DGeometry(this)),
+      m_inlandWaterWireGeometry(new QQuick3DGeometry(this)),
+      m_landEdgeGeometry(new QQuick3DGeometry(this)),
+      m_landPatches(this),
+      m_hdb(this)
 {
     m_parameters.verticalExaggeration = 5;
     m_parameters.maximumElevationMetres = 0;
-    for (auto* geometry : std::array<QQuick3DGeometry*, 6>{
-         this, m_seaGeometry, m_inlandWaterGeometry, m_seaWireGeometry, m_inlandWaterWireGeometry, m_landEdgeGeometry})
+    for (auto* geometry :
+         std::array<QQuick3DGeometry*, 6>{this, m_seaGeometry, m_inlandWaterGeometry, m_seaWireGeometry,
+                                          m_inlandWaterWireGeometry, m_landEdgeGeometry})
     {
         configureTerrainGeometry(*geometry);
     }
@@ -280,48 +287,63 @@ void TerrainGeometry::startGeneration()
     m_busy = true;
     emit busyChanged();
     const bool streamLand = !m_mesh;
-    m_watcher.setFuture(QtConcurrent::run([contours, parameters, waterEnabled, cancelled, streamLand]
-                                        (QPromise<TerrainGenerationResult>& promise) {
-        TerrainGenerationResult generated;
-        auto& result = generated.meshes;
-        try
-        {
-            const CoastalTerrain terrain(parameters, contours, waterEnabled, true);
-            const CoastalTerrain::LandBatchCallback publish = streamLand
-                ? CoastalTerrain::LandBatchCallback([&](std::shared_ptr<const TerrainMesh> mesh) {
-                    if (cancelled->load())
-                        return;
-                    TerrainGenerationResult batch;
-                    batch.landBatch = std::move(mesh);
-                    auto packed = packMesh(batch.landBatch);
-                    batch.landBatchVertices = std::move(packed.first);
-                    batch.landBatchIndices = std::move(packed.second);
-                    batch.mapBounds = terrain.parameters().mapBounds;
-                    promise.addResult(std::move(batch));
-                })
-                : CoastalTerrain::LandBatchCallback{};
-            result = terrain.generateMeshes(cancelled.get(), publish);
-            if (!result.cancelled && result.error.isEmpty() && result.land)
+    m_watcher.setFuture(QtConcurrent::run(
+        [contours, parameters, waterEnabled, cancelled, streamLand](QPromise<TerrainGenerationResult>& promise) {
+            TerrainGenerationResult generated;
+            auto& result = generated.meshes;
+            try
             {
-                generated.surfaceIndex = buildTerrainSurfaceIndex(result, cancelled.get());
-                const auto seaGrid = terrain.generateSeaWaveMesh(cancelled.get());
-                if (!seaGrid && !cancelled->load())
-                    throw std::runtime_error("Sea wave clipping produced no water triangles");
-                generated.seaRender = buildOceanFftMesh(seaGrid, cancelled.get());
-                generated.inlandWaterRender = buildOceanFftMesh(result.inlandWater, cancelled.get());
-                generated.seaWireIndices = packWireIndices(generated.seaRender, cancelled.get());
-                generated.inlandWaterWireIndices = packWireIndices(generated.inlandWaterRender, cancelled.get());
+                const CoastalTerrain terrain(parameters, contours, waterEnabled, true);
+                const CoastalTerrain::LandBatchCallback publish =
+                    streamLand ? CoastalTerrain::LandBatchCallback([&](std::shared_ptr<const TerrainMesh> mesh) {
+                        if (cancelled->load())
+                            return;
+                        TerrainGenerationResult batch;
+                        batch.landBatch = std::move(mesh);
+                        auto packed = packMesh(batch.landBatch);
+                        batch.landBatchVertices = std::move(packed.first);
+                        batch.landBatchIndices = std::move(packed.second);
+                        batch.mapBounds = terrain.parameters().mapBounds;
+                        promise.addResult(std::move(batch));
+                    })
+                               : CoastalTerrain::LandBatchCallback{};
+                result = terrain.generateMeshes(cancelled.get(), publish);
+                if (!result.cancelled && result.error.isEmpty() && result.land)
+                {
+                    generated.surfaceIndex = buildTerrainSurfaceIndex(result, cancelled.get());
+                    const auto seaGrid = terrain.generateSeaWaveMesh(cancelled.get());
+                    if (!seaGrid && !cancelled->load())
+                        throw std::runtime_error("Sea wave clipping produced no water triangles");
+                    generated.seaRender = buildOceanFftMesh(seaGrid, cancelled.get());
+                    generated.inlandWaterRender = buildOceanFftMesh(result.inlandWater, cancelled.get());
+                    generated.seaWireIndices = packWireIndices(generated.seaRender, cancelled.get());
+                    generated.inlandWaterWireIndices = packWireIndices(generated.inlandWaterRender, cancelled.get());
+                }
+                if (cancelled->load())
+                    result.cancelled = true;
             }
-            if (cancelled->load())
-                result.cancelled = true;
-        }
-        catch (const std::invalid_argument& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::runtime_error& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::length_error& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::out_of_range& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::bad_alloc& error) { result.error = QString::fromUtf8(error.what()); }
-        promise.addResult(std::move(generated));
-    }));
+            catch (const std::invalid_argument& error)
+            {
+                result.error = QString::fromUtf8(error.what());
+            }
+            catch (const std::runtime_error& error)
+            {
+                result.error = QString::fromUtf8(error.what());
+            }
+            catch (const std::length_error& error)
+            {
+                result.error = QString::fromUtf8(error.what());
+            }
+            catch (const std::out_of_range& error)
+            {
+                result.error = QString::fromUtf8(error.what());
+            }
+            catch (const std::bad_alloc& error)
+            {
+                result.error = QString::fromUtf8(error.what());
+            }
+            promise.addResult(std::move(generated));
+        }));
 }
 
 void TerrainGeometry::clearLandPatches()
@@ -360,7 +382,7 @@ QByteArray TerrainGeometry::packWireIndices(const std::shared_ptr<const TerrainM
     {
         if ((i % 3072) == 0 && cancelled && cancelled->load())
             return {};
-        const std::uint32_t edges[] = {indices[i], indices[i + 1], indices[i + 1],
+        const std::uint32_t edges[] = {indices[i],     indices[i + 1], indices[i + 1],
                                        indices[i + 2], indices[i + 2], indices[i]};
         std::memcpy(result.data() + i * 2 * sizeof(std::uint32_t), edges, sizeof(edges));
     }
@@ -377,8 +399,14 @@ TerrainGeometry::PackedMesh TerrainGeometry::packMesh(const std::shared_ptr<cons
     {
         const auto& vertex = mesh->vertices()[i];
         const auto& uv = mesh->textureCoordinates()[i];
-        const float packed[]{vertex.position.x(), vertex.position.y(), vertex.position.z(),
-                             vertex.normal.x(), vertex.normal.y(), vertex.normal.z(), uv.x(), uv.y()};
+        const float packed[]{vertex.position.x(),
+                             vertex.position.y(),
+                             vertex.position.z(),
+                             vertex.normal.x(),
+                             vertex.normal.y(),
+                             vertex.normal.z(),
+                             uv.x(),
+                             uv.y()};
         std::memcpy(vertices.data() + i * sizeof(packed), packed, sizeof(packed));
     }
     const QByteArray indices(reinterpret_cast<const char*>(mesh->indices().data()),
@@ -392,8 +420,7 @@ void TerrainGeometry::submitMesh(QQuick3DGeometry& geometry, const std::shared_p
     // Pack every surface first; Qt then synchronizes owned buffer copies.
     geometry.setVertexData(packed.first);
     geometry.setIndexData(packed.second);
-    geometry.setBounds(mesh ? mesh->boundsMinimum() : QVector3D(),
-                       mesh ? mesh->boundsMaximum() : QVector3D());
+    geometry.setBounds(mesh ? mesh->boundsMinimum() : QVector3D(), mesh ? mesh->boundsMaximum() : QVector3D());
     geometry.update();
 }
 
@@ -413,8 +440,8 @@ void TerrainGeometry::reportError(const char* message)
     emit errorChanged();
 }
 
-QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& direction,
-                                    double maximumDistance, bool includeBuildings) const
+QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& direction, double maximumDistance,
+                                     bool includeBuildings) const
 {
     std::optional<TerrainRayHit> nearest;
     QString surface;
@@ -441,23 +468,24 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
         if (!nearest)
             return {{QStringLiteral("hit"), false}};
         const auto& property = m_sceneMapProperty;
-        if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0
-            || !std::isfinite(property.centerX) || !std::isfinite(property.centerY))
+        if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0 || !std::isfinite(property.centerX)
+            || !std::isfinite(property.centerY))
             throw std::invalid_argument("Terrain picking requires valid map coordinate transforms");
         const QPointF map = SyntheticTerrain::mapPosition(nearest->position);
-        return {{QStringLiteral("hit"), true},
-                {QStringLiteral("worldPosition"), QVariant::fromValue(nearest->position)},
-                {QStringLiteral("mapPosition"), map},
-                {QStringLiteral("longitude"), property.centerX + map.x() / property.mapBuildScale},
-                {QStringLiteral("latitude"), WGS84WEBMERCATOR_TO_WGS84(property.centerY + map.y() / property.mapBuildScale)},
-                {QStringLiteral("elevationMetres"),
-                 surface == QStringLiteral("hdbBuilding") || surface == QStringLiteral("landEdge")
-                     ? nearest->position.y()
-                     : surface == QStringLiteral("land")
-                         ? CoastalTerrain::BoardHeightMetres
-                             + (nearest->position.y() - CoastalTerrain::BoardHeightMetres) / m_sceneExaggeration
-                         : nearest->position.y() / m_sceneExaggeration},
-                {QStringLiteral("surface"), surface}};
+        return {
+            {QStringLiteral("hit"), true},
+            {QStringLiteral("worldPosition"), QVariant::fromValue(nearest->position)},
+            {QStringLiteral("mapPosition"), map},
+            {QStringLiteral("longitude"), property.centerX + map.x() / property.mapBuildScale},
+            {QStringLiteral("latitude"),
+             WGS84WEBMERCATOR_TO_WGS84(property.centerY + map.y() / property.mapBuildScale)},
+            {QStringLiteral("elevationMetres"),
+             surface == QStringLiteral("hdbBuilding") || surface == QStringLiteral("landEdge") ? nearest->position.y()
+             : surface == QStringLiteral("land")
+                 ? CoastalTerrain::BoardHeightMetres
+                       + (nearest->position.y() - CoastalTerrain::BoardHeightMetres) / m_sceneExaggeration
+                 : nearest->position.y() / m_sceneExaggeration},
+            {QStringLiteral("surface"), surface}};
     }
     catch (const std::invalid_argument& error)
     {
@@ -473,15 +501,15 @@ QVariantMap TerrainGeometry::mapCoordinates(double x, double z) const
     if (!terrainSurfaceHeight(*m_surfaceIndex, x, z))
         return {{QStringLiteral("visible"), false}};
     const auto& property = m_sceneMapProperty;
-    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0
-        || !std::isfinite(property.centerX) || !std::isfinite(property.centerY))
+    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0 || !std::isfinite(property.centerX)
+        || !std::isfinite(property.centerY))
     {
         qWarning() << "Invalid map transform for terrain coordinates";
         return {{QStringLiteral("visible"), false}};
     }
     const double latitude = WGS84WEBMERCATOR_TO_WGS84(property.centerY - z / property.mapBuildScale);
-    const double metresPerUnit = 111319.4907777778 * std::cos(latitude * std::acos(-1.0) / 180.0)
-                                 / property.mapBuildScale;
+    const double metresPerUnit =
+        111319.4907777778 * std::cos(latitude * std::acos(-1.0) / 180.0) / property.mapBuildScale;
     return {{QStringLiteral("visible"), true},
             {QStringLiteral("longitude"), property.centerX + x / property.mapBuildScale},
             {QStringLiteral("latitude"), latitude},
@@ -493,11 +521,11 @@ QVariantMap TerrainGeometry::flightPosition(double latitude, double longitude, d
     const auto position = flightWorldPosition(latitude, longitude, altitudeFeet);
     if (!position)
         return {{QStringLiteral("visible"), false}};
-    return {{QStringLiteral("visible"), true},
-            {QStringLiteral("position"), QVariant::fromValue(*position)}};
+    return {{QStringLiteral("visible"), true}, {QStringLiteral("position"), QVariant::fromValue(*position)}};
 }
 
-std::optional<QVector3D> TerrainGeometry::flightWorldPosition(double latitude, double longitude, double altitudeFeet) const
+std::optional<QVector3D> TerrainGeometry::flightWorldPosition(double latitude, double longitude,
+                                                              double altitudeFeet) const
 {
     if (!m_mesh)
         return std::nullopt;
@@ -517,8 +545,7 @@ QVariantMap TerrainGeometry::groundPosition(double latitude, double longitude) c
     const auto position = surfaceWorldPosition(latitude, longitude);
     if (!position)
         return {{QStringLiteral("visible"), false}};
-    return {{QStringLiteral("visible"), true},
-            {QStringLiteral("position"), QVariant::fromValue(*position)}};
+    return {{QStringLiteral("visible"), true}, {QStringLiteral("position"), QVariant::fromValue(*position)}};
 }
 
 QRectF TerrainGeometry::buildingLabelBounds(const QVariantList& frustum) const
@@ -589,8 +616,7 @@ QRectF TerrainGeometry::buildingLabelBounds(const QVariantList& frustum) const
                 include(a + (b - a) * float(t));
         }
     }
-    if (!std::isfinite(minX) || maxX < minimum.x() || minX > maximum.x()
-        || maxZ < minimum.z() || minZ > maximum.z())
+    if (!std::isfinite(minX) || maxX < minimum.x() || minX > maximum.x() || maxZ < minimum.z() || minZ > maximum.z())
         return {};
 
     // Keep the candidate set stable while the camera moves within the same tiles.
@@ -600,8 +626,8 @@ QRectF TerrainGeometry::buildingLabelBounds(const QVariantList& frustum) const
     minZ = std::floor((std::max(minZ, double(minimum.z())) - 1) / tileSize) * tileSize;
     maxZ = std::ceil((std::min(maxZ, double(maximum.z())) + 1) / tileSize) * tileSize;
     const auto& property = m_sceneMapProperty;
-    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0
-        || !std::isfinite(property.centerX) || !std::isfinite(property.centerY))
+    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0 || !std::isfinite(property.centerX)
+        || !std::isfinite(property.centerY))
     {
         qWarning() << "Invalid map transform for building label bounds";
         return {};
@@ -617,15 +643,14 @@ std::optional<QVector3D> TerrainGeometry::surfaceWorldPosition(double latitude, 
 {
     if (!m_mesh)
         return std::nullopt;
-    if (!std::isfinite(latitude) || !std::isfinite(longitude)
-        || std::abs(latitude) >= 85 || std::abs(longitude) > 180)
+    if (!std::isfinite(latitude) || !std::isfinite(longitude) || std::abs(latitude) >= 85 || std::abs(longitude) > 180)
     {
         qWarning() << "Invalid terrain marker coordinates";
         return std::nullopt;
     }
     const auto& property = m_sceneMapProperty;
-    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0
-        || !std::isfinite(property.centerX) || !std::isfinite(property.centerY))
+    if (!std::isfinite(property.mapBuildScale) || property.mapBuildScale <= 0 || !std::isfinite(property.centerX)
+        || !std::isfinite(property.centerY))
     {
         qWarning() << "Invalid map transform for terrain marker position";
         return std::nullopt;
@@ -656,9 +681,9 @@ float TerrainGeometry::terrainRadius() const
     if (!m_mesh && !m_streamingBounds)
         return 0;
     const auto [minimum, maximum] = sceneBounds();
-    return std::hypot(static_cast<double>(maximum.x()) - minimum.x(),
-                      static_cast<double>(maximum.y()) - minimum.y(),
-                      static_cast<double>(maximum.z()) - minimum.z()) / 2;
+    return std::hypot(static_cast<double>(maximum.x()) - minimum.x(), static_cast<double>(maximum.y()) - minimum.y(),
+                      static_cast<double>(maximum.z()) - minimum.z())
+           / 2;
 }
 
 std::pair<QVector3D, QVector3D> TerrainGeometry::sceneBounds() const

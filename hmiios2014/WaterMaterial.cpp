@@ -60,7 +60,7 @@ QSGMaterialShader* WaterMaterial::createShader(QSGRendererInterface::RenderMode)
 {
     return new WaterShader;
 }
-}
+}  // namespace
 
 void applyWaterMaterial(QSGNode* geometry, float time, float pixelRatio)
 {

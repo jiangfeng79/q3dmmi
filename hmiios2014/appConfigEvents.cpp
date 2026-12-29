@@ -3,6 +3,7 @@
 // When config.json changes, review the generated field placeholders below and
 // update hmiios2014.cpp runtime synchronization where needed.
 #include <QDebug>
+
 #include <cmath>
 // </user-code: headers>
 

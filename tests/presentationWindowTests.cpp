@@ -1,5 +1,3 @@
-#include "PresentationWindow.h"
-
 #include <QApplication>
 #include <QEventLoop>
 #include <QQmlComponent>
@@ -9,6 +7,8 @@
 #include <QSurfaceFormat>
 #include <QTimer>
 #include <QWindow>
+
+#include "PresentationWindow.h"
 
 class TestWindow : public PresentationWindow
 {
@@ -38,16 +38,17 @@ int main(int argc, char** argv)
     TestWindow window;
     auto* quick = new QQuickView(&engine, nullptr);
     window.setPresentationView(quick);
-    if (!window.requestPresentationVsync(false) ||
-        quick->requestedFormat().swapInterval() != 0)
+    if (!window.requestPresentationVsync(false) || quick->requestedFormat().swapInterval() != 0)
     {
         return 1;
     }
 
     auto* component = new QQmlComponent(&engine, quick);
-    component->setData("import QtQuick\nimport QtQuick.Controls\n"
-                       "Rectangle { color: 'red'; property alias popupVisible: popup.visible; "
-                       "Popup { id: popup; visible: true } }", QUrl());
+    component->setData(
+        "import QtQuick\nimport QtQuick.Controls\n"
+        "Rectangle { color: 'red'; property alias popupVisible: popup.visible; "
+        "Popup { id: popup; visible: true } }",
+        QUrl());
     QObject* root = component->create();
     if (!root)
     {
@@ -80,18 +81,18 @@ int main(int argc, char** argv)
             return 4;
         }
         processFrames();
-        if (!window.isVisible() || window.geometry() != geometry || !quick->handle() || swaps <= previousSwaps ||
-            quick->requestedFormat().swapInterval() != (enabled ? 1 : 0) ||
-            QSurfaceFormat::defaultFormat().swapInterval() != format.swapInterval() || quick->rootObject() != root ||
-            !root->property("popupVisible").toBool() || root->property("color").value<QColor>() != QColor(Qt::red))
+        if (!window.isVisible() || window.geometry() != geometry || !quick->handle() || swaps <= previousSwaps
+            || quick->requestedFormat().swapInterval() != (enabled ? 1 : 0)
+            || QSurfaceFormat::defaultFormat().swapInterval() != format.swapInterval() || quick->rootObject() != root
+            || !root->property("popupVisible").toBool() || root->property("color").value<QColor>() != QColor(Qt::red))
         {
             return 5;
         }
     }
 
     window.hide();
-    if (!window.requestPresentationVsync(true) || window.isVisible() ||
-        !quick->handle() || quick->requestedFormat().swapInterval() != 1)
+    if (!window.requestPresentationVsync(true) || window.isVisible() || !quick->handle()
+        || quick->requestedFormat().swapInterval() != 1)
     {
         return 6;
     }

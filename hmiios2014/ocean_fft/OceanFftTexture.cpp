@@ -17,17 +17,20 @@
 #include <random>
 #include <vector>
 
-namespace {
+namespace
+{
 constexpr int resolution = 256;
 constexpr int oceanSize = 512;
 constexpr int frameMilliseconds = 40;
-}
+}  // namespace
 
 class OceanFftWorker final : public QThread
 {
 public:
     OceanFftWorker(QOpenGLContext* context, QOffscreenSurface* surface, QThread* owner)
-        : m_context(context), m_surface(surface), m_owner(owner) {}
+        : m_context(context), m_surface(surface), m_owner(owner)
+    {
+    }
 
     void stop()
     {
@@ -106,7 +109,18 @@ private:
             || !load(normal, QStringLiteral(":/ocean_fft/normal.comp.glsl")))
             return;
 
-        enum Texture { Initial, Noise, Height, Dx, Dz, Temp, Output, Displacement, Count };
+        enum Texture
+        {
+            Initial,
+            Noise,
+            Height,
+            Dx,
+            Dz,
+            Temp,
+            Output,
+            Displacement,
+            Count
+        };
         std::array<GLuint, Count> textures{};
         gl->glGenTextures(Count, textures.data());
         std::mt19937 generator(1);
@@ -119,8 +133,8 @@ private:
             gl->glBindTexture(GL_TEXTURE_2D, textures[i]);
             gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, resolution, resolution, 0,
-                             GL_RGBA, GL_FLOAT, i == Noise ? noise.data() : nullptr);
+            gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, resolution, resolution, 0, GL_RGBA, GL_FLOAT,
+                             i == Noise ? noise.data() : nullptr);
         }
 
         initial.bind();
@@ -174,7 +188,8 @@ private:
             normal.bind();
             normal.setUniformValue("u_resolution", resolution);
             for (const auto& binding : {std::pair{0, Height}, std::pair{1, Dx}, std::pair{2, Dz}})
-                gl->glBindImageTexture(binding.first, textures[binding.second], 0, GL_FALSE, 0, GL_READ_ONLY, GL_RGBA32F);
+                gl->glBindImageTexture(binding.first, textures[binding.second], 0, GL_FALSE, 0, GL_READ_ONLY,
+                                       GL_RGBA32F);
             gl->glBindImageTexture(3, textures[Output], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
             gl->glBindImageTexture(4, textures[Displacement], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
             gl->glDispatchCompute(resolution / 16, resolution / 16, 1);
@@ -279,8 +294,7 @@ void OceanFftTexture::initializeWorker()
     m_surface->create();
     m_context = new QOpenGLContext;
     m_context->setFormat(format);
-    if (!m_surface->isValid() || !m_context->create()
-        || m_context->format().majorVersion() < 4
+    if (!m_surface->isValid() || !m_context->create() || m_context->format().majorVersion() < 4
         || (m_context->format().majorVersion() == 4 && m_context->format().minorVersion() < 3))
     {
         reportError(QStringLiteral("Ocean FFT requires an OpenGL 4.3 context"));

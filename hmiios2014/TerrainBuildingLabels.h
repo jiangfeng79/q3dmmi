@@ -1,16 +1,17 @@
 #ifndef TERRAINBUILDINGLABELS_H
 #define TERRAINBUILDINGLABELS_H
 
-#include "layerGeometry.h"
-
 #include <QDebug>
 #include <QRectF>
 #include <QVariantList>
 #include <QVariantMap>
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
 #include <vector>
+
+#include "layerGeometry.h"
 
 class TerrainBuildingLabels
 {
@@ -27,8 +28,8 @@ public:
             const auto& label = m_geometry->labels[i];
             if (label.text.empty())
                 continue;
-            if (!std::isfinite(label.longitude) || !std::isfinite(label.latitude)
-                || std::abs(label.longitude) > 180 || std::abs(label.latitude) >= 85)
+            if (!std::isfinite(label.longitude) || !std::isfinite(label.latitude) || std::abs(label.longitude) > 180
+                || std::abs(label.latitude) >= 85)
             {
                 ++invalid;
                 continue;
@@ -47,7 +48,8 @@ public:
         QVariantList result;
         if (!m_geometry || bounds.isEmpty())
             return result;
-        const auto first = std::lower_bound(m_indices.begin(), m_indices.end(), bounds.left(),
+        const auto first = std::lower_bound(
+            m_indices.begin(), m_indices.end(), bounds.left(),
             [this](size_t index, double longitude) { return m_geometry->labels[index].longitude < longitude; });
         for (auto it = first; it != m_indices.end(); ++it)
         {

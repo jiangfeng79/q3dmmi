@@ -17,8 +17,8 @@ bool finite(const QVector3D& value)
 #ifndef HMIIOS_DISABLE_RANDOM_TERRAIN
 double gridSeed(int x, int y, std::uint32_t seed)
 {
-    std::uint32_t value = seed ^ (static_cast<std::uint32_t>(x) * 0x9e3779b9u)
-        ^ (static_cast<std::uint32_t>(y) * 0x85ebca6bu);
+    std::uint32_t value =
+        seed ^ (static_cast<std::uint32_t>(x) * 0x9e3779b9u) ^ (static_cast<std::uint32_t>(y) * 0x85ebca6bu);
     value = (value ^ (value >> 16)) * 0x7feb352du;
     value = (value ^ (value >> 15)) * 0x846ca68bu;
     value ^= value >> 16;
@@ -37,16 +37,16 @@ double smoothNoise(double x, double y, std::uint32_t seed)
     return std::lerp(lower, upper, v);
 }
 #endif
-}
+}  // namespace
 
 TerrainMesh::TerrainMesh(std::vector<TerrainVertex> vertices, std::vector<std::uint32_t> indices,
                          std::vector<QVector2D> textureCoordinates)
-    : m_vertices(std::move(vertices)), m_indices(std::move(indices)),
+    : m_vertices(std::move(vertices)),
+      m_indices(std::move(indices)),
       m_textureCoordinates(std::move(textureCoordinates))
 {
-    if (m_vertices.empty() || m_vertices.size() > std::numeric_limits<std::uint32_t>::max()
-        || m_indices.empty() || m_indices.size() % 3 != 0
-        || m_indices.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
+    if (m_vertices.empty() || m_vertices.size() > std::numeric_limits<std::uint32_t>::max() || m_indices.empty()
+        || m_indices.size() % 3 != 0 || m_indices.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("Terrain mesh requires vertices and complete indexed triangles");
     if (!m_textureCoordinates.empty() && m_textureCoordinates.size() != m_vertices.size())
         throw std::invalid_argument("Terrain texture coordinates must match the vertex count");
@@ -96,19 +96,16 @@ TerrainMesh::TerrainMesh(std::vector<TerrainVertex> vertices, std::vector<std::u
 }
 
 std::optional<TerrainRayHit> TerrainMesh::intersectRay(const QVector3D& origin, const QVector3D& direction,
-                                                     double maximumDistance, bool doubleSided) const
+                                                       double maximumDistance, bool doubleSided) const
 {
     const double length = std::hypot(double(direction.x()), double(direction.y()), double(direction.z()));
-    if (!finite(origin) || !finite(direction) || length == 0
-        || !std::isfinite(maximumDistance) || maximumDistance <= 0)
+    if (!finite(origin) || !finite(direction) || length == 0 || !std::isfinite(maximumDistance) || maximumDistance <= 0)
         throw std::invalid_argument("Terrain picking requires a finite ray, nonzero direction and positive distance");
     using Vector = std::array<double, 3>;
     const Vector ray{direction.x() / length, direction.y() / length, direction.z() / length};
-    const auto dot = [](const Vector& a, const Vector& b) {
-        return a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
-    };
+    const auto dot = [](const Vector& a, const Vector& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
     const auto cross = [](const Vector& a, const Vector& b) -> Vector {
-        return {a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
+        return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
     };
     double enter = 0, exit = maximumDistance;
     for (int axis = 0; axis < 3; ++axis)
@@ -133,16 +130,16 @@ std::optional<TerrainRayHit> TerrainMesh::intersectRay(const QVector3D& origin, 
     for (size_t i = 0; i < m_indices.size(); i += 3)
     {
         const auto& a = m_vertices[m_indices[i]].position;
-        const auto& b = m_vertices[m_indices[i+1]].position;
-        const auto& c = m_vertices[m_indices[i+2]].position;
-        const Vector ab{double(b.x())-a.x(), double(b.y())-a.y(), double(b.z())-a.z()};
-        const Vector ac{double(c.x())-a.x(), double(c.y())-a.y(), double(c.z())-a.z()};
+        const auto& b = m_vertices[m_indices[i + 1]].position;
+        const auto& c = m_vertices[m_indices[i + 2]].position;
+        const Vector ab{double(b.x()) - a.x(), double(b.y()) - a.y(), double(b.z()) - a.z()};
+        const Vector ac{double(c.x()) - a.x(), double(c.y()) - a.y(), double(c.z()) - a.z()};
         const Vector p = cross(ray, ac);
         const double determinant = dot(ab, p);
         const double threshold = 1e-12 * std::sqrt(dot(ab, ab) * dot(ac, ac));
         if (doubleSided ? std::abs(determinant) <= threshold : determinant <= threshold)
             continue;
-        const Vector offset{double(origin.x())-a.x(), double(origin.y())-a.y(), double(origin.z())-a.z()};
+        const Vector offset{double(origin.x()) - a.x(), double(origin.y()) - a.y(), double(origin.z()) - a.z()};
         const double u = dot(offset, p) / determinant;
         if (u < -1e-8 || u > 1 + 1e-8)
             continue;
@@ -154,10 +151,9 @@ std::optional<TerrainRayHit> TerrainMesh::intersectRay(const QVector3D& origin, 
         if (distance < 0 || distance > nearest)
             continue;
         nearest = distance;
-        result = TerrainRayHit{
-            QVector3D(double(origin.x()) + ray[0]*distance, double(origin.y()) + ray[1]*distance,
-                      double(origin.z()) + ray[2]*distance),
-            distance, static_cast<std::uint32_t>(i / 3)};
+        result = TerrainRayHit{QVector3D(double(origin.x()) + ray[0] * distance, double(origin.y()) + ray[1] * distance,
+                                         double(origin.z()) + ray[2] * distance),
+                               distance, static_cast<std::uint32_t>(i / 3)};
     }
     return result;
 }
@@ -166,11 +162,9 @@ SyntheticTerrain::SyntheticTerrain(TerrainParameters parameters) : m_parameters(
 {
     const QRectF& bounds = m_parameters.mapBounds;
     const double floatLimit = std::numeric_limits<float>::max();
-    if (!std::isfinite(bounds.left()) || !std::isfinite(bounds.right())
-        || !std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom())
-        || !std::isfinite(bounds.width()) || !std::isfinite(bounds.height())
-        || bounds.width() <= 0 || bounds.height() <= 0
-        || bounds.width() > floatLimit || bounds.height() > floatLimit
+    if (!std::isfinite(bounds.left()) || !std::isfinite(bounds.right()) || !std::isfinite(bounds.top())
+        || !std::isfinite(bounds.bottom()) || !std::isfinite(bounds.width()) || !std::isfinite(bounds.height())
+        || bounds.width() <= 0 || bounds.height() <= 0 || bounds.width() > floatLimit || bounds.height() > floatLimit
         || std::abs(bounds.left()) > floatLimit || std::abs(bounds.right()) > floatLimit
         || std::abs(bounds.top()) > floatLimit || std::abs(bounds.bottom()) > floatLimit
         || static_cast<float>(bounds.left()) >= static_cast<float>(bounds.right())
@@ -186,7 +180,7 @@ SyntheticTerrain::SyntheticTerrain(TerrainParameters parameters) : m_parameters(
         const float extent = static_cast<float>(std::max(std::abs(first), std::abs(last)));
         const float next = std::nextafter(extent, std::numeric_limits<float>::infinity());
         return std::isfinite(next) ? static_cast<double>(next) - extent
-                                  : static_cast<double>(extent) - std::nextafter(extent, 0.0f);
+                                   : static_cast<double>(extent) - std::nextafter(extent, 0.0f);
     };
     // Midpoint ties can collapse two samples even when spacing equals one float step.
     if (bounds.width() / (m_parameters.columns - 1) <= minimumSpacing(bounds.left(), bounds.right())
@@ -212,16 +206,16 @@ float SyntheticTerrain::elevationAt(double mapX, double mapY) const
     const double y = (mapY - bounds.top()) / bounds.height();
     const std::uint32_t seed = m_parameters.seed;
     const double noise = 0.6 * smoothNoise(x * 3.0, y * 3.0, seed)
-        + 0.25 * smoothNoise(x * 7.0, y * 7.0, seed ^ 0x9e3779b9u)
-        + 0.15 * smoothNoise(x * 15.0, y * 15.0, seed ^ 0x85ebca6bu);
+                         + 0.25 * smoothNoise(x * 7.0, y * 7.0, seed ^ 0x9e3779b9u)
+                         + 0.15 * smoothNoise(x * 15.0, y * 15.0, seed ^ 0x85ebca6bu);
     const auto hill = [=](int site, double centerX, double centerY, double radius) {
         const double dx = (x - centerX - (gridSeed(site, 0, seed) - 0.5) * 0.16) / radius;
         const double dy = (y - centerY - (gridSeed(site, 1, seed) - 0.5) * 0.16) / radius;
         return std::exp(-(dx * dx + dy * dy));
     };
-    const double hills = 1.0 - (1.0 - hill(1, 0.25, 0.35, 0.18))
-        * (1.0 - 0.9 * hill(2, 0.65, 0.60, 0.22))
-        * (1.0 - 0.75 * hill(3, 0.45, 0.80, 0.15));
+    const double hills = 1.0
+                         - (1.0 - hill(1, 0.25, 0.35, 0.18)) * (1.0 - 0.9 * hill(2, 0.65, 0.60, 0.22))
+                               * (1.0 - 0.75 * hill(3, 0.45, 0.80, 0.15));
     return static_cast<float>(m_parameters.maximumElevationMetres * std::clamp(0.15 * noise + 0.85 * hills, 0.0, 1.0));
 #endif
 }
@@ -238,10 +232,12 @@ QVector3D SyntheticTerrain::gridWorldPosition(int column, int row) const
     if (column < 0 || column >= m_parameters.columns || row < 0 || row >= m_parameters.rows)
         throw std::out_of_range("Terrain grid sample is outside the grid dimensions");
     const QRectF& bounds = m_parameters.mapBounds;
-    const double x = column == m_parameters.columns - 1 ? bounds.right()
-        : bounds.left() + bounds.width() * (static_cast<double>(column) / (m_parameters.columns - 1));
-    const double y = row == m_parameters.rows - 1 ? bounds.bottom()
-        : bounds.top() + bounds.height() * (static_cast<double>(row) / (m_parameters.rows - 1));
+    const double x = column == m_parameters.columns - 1
+                         ? bounds.right()
+                         : bounds.left() + bounds.width() * (static_cast<double>(column) / (m_parameters.columns - 1));
+    const double y = row == m_parameters.rows - 1
+                         ? bounds.bottom()
+                         : bounds.top() + bounds.height() * (static_cast<double>(row) / (m_parameters.rows - 1));
     return worldPositionAt(x, y);
 }
 
@@ -256,9 +252,7 @@ TerrainMesh SyntheticTerrain::generateMesh() const
 {
     const int columns = m_parameters.columns;
     const int rows = m_parameters.rows;
-    const auto offset = [columns](int column, int row) {
-        return static_cast<size_t>(row) * columns + column;
-    };
+    const auto offset = [columns](int column, int row) { return static_cast<size_t>(row) * columns + column; };
     std::vector<TerrainVertex> vertices(static_cast<size_t>(columns) * rows);
     std::vector<QVector2D> uv(vertices.size());
     for (int row = 0; row < rows; ++row)
@@ -266,8 +260,7 @@ TerrainMesh SyntheticTerrain::generateMesh() const
         {
             const size_t index = offset(column, row);
             vertices[index].position = gridWorldPosition(column, row);
-            uv[index] = QVector2D(static_cast<float>(column) / (columns - 1),
-                                 static_cast<float>(row) / (rows - 1));
+            uv[index] = QVector2D(static_cast<float>(column) / (columns - 1), static_cast<float>(row) / (rows - 1));
         }
     for (int row = 0; row < rows; ++row)
         for (int column = 0; column < columns; ++column)

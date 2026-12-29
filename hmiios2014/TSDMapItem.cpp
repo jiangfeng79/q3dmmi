@@ -4,14 +4,13 @@
 #include <QHoverEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QSGNode>
 #include <QQuickWindow>
+#include <QSGNode>
 #include <QWheelEvent>
 
 #include "TSDWindow.h"
 
-TSDMapItem::TSDMapItem(QQuickItem* parent)
-    : QQuickItem(parent)
+TSDMapItem::TSDMapItem(QQuickItem* parent) : QQuickItem(parent)
 {
     setFlag(ItemHasContents, true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
@@ -57,8 +56,8 @@ void TSDMapItem::hoverMoveEvent(QHoverEvent* event)
 {
     if (m_renderer)
     {
-        QMouseEvent mouseEvent(QEvent::MouseMove, event->position(), event->position(), Qt::NoButton,
-                               Qt::NoButton, event->modifiers());
+        QMouseEvent mouseEvent(QEvent::MouseMove, event->position(), event->position(), Qt::NoButton, Qt::NoButton,
+                               event->modifiers());
         QCoreApplication::sendEvent(m_renderer, &mouseEvent);
     }
     event->accept();

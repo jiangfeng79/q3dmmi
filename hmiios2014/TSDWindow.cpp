@@ -1,21 +1,20 @@
 #include "TSDWindow.h"
 
-#include <QtMath>
-
 #include <QColor>
 #include <QFontMetricsF>
 #include <QPointF>
 #include <QQuickWindow>
 #include <QSGSimpleRectNode>
 #include <QVector>
+#include <QtMath>
 
 #include <cmath>
 
+#include "EblMeasurement.h"
+#include "SceneGraphMapRenderer.h"
 #include "geoTransform.h"
 #include "landUseColors.h"
-#include "EblMeasurement.h"
 #include "mrt.h"
-#include "SceneGraphMapRenderer.h"
 
 static const std::uint64_t& mapDisplayMask(const std::shared_ptr<MapViewModel>& viewModel)
 {
@@ -25,7 +24,7 @@ static const std::uint64_t& mapDisplayMask(const std::shared_ptr<MapViewModel>& 
 
 TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flightTrackingService,
                      std::shared_ptr<MapViewModel> mapViewModel)
-      : m_mapViewModel(mapViewModel),
+    : m_mapViewModel(mapViewModel),
       m_displayMask(mapDisplayMask(mapViewModel)),
       m_sgCoastal("./sgMap/singapore", COASTAL, COASTAL_TEXT, new ShapefileLayerParser("./sgMap/singapore"),
                   m_displayMask, *this),
@@ -76,24 +75,26 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
 
     m_baseLayers = {&m_sgCoastal, &m_sgManMade};
     // Land-use fills come first so that they do not cover amenity and place points.
-    m_staticLayers = {&m_sgLandUsages, &m_sgMRT,       &m_sgAmenities, &m_sgPlaces,  &m_sgBuilding,
-                      &m_sgMainRoads, &m_sgMotorWays, &m_sgMinorRoads, &m_sgAirWays, &m_sgWaterArea};
+    m_staticLayers = {&m_sgLandUsages, &m_sgMRT,       &m_sgAmenities,  &m_sgPlaces,  &m_sgBuilding,
+                      &m_sgMainRoads,  &m_sgMotorWays, &m_sgMinorRoads, &m_sgAirWays, &m_sgWaterArea};
     m_liveLayers = {&m_sgFlightTrails, &m_sgFlightMarkers, &m_sgBusRouteLines, &m_sgBusRouteLines2,
                     &m_sgBusStops,     &m_sgBusStops2,     &m_sgBusVehicles,   &m_sgBusWindshields};
     m_busRouteLayers = {&m_sgBusRouteLines, &m_sgBusRouteLines2, &m_sgBusStops,
                         &m_sgBusStops2};  // order is important for rendering
     m_busArrivalTimeLayers = {&m_sgBusVehicles, &m_sgBusWindshields};
 
-    connect(&m_sgLandUsages, &MapLayer::geometryPublished, this, &TSDWindow::landUseTypesChanged,
-            Qt::QueuedConnection);
+    connect(&m_sgLandUsages, &MapLayer::geometryPublished, this, &TSDWindow::landUseTypesChanged, Qt::QueuedConnection);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     for (MapLayer* layer : {&m_sgMainRoads, &m_sgMinorRoads, &m_sgMotorWays, &m_sgMRT, &m_sgAirWays})
         connect(layer, &MapLayer::geometryPublished, this, &TSDWindow::terrainRoadSourcesChanged, Qt::QueuedConnection);
-    connect(&m_sgBuilding, &MapLayer::geometryPublished, this, [this] {
-        m_terrainBuildingLabels.reset(m_sgBuilding.geometry());
-        ++m_terrainBuildingLabelsRevision;
-        emit terrainBuildingLabelsChanged();
-    }, Qt::QueuedConnection);
+    connect(
+        &m_sgBuilding, &MapLayer::geometryPublished, this,
+        [this] {
+            m_terrainBuildingLabels.reset(m_sgBuilding.geometry());
+            ++m_terrainBuildingLabelsRevision;
+            emit terrainBuildingLabelsChanged();
+        },
+        Qt::QueuedConnection);
 #endif
     // Build the road network once so the bus route line parsers can route
     // between consecutive stops along real roads instead of straight lines.
@@ -120,9 +121,8 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
     });
     connect(m_flightTrackingService, &FlightTrackingService::trackingTableChanged, this,
             &TSDWindow::updateFlightLayers);
-    connect(m_mapViewModel.get(), &MapViewModel::mapOperationModeChanged, this, [this] {
-        setMapOpMask(m_mapViewModel->mapOperationMode() == static_cast<int>(EBL) ? EBL : PAN);
-    });
+    connect(m_mapViewModel.get(), &MapViewModel::mapOperationModeChanged, this,
+            [this] { setMapOpMask(m_mapViewModel->mapOperationMode() == static_cast<int>(EBL) ? EBL : PAN); });
 
     // bool bOK = connect(&(G_P_MAINWINDOW->UIQueue), SIGNAL(signal_send_msg()), this, SLOT(slot_process_msg()));
     // assert(bOK);
@@ -154,8 +154,9 @@ TerrainContours TSDWindow::terrainContours() const
 
 TerrainRoadSources TSDWindow::terrainRoadSources() const
 {
-    return {m_sgMainRoads.geometry(), m_sgMinorRoads.geometry(), m_sgMotorWays.geometry(), m_sgMRT.geometry(),
-            m_terrainBusRoutes, m_roadGraph, m_sgAirWays.geometry()};
+    return {m_sgMainRoads.geometry(), m_sgMinorRoads.geometry(), m_sgMotorWays.geometry(),
+            m_sgMRT.geometry(),       m_terrainBusRoutes,        m_roadGraph,
+            m_sgAirWays.geometry()};
 }
 
 QVariantList TSDWindow::terrainBuildingLabels(const QRectF& bounds) const
@@ -201,8 +202,8 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
     {
         effectiveScale *= qAbs(qSin(now * 0.1));
     }
-    const qreal rotationDegrees = qRadiansToDegrees(m_dRotationAngle)
-                                  + (m_mapViewModel->autoSwing() ? qSin(now) * 10.0 : 0.0);
+    const qreal rotationDegrees =
+        qRadiansToDegrees(m_dRotationAngle) + (m_mapViewModel->autoSwing() ? qSin(now) * 10.0 : 0.0);
 
     QMatrix4x4 mapMatrix;
     mapMatrix.translate(size.width() / 2.0 + m_fMapCenterDeltaX * m_fScaleFactor,
@@ -210,8 +211,9 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
     mapMatrix.scale(effectiveScale, -effectiveScale, 1.0);
     mapMatrix.rotate(rotationDegrees, 0.0, 0.0, 1.0);
 
-    QSGNode* root = SceneGraphMapRenderer::update(oldNode, layers, &m_sgWaterArea, size, mapMatrix, effectiveScale,
-                                                 m_mapViewModel->shaderToys(), quickWindow->effectiveDevicePixelRatio());
+    QSGNode* root =
+        SceneGraphMapRenderer::update(oldNode, layers, &m_sgWaterArea, size, mapMatrix, effectiveScale,
+                                      m_mapViewModel->shaderToys(), quickWindow->effectiveDevicePixelRatio());
     QSGNode* overlay = SceneGraphMapRenderer::overlayNode(root);
     SceneGraphMapRenderer::beginOverlay(overlay);
     SceneGraphMapRenderer::addRect(overlay, QRectF(0, 0, 300, 80), QColor(5, 12, 25, 180));
@@ -238,7 +240,7 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
             SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, labelFont, labelColor);
         },
         [overlay, quickWindow, labelFont, labelColor, rotationDegrees](const QPointF& point, const QString& text,
-                                                                      qreal angle, bool followsMapRotation) {
+                                                                       qreal angle, bool followsMapRotation) {
             SceneGraphMapRenderer::addText(overlay, quickWindow, point, text, labelFont, labelColor,
                                            followsMapRotation ? angle - rotationDegrees : angle,
                                            SceneGraphMapRenderer::TextAnchor::AboveCenter);
@@ -281,7 +283,8 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
             {
                 points.append(mapPointToScreen(mrt[i * 2], mrt[i * 2 + 1]));
             }
-            SceneGraphMapRenderer::addPoints(overlay, points, SceneGraphMapRenderer::layerColor(group.colorIndex), 12.0);
+            SceneGraphMapRenderer::addPoints(overlay, points, SceneGraphMapRenderer::layerColor(group.colorIndex),
+                                             12.0);
         }
     }
 
@@ -297,12 +300,12 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
     auto rotateCompassPoint = [compassCenter, rotationDegrees](const QPointF& point) {
         const qreal radians = qDegreesToRadians(-rotationDegrees);
         const QPointF relative = point - compassCenter;
-        return compassCenter + QPointF(relative.x() * qCos(radians) - relative.y() * qSin(radians),
-                                       relative.x() * qSin(radians) + relative.y() * qCos(radians));
+        return compassCenter
+               + QPointF(relative.x() * qCos(radians) - relative.y() * qSin(radians),
+                         relative.x() * qSin(radians) + relative.y() * qCos(radians));
     };
-    QVector<QPointF> compassArrow = {
-        compassCenter + QPointF(0, -compassRadius + 8), compassCenter + QPointF(-6, 8),
-        compassCenter + QPointF(0, 4), compassCenter + QPointF(6, 8)};
+    QVector<QPointF> compassArrow = {compassCenter + QPointF(0, -compassRadius + 8), compassCenter + QPointF(-6, 8),
+                                     compassCenter + QPointF(0, 4), compassCenter + QPointF(6, 8)};
     for (QPointF& point : compassArrow)
         point = rotateCompassPoint(point);
     SceneGraphMapRenderer::addPolygon(overlay, compassArrow, QColor(235, 75, 75, 230));
@@ -312,29 +315,28 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
                                    QStringLiteral("S"), labelFont, QColor(255, 255, 255, 230));
     QFont headingFont(QStringLiteral("Tahoma"));
     headingFont.setPixelSize(10);
-    SceneGraphMapRenderer::addText(
-        overlay, quickWindow, compassCenter + QPointF(0, compassRadius + 16),
-        QStringLiteral("%1°").arg(std::fmod(rotationDegrees + 360.0, 360.0), 0, 'f', 0), headingFont,
-        QColor(255, 255, 255, 230));
+    SceneGraphMapRenderer::addText(overlay, quickWindow, compassCenter + QPointF(0, compassRadius + 16),
+                                   QStringLiteral("%1°").arg(std::fmod(rotationDegrees + 360.0, 360.0), 0, 'f', 0),
+                                   headingFont, QColor(255, 255, 255, 230));
 
     QFont hudFont(QStringLiteral("Courier New"));
     hudFont.setPixelSize(16);
     hudFont.setBold(true);
     auto addHudText = [overlay, quickWindow, &hudFont](int x, int y, const QString& text) {
-        SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, hudFont,
-                                       QColor(255, 255, 255, 127));
+        SceneGraphMapRenderer::addText(overlay, quickWindow, QPointF(x, y), text, hudFont, QColor(255, 255, 255, 127));
     };
 
     const QMatrix4x4 inverseMap = mapMatrix.inverted();
     const QVector3D cursorMap = inverseMap.map(QVector3D(m_iMousePosX, m_iMousePosY, 0.0f));
     const qreal mapLongitude = property.centerX + cursorMap.x() / property.mapBuildScale;
     const qreal mapLatitude = WGS84WEBMERCATOR_TO_WGS84(property.centerY + cursorMap.y() / property.mapBuildScale);
-    addHudText(10, 18, QString("Coord: [%1,%2]").arg(mapLongitude, 6, 'f', 6, QChar('0'))
-                                                 .arg(mapLatitude, 6, 'f', 6, QChar('0')));
+    addHudText(
+        10, 18,
+        QString("Coord: [%1,%2]").arg(mapLongitude, 6, 'f', 6, QChar('0')).arg(mapLatitude, 6, 'f', 6, QChar('0')));
     addHudText(10, 36, QString("Scale: [%1]").arg(effectiveScale, 6, 'f', 6, QChar('0')));
     addHudText(10, 54, QStringLiteral("1 NM:"));
-    SceneGraphMapRenderer::addPolyline(
-        overlay, {QPointF(84, 54), QPointF(84 + 1852 * effectiveScale, 54)}, QColor(255, 255, 255, 127), 1.0);
+    SceneGraphMapRenderer::addPolyline(overlay, {QPointF(84, 54), QPointF(84 + 1852 * effectiveScale, 54)},
+                                       QColor(255, 255, 255, 127), 1.0);
     addHudText(10, 72, QString("Refresh Rate: %1").arg(m_fps, 4, 10, QChar(' ')));
 
     if ((m_displayMask & MRT_POINT_TEXT) && effectiveScale > 0.5)
@@ -345,9 +347,8 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
             const QPointF point = mapPointToScreen(mrt[i * 2], mrt[i * 2 + 1]);
             if (QRectF(QPointF(0, 0), size).contains(point))
             {
-                SceneGraphMapRenderer::addText(overlay, quickWindow, point,
-                                               QString::fromLatin1(mrt_name[i]), labelFont, labelColor, 0.0,
-                                               SceneGraphMapRenderer::TextAnchor::AboveCenter);
+                SceneGraphMapRenderer::addText(overlay, quickWindow, point, QString::fromLatin1(mrt_name[i]), labelFont,
+                                               labelColor, 0.0, SceneGraphMapRenderer::TextAnchor::AboveCenter);
             }
         }
     }
@@ -396,15 +397,16 @@ QSGNode* TSDWindow::updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuic
         {
             SceneGraphMapRenderer::addPolyline(overlay, {center, QPointF(m_iMousePosX, m_iMousePosY)},
                                                SceneGraphMapRenderer::layerColor(3), 1.0);
-            const qreal angle = std::atan2(qreal(m_iMousePosY - m_iMouseInitY),
-                                           qreal(m_iMousePosX - m_iMouseInitX)) * 180.0
-                                / 3.14159265358979323846 + 90.0;
-            const auto distance = eblDistanceMetres(mapMatrix, property, center,
-                                                     center + QPointF(m_iMouseDeltaX, m_iMouseDeltaY));
-            addHudText(m_iMousePosX + 15, m_iMousePosY + 20,
-                       QString("Angle: %1, Dist: %2").arg(angle, 5, 'f', 1, QChar('0'))
-                           .arg(distance ? QString::number(*distance, 'f', 1) + QStringLiteral(" m")
-                                         : QStringLiteral("--")));
+            const qreal angle = std::atan2(qreal(m_iMousePosY - m_iMouseInitY), qreal(m_iMousePosX - m_iMouseInitX))
+                                    * 180.0 / 3.14159265358979323846
+                                + 90.0;
+            const auto distance =
+                eblDistanceMetres(mapMatrix, property, center, center + QPointF(m_iMouseDeltaX, m_iMouseDeltaY));
+            addHudText(
+                m_iMousePosX + 15, m_iMousePosY + 20,
+                QString("Angle: %1, Dist: %2")
+                    .arg(angle, 5, 'f', 1, QChar('0'))
+                    .arg(distance ? QString::number(*distance, 'f', 1) + QStringLiteral(" m") : QStringLiteral("--")));
         }
     }
 

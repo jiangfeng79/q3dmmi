@@ -223,8 +223,8 @@ void LiveMapLayer::drawText(const MapLayerRenderContext& context) const
             const QString callsign = separator >= 0 ? full.left(separator) : full;
             const QString altitude = separator >= 0 ? full.mid(separator + 1) : QString();
             // Center the text block's ascent-to-descent bounds on the aircraft.
-            const int flightTop = qRound(point.y() + (context.textAscent - context.textDescent
-                                                      - (altitude.isEmpty() ? 0 : lineHeight)) / 2.0);
+            const int flightTop = qRound(
+                point.y() + (context.textAscent - context.textDescent - (altitude.isEmpty() ? 0 : lineHeight)) / 2.0);
 
             context.renderText(left, flightTop, callsign);
             if (!altitude.isEmpty())

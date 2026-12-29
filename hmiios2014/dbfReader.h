@@ -32,7 +32,7 @@ public:
     int read(const char* filename);
     int readLayer(const char* filename, const char* layername);
 
-inline DBFEntity* getEntity() { return entity; };
+    inline DBFEntity* getEntity() { return entity; };
     inline unsigned int getNumberOfRecords() { return numberOfEntity; }
 
     // See ShpReader::mutex() — serializes access to the raw `entity` buffer

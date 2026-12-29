@@ -14,9 +14,7 @@ Item {
         const azimuth = yaw * Math.PI / 180
         const elevation = pitch * Math.PI / 180
         const depth = Math.sin(azimuth) * x + Math.cos(azimuth) * z
-        return Qt.vector3d(Math.cos(azimuth) * x - Math.sin(azimuth) * z,
-                           Math.cos(elevation) * y - Math.sin(elevation) * depth,
-                           Math.sin(elevation) * y + Math.cos(elevation) * depth)
+        return Qt.vector3d(Math.cos(azimuth) * x - Math.sin(azimuth) * z, Math.cos(elevation) * y - Math.sin(elevation) * depth, Math.sin(elevation) * y + Math.cos(elevation) * depth)
     }
 
     Canvas {
@@ -60,16 +58,14 @@ Item {
                 ctx.lineWidth = 1
                 for (const latitude of [-60, -30, 0, 30, 60]) {
                     const angle = latitude * Math.PI / 180
-                    curve(function(t) {
-                        return compass.projectDirection(Math.cos(angle) * Math.sin(t),
-                            Math.sin(angle), Math.cos(angle) * Math.cos(t))
+                    curve(function (t) {
+                        return compass.projectDirection(Math.cos(angle) * Math.sin(t), Math.sin(angle), Math.cos(angle) * Math.cos(t))
                     }, front)
                 }
                 for (let longitude = 0; longitude < 180; longitude += 30) {
                     const angle = longitude * Math.PI / 180
-                    curve(function(t) {
-                        return compass.projectDirection(Math.cos(angle) * Math.cos(t),
-                            Math.sin(t), Math.sin(angle) * Math.cos(t))
+                    curve(function (t) {
+                        return compass.projectDirection(Math.cos(angle) * Math.cos(t), Math.sin(t), Math.sin(angle) * Math.cos(t))
                     }, front)
                 }
             }
@@ -98,10 +94,26 @@ Item {
 
     Repeater {
         model: [
-            { text: "N", x: 0, z: -1 },
-            { text: "E", x: 1, z: 0 },
-            { text: "S", x: 0, z: 1 },
-            { text: "W", x: -1, z: 0 }
+            {
+                text: "N",
+                x: 0,
+                z: -1
+            },
+            {
+                text: "E",
+                x: 1,
+                z: 0
+            },
+            {
+                text: "S",
+                x: 0,
+                z: 1
+            },
+            {
+                text: "W",
+                x: -1,
+                z: 0
+            }
         ]
         delegate: Text {
             required property var modelData

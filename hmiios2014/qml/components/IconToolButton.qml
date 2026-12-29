@@ -19,8 +19,7 @@ Basic.ToolButton {
     Accessible.name: tip
 
     background: Rectangle {
-        color: control.checked ? control.theme.highlightColor
-                               : control.hovered ? control.theme.controlColor : "transparent"
+        color: control.checked ? control.theme.highlightColor : control.hovered ? control.theme.controlColor : "transparent"
         radius: 4
     }
 }

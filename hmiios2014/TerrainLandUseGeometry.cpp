@@ -1,28 +1,28 @@
 #include "TerrainLandUseGeometry.h"
 
-#include "CoastalTerrain.h"
-#include "TerrainGeometry.h"
-#include "TerrainRoads.h"
-#include "geoTransform.h"
-#include "landUseColors.h"
-#include "polygonTessellator.h"
-
 #include <QColor>
-#include <QDir>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QtConcurrent/QtConcurrentRun>
-#include <shapefil.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numeric>
 #include <set>
+#include <shapefil.h>
 #include <stdexcept>
 #include <vector>
+
+#include "CoastalTerrain.h"
+#include "TerrainGeometry.h"
+#include "TerrainRoads.h"
+#include "geoTransform.h"
+#include "landUseColors.h"
+#include "polygonTessellator.h"
 
 namespace
 {
@@ -59,8 +59,7 @@ TerrainLandUseResult generateLandUse(const CoastalTerrainMeshes& terrain, const 
     if (!terrain.land)
         throw std::invalid_argument("Land-use polygons require a published land mesh");
 
-    const QString fileBase = QDir::current().absoluteFilePath(
-        QStringLiteral("sgMap/singapore.osm-landusages"));
+    const QString fileBase = QDir::current().absoluteFilePath(QStringLiteral("sgMap/singapore.osm-landusages"));
     const QString shapeFile = fileBase + QStringLiteral(".shp");
     const QString tableFile = fileBase + QStringLiteral(".dbf");
     if (!QFileInfo::exists(shapeFile) || !QFileInfo::exists(tableFile))
@@ -73,11 +72,13 @@ TerrainLandUseResult generateLandUse(const CoastalTerrainMeshes& terrain, const 
     handles.shape = SHPOpen(shapePath.constData(), "rb");
     if (!handles.shape)
         throw std::runtime_error(QStringLiteral("Unable to open land-use shapefile: %1")
-                                     .arg(QString::fromLocal8Bit(shapePath)).toStdString());
+                                     .arg(QString::fromLocal8Bit(shapePath))
+                                     .toStdString());
     handles.table = DBFOpen(tablePath.constData(), "rb");
     if (!handles.table)
         throw std::runtime_error(QStringLiteral("Unable to open land-use attributes: %1")
-                                     .arg(QString::fromLocal8Bit(tablePath)).toStdString());
+                                     .arg(QString::fromLocal8Bit(tablePath))
+                                     .toStdString());
 
     int shapeCount = 0;
     int shapeType = 0;
@@ -165,8 +166,7 @@ TerrainLandUseResult generateLandUse(const CoastalTerrainMeshes& terrain, const 
             int end = part + 1 < shape->nParts ? shape->panPartStart[part + 1] : shape->nVertices;
             if (start < 0 || end > shape->nVertices || end < start)
                 throw std::invalid_argument("Land-use polygon contains invalid ring bounds");
-            if (end - start > 1
-                && shape->padfX[start] == shape->padfX[end - 1]
+            if (end - start > 1 && shape->padfX[start] == shape->padfX[end - 1]
                 && shape->padfY[start] == shape->padfY[end - 1])
                 --end;
             if (end - start >= 3)
@@ -186,10 +186,9 @@ TerrainLandUseResult generateLandUse(const CoastalTerrainMeshes& terrain, const 
                 result.cancelled = true;
                 return result;
             }
-            const std::array<QVector3D, 3> sourceTriangle{
-                QVector3D(triangles[i].x, 0, -triangles[i].y),
-                QVector3D(triangles[i + 1].x, 0, -triangles[i + 1].y),
-                QVector3D(triangles[i + 2].x, 0, -triangles[i + 2].y)};
+            const std::array<QVector3D, 3> sourceTriangle{QVector3D(triangles[i].x, 0, -triangles[i].y),
+                                                          QVector3D(triangles[i + 1].x, 0, -triangles[i + 1].y),
+                                                          QVector3D(triangles[i + 2].x, 0, -triangles[i + 2].y)};
             const auto clipped = clipTriangleToTerrainLand(*surfaceIndex, sourceTriangle, cancelled);
             if (cancelled && cancelled->load())
             {
@@ -201,8 +200,8 @@ TerrainLandUseResult generateLandUse(const CoastalTerrainMeshes& terrain, const 
                 for (const QVector3D& vertex : triangle)
                 {
                     const QVector3D position = vertex + QVector3D(0, landUseSurfaceOffset, 0);
-                    const float packed[]{position.x(), position.y(), position.z(), 0.0f, 1.0f, 0.0f,
-                                         color.x(), color.y(), color.z(), color.w()};
+                    const float packed[]{position.x(), position.y(), position.z(), 0.0f,      1.0f,
+                                         0.0f,         color.x(),    color.y(),    color.z(), color.w()};
                     packedVertices.insert(packedVertices.end(), std::begin(packed), std::end(packed));
                     for (int axis = 0; axis < 3; ++axis)
                     {
@@ -240,18 +239,17 @@ TerrainLandUseResult generateLandUse(const CoastalTerrainMeshes& terrain, const 
     {
         if (it.value().size() > static_cast<std::size_t>(std::numeric_limits<qsizetype>::max()) / sizeof(quint32))
             throw std::length_error("Land-use index buffer exceeds the supported size");
-        result.typeIndices.insert(it.key(),
-                                  QByteArray(reinterpret_cast<const char*>(it.value().data()),
-                                             static_cast<qsizetype>(it.value().size() * sizeof(quint32))));
+        result.typeIndices.insert(it.key(), QByteArray(reinterpret_cast<const char*>(it.value().data()),
+                                                       static_cast<qsizetype>(it.value().size() * sizeof(quint32))));
     }
     for (const QString& category : renderedCategories)
-        result.typeLegend.append(QVariantMap{{QStringLiteral("type"), category},
-                                             {QStringLiteral("color"), QColor::fromRgbF(
-                                                  colors.value(category).x(), colors.value(category).y(),
-                                                  colors.value(category).z())}});
+        result.typeLegend.append(QVariantMap{
+            {QStringLiteral("type"), category},
+            {QStringLiteral("color"),
+             QColor::fromRgbF(colors.value(category).x(), colors.value(category).y(), colors.value(category).z())}});
     return result;
 }
-}
+}  // namespace
 
 TerrainLandUseGeometry::TerrainLandUseGeometry(QQuick3DObject* parent) : QQuick3DGeometry(parent)
 {
@@ -424,10 +422,22 @@ void TerrainLandUseGeometry::startGeneration()
         {
             result = generateLandUse(terrain, mapProperty, cancelled.get());
         }
-        catch (const std::invalid_argument& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::length_error& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::runtime_error& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::bad_alloc& error) { result.error = QString::fromUtf8(error.what()); }
+        catch (const std::invalid_argument& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
+        catch (const std::length_error& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
+        catch (const std::runtime_error& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
+        catch (const std::bad_alloc& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
         return result;
     }));
 }

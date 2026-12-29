@@ -1,5 +1,4 @@
 #include "TerrainRoadGeometry.h"
-#include "busLayerParser.h"
 
 #include <QDebug>
 #include <QtConcurrent/QtConcurrentRun>
@@ -8,17 +7,19 @@
 #include <new>
 #include <stdexcept>
 
+#include "busLayerParser.h"
+
 namespace
 {
 std::shared_ptr<const LayerGeometry> layerSource(const TerrainRoadSources& sources, int type)
 {
     switch (type)
     {
-    case 0: return sources.mainRoads;
-    case 1: return sources.minorRoads;
-    case 2: return sources.motorWays;
-    case 3: return sources.railways;
-    case 6: return sources.airWays;
+        case 0: return sources.mainRoads;
+        case 1: return sources.minorRoads;
+        case 2: return sources.motorWays;
+        case 3: return sources.railways;
+        case 6: return sources.airWays;
     }
     return {};
 }
@@ -27,7 +28,7 @@ bool isBusRoute(int type)
 {
     return type == 4 || type == 5;
 }
-}
+}  // namespace
 
 TerrainRoadGeometry::TerrainRoadGeometry(QQuick3DObject* parent) : QQuick3DGeometry(parent)
 {
@@ -69,7 +70,7 @@ TerrainRoadGeometry::TerrainRoadGeometry(QQuick3DObject* parent) : QQuick3DGeome
                 {
                     const auto& vertex = result.mesh->vertices()[i];
                     const float packed[]{vertex.position.x(), vertex.position.y(), vertex.position.z(),
-                                         vertex.normal.x(), vertex.normal.y(), vertex.normal.z()};
+                                         vertex.normal.x(),   vertex.normal.y(),   vertex.normal.z()};
                     std::memcpy(vertices.data() + i * sizeof(packed), packed, sizeof(packed));
                 }
                 indices = QByteArray(reinterpret_cast<const char*>(result.mesh->indices().data()),
@@ -211,8 +212,11 @@ void TerrainRoadGeometry::startGeneration()
     const auto terrain = m_terrain->sceneMeshes();
     const auto mapProperty = m_terrain->sceneMapProperty();
     const int roadType = m_roadType;
-    const float width = roadType == 0 ? 8.0f : roadType == 1 ? 5.0f : roadType == 2 || roadType == 6 ? 14.0f
-                        : busRoute ? 32.0f : 8.0f;
+    const float width = roadType == 0                    ? 8.0f
+                        : roadType == 1                  ? 5.0f
+                        : roadType == 2 || roadType == 6 ? 14.0f
+                        : busRoute                       ? 32.0f
+                                                         : 8.0f;
     m_runningRevision = m_revision;
     m_cancel = std::make_shared<std::atomic<bool>>(false);
     const auto cancelled = m_cancel;
@@ -242,17 +246,27 @@ void TerrainRoadGeometry::startGeneration()
                     result.cancelled = true;
                     return result;
                 }
-                result = generateTerrainRoads(routed, terrain, width, cancelled.get(),
-                                              roadType == 4 ? 4.0f : 5.0f);
+                result = generateTerrainRoads(routed, terrain, width, cancelled.get(), roadType == 4 ? 4.0f : 5.0f);
             }
             else
-                result = generateTerrainRoads(*source, terrain, width, cancelled.get(),
-                                              roadType == 6 ? 3.0f : 2.0f);
+                result = generateTerrainRoads(*source, terrain, width, cancelled.get(), roadType == 6 ? 3.0f : 2.0f);
         }
-        catch (const std::invalid_argument& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::length_error& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::runtime_error& error) { result.error = QString::fromUtf8(error.what()); }
-        catch (const std::bad_alloc& error) { result.error = QString::fromUtf8(error.what()); }
+        catch (const std::invalid_argument& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
+        catch (const std::length_error& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
+        catch (const std::runtime_error& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
+        catch (const std::bad_alloc& error)
+        {
+            result.error = QString::fromUtf8(error.what());
+        }
         return result;
     }));
 }

@@ -33,9 +33,7 @@ Item {
         cameraPitch = Number(appConfig.values["terrainCamera.pitch"])
         cameraRoll = Number(appConfig.values["terrainCamera.roll"])
         zoomScale = Number(appConfig.values["terrainCamera.zoomScale"])
-        panOffset = Qt.vector3d(Number(appConfig.values["terrainCamera.panX"]),
-                               Number(appConfig.values["terrainCamera.panY"]),
-                               Number(appConfig.values["terrainCamera.panZ"]))
+        panOffset = Qt.vector3d(Number(appConfig.values["terrainCamera.panX"]), Number(appConfig.values["terrainCamera.panY"]), Number(appConfig.values["terrainCamera.panZ"]))
         cameraConfigReady = true
     }
     onCameraYawChanged: saveCameraSetting("yaw", cameraYaw)
@@ -51,8 +49,7 @@ Item {
     function saveCameraSetting(name, value) {
         if (!cameraConfigReady)
             return
-        if (!isFinite(value) || (name === "zoomScale" && value <= 0)
-                || !appConfig.setValue("terrainCamera", name, String(value))) {
+        if (!isFinite(value) || (name === "zoomScale" && value <= 0) || !appConfig.setValue("terrainCamera", name, String(value))) {
             console.warn("Unable to save 3D camera setting:", name, value)
             controller.setStatusMessage(qsTr("Unable to save the 3D camera position"))
         }
@@ -79,8 +76,7 @@ Item {
                     direction: route.direction,
                     latitude: latitude,
                     longitude: longitude,
-                    label: "D" + route.direction + ": " + (stop.description || stop.busStopCode)
-                           + " (" + stop.busStopCode + ")"
+                    label: "D" + route.direction + ": " + (stop.description || stop.busStopCode) + " (" + stop.busStopCode + ")"
                 })
             }
         }
@@ -92,16 +88,14 @@ Item {
         for (const service of arrivals) {
             for (const slot of ["nextBus", "nextBus2", "nextBus3"]) {
                 const bus = service[slot]
-                if (!bus || bus.latitude === undefined || bus.longitude === undefined
-                    || (Number(bus.latitude) === 0 && Number(bus.longitude) === 0))
+                if (!bus || bus.latitude === undefined || bus.longitude === undefined || (Number(bus.latitude) === 0 && Number(bus.longitude) === 0))
                     continue
                 vehicles.push({
                     id: service.serviceNo + "_" + slot,
                     latitude: Number(bus.latitude),
                     longitude: Number(bus.longitude),
                     heading: Number(bus.heading || 0),
-                    label: controller.terrainBusLabel(service.serviceNo,
-                        slot === "nextBus" ? "Next" : slot === "nextBus2" ? "2nd" : "3rd", bus)
+                    label: controller.terrainBusLabel(service.serviceNo, slot === "nextBus" ? "Next" : slot === "nextBus2" ? "2nd" : "3rd", bus)
                 })
             }
         }
@@ -112,45 +106,24 @@ Item {
     readonly property var terrainGeometry: terrain
     readonly property int renderFps: hud.refreshRate
     readonly property real frameRadius: Math.max(1, terrain.terrainRadius)
-    readonly property real fitDistance: frameRadius / Math.sin(22.5 * Math.PI / 180)
-                                       / Math.min(1, Math.max(1, sceneView.width) / Math.max(1, sceneView.height)) * 1.1
+    readonly property real fitDistance: frameRadius / Math.sin(22.5 * Math.PI / 180) / Math.min(1, Math.max(1, sceneView.width) / Math.max(1, sceneView.height)) * 1.1
     readonly property real cameraDistance: fitDistance * zoomScale
     readonly property vector3d cameraTarget: terrain.terrainCenter.plus(panOffset)
-    readonly property real sceneDepth: cameraDistance
-        + Math.cos(cameraPitch * Math.PI / 180)
-          * (panOffset.x * Math.sin(cameraYaw * Math.PI / 180)
-             + panOffset.z * Math.cos(cameraYaw * Math.PI / 180))
+    readonly property real sceneDepth: cameraDistance + Math.cos(cameraPitch * Math.PI / 180) * (panOffset.x * Math.sin(cameraYaw * Math.PI / 180) + panOffset.z * Math.cos(cameraYaw * Math.PI / 180))
     // Qt's viewport mapping rejects the small homogeneous coordinates produced by very distant near planes.
-    readonly property real nearPlane: perspective
-        ? Math.min(25000, Math.max(cameraDistance * 0.05, sceneDepth - frameRadius * 1.2))
-        : Math.max(cameraDistance * 0.05, sceneDepth - frameRadius * 1.2)
+    readonly property real nearPlane: perspective ? Math.min(25000, Math.max(cameraDistance * 0.05, sceneDepth - frameRadius * 1.2)) : Math.max(cameraDistance * 0.05, sceneDepth - frameRadius * 1.2)
     readonly property real farPlane: Math.max(nearPlane + 1, sceneDepth + frameRadius * 1.2)
-    readonly property real halfHeight: frameRadius * 1.1 * zoomScale
-                                      / Math.min(1, Math.max(1, sceneView.width) / Math.max(1, sceneView.height))
-    readonly property real mapScale: sceneView.height / (2 * (perspective
-        ? cameraDistance * Math.tan(22.5 * Math.PI / 180) : halfHeight))
-    readonly property var projectionState: [
-        sceneView.camera.sceneTransform, nearPlane, farPlane, halfHeight,
-        perspective, sceneView.width, sceneView.height, terrain.generationCount
-    ]
+    readonly property real halfHeight: frameRadius * 1.1 * zoomScale / Math.min(1, Math.max(1, sceneView.width) / Math.max(1, sceneView.height))
+    readonly property real mapScale: sceneView.height / (2 * (perspective ? cameraDistance * Math.tan(22.5 * Math.PI / 180) : halfHeight))
+    readonly property var projectionState: [sceneView.camera.sceneTransform, nearPlane, farPlane, halfHeight, perspective, sceneView.width, sceneView.height, terrain.generationCount]
     readonly property rect buildingLabelViewBounds: {
-        if ((mapViewModel.displayMask & 2048) === 0 || mapScale <= 0.6 || terrain.generationCount === 0
-                || sceneView.width <= 0 || sceneView.height <= 0)
+        if ((mapViewModel.displayMask & 2048) === 0 || mapScale <= 0.6 || terrain.generationCount === 0 || sceneView.width <= 0 || sceneView.height <= 0)
             return Qt.rect(0, 0, 0, 0)
         projectionState
         const w = sceneView.width
         const h = sceneView.height
         const depth = farPlane - nearPlane
-        return terrain.buildingLabelBounds([
-            sceneView.mapTo3DScene(Qt.vector3d(0, 0, 0)),
-            sceneView.mapTo3DScene(Qt.vector3d(w, 0, 0)),
-            sceneView.mapTo3DScene(Qt.vector3d(w, h, 0)),
-            sceneView.mapTo3DScene(Qt.vector3d(0, h, 0)),
-            sceneView.mapTo3DScene(Qt.vector3d(0, 0, depth)),
-            sceneView.mapTo3DScene(Qt.vector3d(w, 0, depth)),
-            sceneView.mapTo3DScene(Qt.vector3d(w, h, depth)),
-            sceneView.mapTo3DScene(Qt.vector3d(0, h, depth))
-        ])
+        return terrain.buildingLabelBounds([sceneView.mapTo3DScene(Qt.vector3d(0, 0, 0)), sceneView.mapTo3DScene(Qt.vector3d(w, 0, 0)), sceneView.mapTo3DScene(Qt.vector3d(w, h, 0)), sceneView.mapTo3DScene(Qt.vector3d(0, h, 0)), sceneView.mapTo3DScene(Qt.vector3d(0, 0, depth)), sceneView.mapTo3DScene(Qt.vector3d(w, 0, depth)), sceneView.mapTo3DScene(Qt.vector3d(w, h, depth)), sceneView.mapTo3DScene(Qt.vector3d(0, h, depth))])
     }
     property rect buildingLabelBounds: Qt.rect(0, 0, 0, 0)
     onBuildingLabelViewBoundsChanged: {
@@ -162,16 +135,15 @@ Item {
         const retained = buildingLabelBounds
         const marginX = 0.002
         const marginY = 0.002
-        if (view.x >= retained.x && view.y >= retained.y
-                && view.x + view.width <= retained.x + retained.width
-                && view.y + view.height <= retained.y + retained.height
-                && view.width + marginX * 2 >= retained.width * 0.8
-                && view.height + marginY * 2 >= retained.height * 0.8)
+        if (view.x >= retained.x && view.y >= retained.y && view.x + view.width <= retained.x + retained.width && view.y + view.height <= retained.y + retained.height && view.width + marginX * 2 >= retained.width * 0.8 && view.height + marginY * 2 >= retained.height * 0.8)
             return
-        buildingLabelBounds = Qt.rect(view.x - marginX, view.y - marginY,
-                                      view.width + marginX * 2, view.height + marginY * 2)
+        buildingLabelBounds = Qt.rect(view.x - marginX, view.y - marginY, view.width + marginX * 2, view.height + marginY * 2)
     }
-    property var buildingLabelPositionCache: ({ generation: -1, revision: -1, positions: new Map() })
+    property var buildingLabelPositionCache: ({
+            generation: -1,
+            revision: -1,
+            positions: new Map()
+        })
     readonly property var buildingLabelCandidates: {
         const revision = controller.terrainBuildingLabelsRevision
         const generation = terrain.generationCount
@@ -191,7 +163,11 @@ Item {
                 cache.positions.set(label.id, location)
             }
             if (location.visible)
-                candidates.push({ labelId: label.id, labelText: label.text, labelPosition: location.position })
+                candidates.push({
+                    labelId: label.id,
+                    labelText: label.text,
+                    labelPosition: location.position
+                })
         }
         return candidates
     }
@@ -266,8 +242,7 @@ Item {
     }
 
     function panBy(dx, dy) {
-        panBetween(sceneView.width / 2, sceneView.height / 2,
-                   sceneView.width / 2 + dx, sceneView.height / 2 + dy)
+        panBetween(sceneView.width / 2, sceneView.height / 2, sceneView.width / 2 + dx, sceneView.height / 2 + dy)
     }
 
     function projectPoint(point) {
@@ -278,32 +253,43 @@ Item {
 
     function hudCoordinates(x, y) {
         projectionState
-        if (terrain.generationCount === 0 || !isFinite(x) || !isFinite(y)
-                || x < 0 || y < 0 || x >= sceneView.width || y >= sceneView.height)
-            return { visible: false }
+        if (terrain.generationCount === 0 || !isFinite(x) || !isFinite(y) || x < 0 || y < 0 || x >= sceneView.width || y >= sceneView.height)
+            return {
+                visible: false
+            }
         const origin = sceneView.mapTo3DScene(Qt.vector3d(x, y, 0))
         const end = sceneView.mapTo3DScene(Qt.vector3d(x, y, farPlane - nearPlane))
         const direction = end.minus(origin)
         if (!isFinite(direction.y) || Math.abs(direction.y) < 0.000001)
-            return { visible: false }
+            return {
+                visible: false
+            }
         const t = -origin.y / direction.y
         if (!isFinite(t) || t < 0 || t > 1)
-            return { visible: false }
+            return {
+                visible: false
+            }
         const point = origin.plus(direction.times(t))
         return terrain.mapCoordinates(point.x, point.z)
     }
 
     function pickAt(x, y) {
         if (!navigationInputValid(x, y))
-            return { hit: false }
+            return {
+                hit: false
+            }
         if (x < 0 || y < 0 || x >= sceneView.width || y >= sceneView.height) {
             pickedLocation = null
             controller.setStatusMessage(qsTr("No terrain surface under pointer"))
-            return { hit: false }
+            return {
+                hit: false
+            }
         }
         if (terrain.generationCount === 0) {
             controller.setStatusMessage(qsTr("Terrain is still loading"))
-            return { hit: false }
+            return {
+                hit: false
+            }
         }
         const origin = sceneView.mapTo3DScene(Qt.vector3d(x, y, 0))
         const end = sceneView.mapTo3DScene(Qt.vector3d(x, y, farPlane - nearPlane))
@@ -313,9 +299,7 @@ Item {
         if (result.error) {
             controller.setStatusMessage(qsTr("Unable to pick terrain: %1").arg(result.error))
         } else if (result.hit) {
-            controller.setStatusMessage(qsTr("Longitude %1, latitude %2, elevation %3 m")
-                .arg(result.longitude.toFixed(6)).arg(result.latitude.toFixed(6))
-                .arg(result.elevationMetres.toFixed(1)))
+            controller.setStatusMessage(qsTr("Longitude %1, latitude %2, elevation %3 m").arg(result.longitude.toFixed(6)).arg(result.latitude.toFixed(6)).arg(result.elevationMetres.toFixed(1)))
         } else {
             controller.setStatusMessage(qsTr("No terrain surface under pointer"))
         }
@@ -342,17 +326,21 @@ Item {
             aoBias: 0.5
             aoSampleRate: 3
             aoDither: true
-            antialiasingMode: Number(appConfig.values["display.terrainAntialiasing"]) < 2
-                              ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
+            antialiasingMode: Number(appConfig.values["display.terrainAntialiasing"]) < 2 ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
             effects: Number(appConfig.values["display.terrainAntialiasing"]) === 1 ? [terrainFxaa] : []
             antialiasingQuality: {
                 switch (Number(appConfig.values["display.terrainAntialiasing"])) {
-                case 2: return SceneEnvironment.Medium
-                case 8: return SceneEnvironment.VeryHigh
-                default: return SceneEnvironment.High
+                case 2:
+                    return SceneEnvironment.Medium
+                case 8:
+                    return SceneEnvironment.VeryHigh
+                default:
+                    return SceneEnvironment.High
                 }
             }
-            debugSettings: DebugSettings { wireframeEnabled: root.wireframe }
+            debugSettings: DebugSettings {
+                wireframeEnabled: root.wireframe
+            }
         }
 
         Node {
@@ -365,8 +353,7 @@ Item {
                 z: root.cameraDistance
                 clipNear: root.nearPlane
                 clipFar: root.farPlane
-                horizontalMagnification: Math.max(1, sceneView.height)
-                                         / (root.halfHeight * 2)
+                horizontalMagnification: Math.max(1, sceneView.height) / (root.halfHeight * 2)
                 verticalMagnification: horizontalMagnification
             }
             PerspectiveCamera {
@@ -407,19 +394,54 @@ Item {
                     if (errorString.length > 0)
                         root.terrainError(errorString)
                 }
-                onHdbError: function(message) {
+                onHdbError: function (message) {
                     controller.setStatusMessage(qsTr("Unable to load HDB buildings: %1").arg(message))
                 }
             }
             Repeater3D {
                 model: [
-                    { name: "main", type: 0, mask: 4096, palette: 12 },
-                    { name: "minor", type: 1, mask: 16384, palette: 14 },
-                    { name: "motorway", type: 2, mask: 65536, palette: 16 },
-                    { name: "aeroway", type: 6, mask: 262144, palette: 18 },
-                    { name: "railway", type: 3, mask: 1048576, palette: 20 },
-                    { name: "busRoute1", type: 4, mask: 1073741824, palette: 30 },
-                    { name: "busRoute2", type: 5, mask: 4294967296, palette: 32 }
+                    {
+                        name: "main",
+                        type: 0,
+                        mask: 4096,
+                        palette: 12
+                    },
+                    {
+                        name: "minor",
+                        type: 1,
+                        mask: 16384,
+                        palette: 14
+                    },
+                    {
+                        name: "motorway",
+                        type: 2,
+                        mask: 65536,
+                        palette: 16
+                    },
+                    {
+                        name: "aeroway",
+                        type: 6,
+                        mask: 262144,
+                        palette: 18
+                    },
+                    {
+                        name: "railway",
+                        type: 3,
+                        mask: 1048576,
+                        palette: 20
+                    },
+                    {
+                        name: "busRoute1",
+                        type: 4,
+                        mask: 1073741824,
+                        palette: 30
+                    },
+                    {
+                        name: "busRoute2",
+                        type: 5,
+                        mask: 4294967296,
+                        palette: 32
+                    }
                 ]
                 delegate: Model {
                     required property var modelData
@@ -463,8 +485,7 @@ Item {
         Model {
             id: landUseModel
             objectName: "terrainLandUseModel"
-            visible: root.landUsageEnabled && !landUseGeometry.busy && terrain.generationCount > 0
-                     && landUseGeometry.visibleVertexCount > 0
+            visible: root.landUsageEnabled && !landUseGeometry.busy && terrain.generationCount > 0 && landUseGeometry.visibleVertexCount > 0
             geometry: TerrainLandUseGeometry {
                 id: landUseGeometry
                 objectName: "terrainLandUseGeometry"
@@ -535,19 +556,17 @@ Item {
             }
         }
         Repeater3D {
-            model: Math.floor(mapViewModel.displayMask / 17179869184) % 2 !== 0
-                   || Math.floor(mapViewModel.displayMask / 68719476736) % 2 !== 0 ? root.routeStops : []
+            model: Math.floor(mapViewModel.displayMask / 17179869184) % 2 !== 0 || Math.floor(mapViewModel.displayMask / 68719476736) % 2 !== 0 ? root.routeStops : []
             delegate: Model {
                 required property var modelData
                 objectName: "terrainBusStop_" + modelData.id
-                readonly property var location: terrain.generationCount > 0
-                    ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
+                readonly property var location: terrain.generationCount > 0 ? terrain.groundPosition(modelData.latitude, modelData.longitude) : {
+                    visible: false
+                }
                 readonly property real markerSize: Math.max(12, root.frameRadius * Math.sqrt(root.zoomScale) * 0.004)
-                visible: location.visible && Math.floor(mapViewModel.displayMask
-                         / (modelData.direction === 1 ? 17179869184 : 68719476736)) % 2 !== 0
+                visible: location.visible && Math.floor(mapViewModel.displayMask / (modelData.direction === 1 ? 17179869184 : 68719476736)) % 2 !== 0
                 source: "#Sphere"
-                position: location.position ? location.position.plus(Qt.vector3d(0, 4 + markerSize / 2, 0))
-                                            : Qt.vector3d(0, 0, 0)
+                position: location.position ? location.position.plus(Qt.vector3d(0, 4 + markerSize / 2, 0)) : Qt.vector3d(0, 0, 0)
                 scale: Qt.vector3d(markerSize / 100, markerSize / 100, markerSize / 100)
                 materials: PrincipledMaterial {
                     baseColor: controller.terrainLayerColor(modelData.direction === 1 ? 34 : 36)
@@ -656,8 +675,12 @@ Item {
                 property real waveHeightLimit: 1.0
                 property real waveShadingStrength: 0.3
                 property real waveTileSize: 1024.0
-                property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
-                property TextureInput oceanMap: TextureInput { texture: oceanTexture }
+                property TextureInput oceanDisplacementMap: TextureInput {
+                    texture: oceanDisplacementTexture
+                }
+                property TextureInput oceanMap: TextureInput {
+                    texture: oceanTexture
+                }
                 shadingMode: CustomMaterial.Unshaded
                 sourceBlend: CustomMaterial.SrcAlpha
                 destinationBlend: CustomMaterial.OneMinusSrcAlpha
@@ -673,8 +696,12 @@ Item {
                 property real waveStrength: seaMaterial.waveStrength
                 property real waveHeightLimit: seaMaterial.waveHeightLimit
                 property real waveTileSize: seaMaterial.waveTileSize
-                property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
-                property TextureInput oceanMap: TextureInput { texture: oceanTexture }
+                property TextureInput oceanDisplacementMap: TextureInput {
+                    texture: oceanDisplacementTexture
+                }
+                property TextureInput oceanMap: TextureInput {
+                    texture: oceanTexture
+                }
                 shadingMode: CustomMaterial.Unshaded
                 vertexShader: "qrc:/ocean_fft/ocean.vert"
                 fragmentShader: "qrc:/ocean_fft/oceanWire.frag"
@@ -688,8 +715,12 @@ Item {
                 property real waveStrength: inlandWaterMaterial.waveStrength
                 property real waveHeightLimit: inlandWaterMaterial.waveHeightLimit
                 property real waveTileSize: inlandWaterMaterial.waveTileSize
-                property TextureInput oceanDisplacementMap: TextureInput { texture: oceanDisplacementTexture }
-                property TextureInput oceanMap: TextureInput { texture: oceanTexture }
+                property TextureInput oceanDisplacementMap: TextureInput {
+                    texture: oceanDisplacementTexture
+                }
+                property TextureInput oceanMap: TextureInput {
+                    texture: oceanTexture
+                }
                 shadingMode: CustomMaterial.Unshaded
                 vertexShader: "qrc:/ocean_fft/ocean.vert"
                 fragmentShader: "qrc:/ocean_fft/oceanWire.frag"
@@ -709,19 +740,18 @@ Item {
         property real pressX
         property real pressY
         property bool dragged: false
-        onPressed: function(mouse) {
+        onPressed: function (mouse) {
             forceActiveFocus()
             previousX = pressX = mouse.x
             previousY = pressY = mouse.y
             dragged = false
         }
-        onPositionChanged: function(mouse) {
+        onPositionChanged: function (mouse) {
             if (!pressed)
                 return
             dragged = dragged || Math.hypot(mouse.x - pressX, mouse.y - pressY) > 6
             if (dragged) {
-                if ((pressedButtons & (Qt.RightButton | Qt.MiddleButton)) !== 0
-                    || (mouse.modifiers & Qt.ShiftModifier) === 0)
+                if ((pressedButtons & (Qt.RightButton | Qt.MiddleButton)) !== 0 || (mouse.modifiers & Qt.ShiftModifier) === 0)
                     root.panBetween(previousX, previousY, mouse.x, mouse.y)
                 else
                     root.orbitBy(mouse.x - previousX, mouse.y - previousY)
@@ -729,16 +759,16 @@ Item {
             previousX = mouse.x
             previousY = mouse.y
         }
-        onClicked: function(mouse) {
+        onClicked: function (mouse) {
             if (!dragged && mouse.button === Qt.LeftButton)
                 root.pickAt(mouse.x, mouse.y)
         }
-        onWheel: function(wheel) {
+        onWheel: function (wheel) {
             forceActiveFocus()
             root.zoomBy(wheel.angleDelta.y !== 0 ? wheel.angleDelta.y / 120 : wheel.pixelDelta.y / 40)
             wheel.accepted = true
         }
-        Keys.onPressed: function(event) {
+        Keys.onPressed: function (event) {
             if (event.key === Qt.Key_R) {
                 root.resetCamera()
             } else if (event.key === Qt.Key_P) {
@@ -780,19 +810,15 @@ Item {
             delegate: Item {
                 required property var modelData
                 objectName: "terrainRailwayStation_" + modelData.index
-                readonly property var location: terrain.generationCount > 0
-                    ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
-                readonly property vector3d screenPosition: root.projectPoint(
-                    location.position || Qt.vector3d(0, 0, 0))
+                readonly property var location: terrain.generationCount > 0 ? terrain.groundPosition(modelData.latitude, modelData.longitude) : {
+                    visible: false
+                }
+                readonly property vector3d screenPosition: root.projectPoint(location.position || Qt.vector3d(0, 0, 0))
                 width: 6
                 height: 6
                 x: screenPosition.x - width / 2
                 y: screenPosition.y - height / 2
-                visible: location.visible && isFinite(screenPosition.x) && isFinite(screenPosition.y)
-                    && isFinite(screenPosition.z) && screenPosition.z >= 0
-                    && screenPosition.z <= root.farPlane - root.nearPlane
-                    && screenPosition.x >= 0 && screenPosition.x < sceneView.width
-                    && screenPosition.y >= 0 && screenPosition.y < sceneView.height
+                visible: location.visible && isFinite(screenPosition.x) && isFinite(screenPosition.y) && isFinite(screenPosition.z) && screenPosition.z >= 0 && screenPosition.z <= root.farPlane - root.nearPlane && screenPosition.x >= 0 && screenPosition.x < sceneView.width && screenPosition.y >= 0 && screenPosition.y < sceneView.height
                 Rectangle {
                     objectName: "terrainRailwayStationMarker_" + modelData.index
                     anchors.fill: parent
@@ -819,27 +845,25 @@ Item {
                 required property var modelData
                 objectName: "terrainFlightLabel_" + modelData.hex
                 viewport: root
-                readonly property var location: terrain.generationCount > 0
-                    ? terrain.flightPosition(modelData.latitude, modelData.longitude, modelData.altitude)
-                    : { visible: false }
+                readonly property var location: terrain.generationCount > 0 ? terrain.flightPosition(modelData.latitude, modelData.longitude, modelData.altitude) : {
+                    visible: false
+                }
                 worldPosition: location.position || Qt.vector3d(0, 0, 0)
                 markerVisible: location.visible
                 text: controller.terrainFlightLabel(modelData.callsign || "", modelData.altitude)
             }
         }
         Repeater {
-            model: Math.floor(mapViewModel.displayMask / 34359738368) % 2 !== 0
-                   || Math.floor(mapViewModel.displayMask / 137438953472) % 2 !== 0 ? root.routeStops : []
+            model: Math.floor(mapViewModel.displayMask / 34359738368) % 2 !== 0 || Math.floor(mapViewModel.displayMask / 137438953472) % 2 !== 0 ? root.routeStops : []
             delegate: TerrainMarkerLabel {
                 required property var modelData
                 objectName: "terrainBusStopLabel_" + modelData.id
                 viewport: root
-                readonly property var location: terrain.generationCount > 0
-                    ? terrain.groundPosition(modelData.latitude, modelData.longitude) : { visible: false }
-                worldPosition: location.position ? location.position.plus(Qt.vector3d(0, 4, 0))
-                                                 : Qt.vector3d(0, 0, 0)
-                markerVisible: location.visible && root.mapScale > 0.5 && Math.floor(mapViewModel.displayMask
-                               / (modelData.direction === 1 ? 34359738368 : 137438953472)) % 2 !== 0
+                readonly property var location: terrain.generationCount > 0 ? terrain.groundPosition(modelData.latitude, modelData.longitude) : {
+                    visible: false
+                }
+                worldPosition: location.position ? location.position.plus(Qt.vector3d(0, 4, 0)) : Qt.vector3d(0, 0, 0)
+                markerVisible: location.visible && root.mapScale > 0.5 && Math.floor(mapViewModel.displayMask / (modelData.direction === 1 ? 34359738368 : 137438953472)) % 2 !== 0
                 text: modelData.label
             }
         }
@@ -849,9 +873,9 @@ Item {
                 required property var modelData
                 objectName: "terrainBusLabel_" + modelData.id
                 viewport: root
-                readonly property var location: terrain.generationCount > 0
-                    ? terrain.groundPosition(modelData.latitude, modelData.longitude)
-                    : { visible: false }
+                readonly property var location: terrain.generationCount > 0 ? terrain.groundPosition(modelData.latitude, modelData.longitude) : {
+                    visible: false
+                }
                 worldPosition: location.position ? location.position.plus(Qt.vector3d(0, 2, 0)) : Qt.vector3d(0, 0, 0)
                 markerVisible: location.visible
                 verticalOffset: -30
@@ -871,11 +895,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: "#e6edf3"
-        text: terrain.busy ? terrain.landPatchCount > 0
-                                ? qsTr("Loading shoreline terrain: %1 patches").arg(terrain.landPatchCount)
-                                : qsTr("Preparing shoreline terrain...")
-              : terrain.hdbLoading ? qsTr("Loading HDB buildings...")
-              : qsTr("Drag: pan; Shift drag: orbit; right/middle drag: pan; wheel: zoom; click: coordinates")
+        text: terrain.busy ? terrain.landPatchCount > 0 ? qsTr("Loading shoreline terrain: %1 patches").arg(terrain.landPatchCount) : qsTr("Preparing shoreline terrain...") : terrain.hdbLoading ? qsTr("Loading HDB buildings...") : qsTr("Drag: pan; Shift drag: orbit; right/middle drag: pan; wheel: zoom; click: coordinates")
     }
 
     TerrainCompass {
@@ -893,8 +913,7 @@ Item {
         namePrefix: "terrain"
         types: landUseGeometry.typeLegend
         hiddenTypes: landUseGeometry.hiddenTypes
-        visible: root.landUsageEnabled && !landUseGeometry.busy && landUseGeometry.typeLegend.length > 0
-                 && sceneView.width > 330 && sceneView.height > 150
+        visible: root.landUsageEnabled && !landUseGeometry.busy && landUseGeometry.typeLegend.length > 0 && sceneView.width > 330 && sceneView.height > 150
         anchors.top: compass.bottom
         anchors.right: sceneView.right
         anchors.topMargin: 8
@@ -912,10 +931,12 @@ Item {
         visible: sceneView.width >= 180 && sceneView.height >= 140
         color: "#80000000"
         clip: true
-        readonly property var coordinates: navigation.containsMouse
-            ? root.hudCoordinates(navigation.mouseX, navigation.mouseY) : { visible: false }
-        readonly property var scaleCoordinates: terrain.generationCount > 0
-            ? terrain.mapCoordinates(root.cameraTarget.x, root.cameraTarget.z) : { visible: false }
+        readonly property var coordinates: navigation.containsMouse ? root.hudCoordinates(navigation.mouseX, navigation.mouseY) : {
+            visible: false
+        }
+        readonly property var scaleCoordinates: terrain.generationCount > 0 ? terrain.mapCoordinates(root.cameraTarget.x, root.cameraTarget.z) : {
+            visible: false
+        }
         readonly property real scalePixels: {
             root.projectionState
             if (!scaleCoordinates.visible || scaleCoordinates.metresPerUnit <= 0)
@@ -926,10 +947,7 @@ Item {
             const center = Qt.vector3d(root.cameraTarget.x, 0, root.cameraTarget.z)
             const a = root.projectPoint(center.minus(offset))
             const b = root.projectPoint(center.plus(offset))
-            if (!isFinite(a.x) || !isFinite(a.y) || !isFinite(a.z)
-                    || !isFinite(b.x) || !isFinite(b.y) || !isFinite(b.z)
-                    || a.z < 0 || b.z < 0 || a.z > root.farPlane - root.nearPlane
-                    || b.z > root.farPlane - root.nearPlane)
+            if (!isFinite(a.x) || !isFinite(a.y) || !isFinite(a.z) || !isFinite(b.x) || !isFinite(b.y) || !isFinite(b.z) || a.z < 0 || b.z < 0 || a.z > root.farPlane - root.nearPlane || b.z > root.farPlane - root.nearPlane)
                 return 0
             const pixels = Math.hypot(b.x - a.x, b.y - a.y)
             return isFinite(pixels) ? pixels : 0
@@ -940,7 +958,9 @@ Item {
 
         Connections {
             target: root.Window.window
-            function onFrameSwapped() { ++hud.presentedFrames }
+            function onFrameSwapped() {
+                ++hud.presentedFrames
+            }
         }
         Timer {
             interval: 1000
@@ -961,10 +981,7 @@ Item {
             spacing: 1
             Text {
                 objectName: "terrainHudCoordinates"
-                text: hud.coordinates.visible
-                    ? qsTr("Coord: [%1,%2]").arg(hud.coordinates.longitude.toFixed(6))
-                        .arg(hud.coordinates.latitude.toFixed(6))
-                    : qsTr("Coord: --")
+                text: hud.coordinates.visible ? qsTr("Coord: [%1,%2]").arg(hud.coordinates.longitude.toFixed(6)).arg(hud.coordinates.latitude.toFixed(6)) : qsTr("Coord: --")
                 font.family: "Courier New"
                 font.pixelSize: 16
                 font.bold: true
@@ -972,8 +989,7 @@ Item {
             }
             Text {
                 objectName: "terrainHudScale"
-                text: hud.scalePixels > 0 ? qsTr("Local scale: %1 px/m").arg((hud.scalePixels / 1852).toFixed(4))
-                                         : qsTr("Local scale: --")
+                text: hud.scalePixels > 0 ? qsTr("Local scale: %1 px/m").arg((hud.scalePixels / 1852).toFixed(4)) : qsTr("Local scale: --")
                 font.family: "Courier New"
                 font.pixelSize: 16
                 font.bold: true
@@ -982,9 +998,7 @@ Item {
             Row {
                 spacing: 8
                 Text {
-                    text: hud.scalePixels <= 0 ? qsTr("1 NM: --")
-                        : hud.scalePixels < 2 ? qsTr("1 NM: < 2 px")
-                        : hud.scalePixels > hud.width - 80 ? qsTr("1 NM: off scale") : qsTr("1 NM:")
+                    text: hud.scalePixels <= 0 ? qsTr("1 NM: --") : hud.scalePixels < 2 ? qsTr("1 NM: < 2 px") : hud.scalePixels > hud.width - 80 ? qsTr("1 NM: off scale") : qsTr("1 NM:")
                     font.family: "Courier New"
                     font.pixelSize: 16
                     font.bold: true
@@ -1000,8 +1014,7 @@ Item {
             }
             Text {
                 objectName: "terrainHudRefreshRate"
-                text: hud.refreshRate >= 0 ? qsTr("Refresh Rate: %1").arg(hud.refreshRate)
-                                           : qsTr("Refresh Rate: --")
+                text: hud.refreshRate >= 0 ? qsTr("Refresh Rate: %1").arg(hud.refreshRate) : qsTr("Refresh Rate: --")
                 font.family: "Courier New"
                 font.pixelSize: 16
                 font.bold: true
@@ -1009,5 +1022,4 @@ Item {
             }
         }
     }
-
 }

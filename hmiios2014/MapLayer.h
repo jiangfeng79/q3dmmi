@@ -1,12 +1,12 @@
 #ifndef MAPLAYER_H
 #define MAPLAYER_H
 
-#include <QPointF>
 #include <QList>
 #include <QMutex>
-#include <QString>
 #include <QObject>
+#include <QPointF>
 #include <QSet>
+#include <QString>
 
 #include <atomic>
 #include <cstdint>
@@ -77,10 +77,7 @@ public:
     // Returns the shared_ptr by value so the caller holds a reference for as
     // long as it uses the geometry; this keeps the object alive even if a
     // concurrent publish replaces it.
-    std::shared_ptr<const LayerGeometry> geometry() const
-    {
-        return m_geometry.load(std::memory_order_acquire);
-    }
+    std::shared_ptr<const LayerGeometry> geometry() const { return m_geometry.load(std::memory_order_acquire); }
 
     MapProperty m_property;
     QString m_fileName;
@@ -116,15 +113,14 @@ protected:
     QMutex m_workerMutex;
     QList<QThread*> m_workerThreads;
 
-    std::atomic<std::shared_ptr<const LayerGeometry>> m_geometry{
-        std::make_shared<const LayerGeometry>()};
+    std::atomic<std::shared_ptr<const LayerGeometry>> m_geometry{std::make_shared<const LayerGeometry>()};
 };
 
 class BaseMapLayer : public MapLayer
 {
 public:
-    BaseMapLayer(const char* fileName, std::uint64_t id, std::uint64_t textId,
-             LayerParser* parser, const std::uint64_t& displayMask, TSDWindow& window, FillMode fillMode = FillMode::Fill);
+    BaseMapLayer(const char* fileName, std::uint64_t id, std::uint64_t textId, LayerParser* parser,
+                 const std::uint64_t& displayMask, TSDWindow& window, FillMode fillMode = FillMode::Fill);
     void buildLayer(const MapProperty& baseProperty, int layerDepth = 0) override;
 };
 
@@ -151,7 +147,11 @@ public:
     void drawText(const MapLayerRenderContext& context) const override;
     // Bumps the input generation so an in-flight parse can detect that its
     // inputs (routes / snapshot / scale) changed and discard a stale result.
-    void markDirty() { m_dirty = true; ++m_generation; }
+    void markDirty()
+    {
+        m_dirty = true;
+        ++m_generation;
+    }
     bool isDirty() const { return m_dirty; }
 
 private:

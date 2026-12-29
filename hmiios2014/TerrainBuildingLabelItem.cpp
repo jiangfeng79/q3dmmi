@@ -11,7 +11,8 @@
 #include <cmath>
 #include <map>
 
-namespace {
+namespace
+{
 class BuildingLabelNode : public QSGNode
 {
 public:
@@ -34,7 +35,7 @@ public:
     std::map<qulonglong, Entry> entries;
     quint64 revision = 0;
 };
-}
+}  // namespace
 
 TerrainBuildingLabelItem::TerrainBuildingLabelItem(QQuickItem* parent) : QQuickItem(parent)
 {
@@ -140,8 +141,7 @@ QSGNode* TerrainBuildingLabelItem::updatePaintNode(QSGNode* oldNode, UpdatePaint
         const bool inDepth = clip.w() > 0 && clip.z() >= -clip.w() && clip.z() <= clip.w();
         const float x = inDepth ? (clip.x() / clip.w() + 1) * width() / 2 : -1;
         const float y = inDepth ? (1 - clip.y() / clip.w()) * height() / 2 : -1;
-        const bool visible = std::isfinite(x) && std::isfinite(y) && x >= 0 && x < width()
-            && y >= 0 && y < height();
+        const bool visible = std::isfinite(x) && std::isfinite(y) && x >= 0 && x < width() && y >= 0 && y < height();
         auto it = root->entries.find(label.id);
         if (!visible)
         {

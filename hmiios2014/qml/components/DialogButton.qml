@@ -25,8 +25,7 @@ Basic.Button {
     background: Rectangle {
         implicitWidth: control.minimumButtonWidth
         implicitHeight: control.minimumButtonHeight
-        color: control.down ? control.theme.highlightColor
-                            : control.hovered ? control.theme.hoverColor : control.theme.controlColor
+        color: control.down ? control.theme.highlightColor : control.hovered ? control.theme.hoverColor : control.theme.controlColor
         border.color: control.theme.borderColor
         radius: 3
     }

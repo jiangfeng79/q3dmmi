@@ -1,8 +1,8 @@
-#include "appConfig.h"
-
 #include <QTemporaryDir>
 
 #include <set>
+
+#include "appConfig.h"
 
 int main()
 {
@@ -14,8 +14,8 @@ int main()
 
     AppConfig::Database database;
     std::set<AppConfig::Field> changes;
-    const auto observerId = database.addObserver(
-        [&changes](AppConfig::Field field, const AppConfig::Data&) { changes.insert(field); });
+    const auto observerId =
+        database.addObserver([&changes](AppConfig::Field field, const AppConfig::Data&) { changes.insert(field); });
 
     if (!database.load(QStringLiteral(APP_CONFIG_SCHEMA_PATH)) || changes.size() != AppConfig::fields().size())
     {
@@ -25,8 +25,8 @@ int main()
     const AppConfig::Data& data = database.data();
     for (AppConfig::Field field : AppConfig::fields())
     {
-        if (AppConfig::fieldGroup(field).isEmpty() || AppConfig::fieldName(field).isEmpty() ||
-            AppConfig::fieldValue(field, data).isEmpty())
+        if (AppConfig::fieldGroup(field).isEmpty() || AppConfig::fieldName(field).isEmpty()
+            || AppConfig::fieldValue(field, data).isEmpty())
         {
             return 3;
         }
@@ -39,7 +39,8 @@ int main()
     bool hasCenterY = false;
     for (AppConfig::Field field : AppConfig::fields())
     {
-        if (AppConfig::fieldGroup(field) != QStringLiteral("camera")) continue;
+        if (AppConfig::fieldGroup(field) != QStringLiteral("camera"))
+            continue;
         if (AppConfig::fieldName(field) == QStringLiteral("centerX"))
             hasCenterX = AppConfig::setFieldValue(cameraUpdate, field, QStringLiteral("0.833333313"));
         else if (AppConfig::fieldName(field) == QStringLiteral("centerY"))
@@ -48,20 +49,21 @@ int main()
     if (hasCenterX && hasCenterY)
     {
         bool consistentCameraSnapshot = true;
-        const auto cameraObserverId = database.addObserver(
-            [&consistentCameraSnapshot](AppConfig::Field, const AppConfig::Data& snapshot) {
+        const auto cameraObserverId =
+            database.addObserver([&consistentCameraSnapshot](AppConfig::Field, const AppConfig::Data& snapshot) {
                 QString centerX;
                 QString centerY;
                 for (AppConfig::Field field : AppConfig::fields())
                 {
-                    if (AppConfig::fieldGroup(field) != QStringLiteral("camera")) continue;
+                    if (AppConfig::fieldGroup(field) != QStringLiteral("camera"))
+                        continue;
                     if (AppConfig::fieldName(field) == QStringLiteral("centerX"))
                         centerX = AppConfig::fieldValue(field, snapshot);
                     else if (AppConfig::fieldName(field) == QStringLiteral("centerY"))
                         centerY = AppConfig::fieldValue(field, snapshot);
                 }
-                consistentCameraSnapshot = consistentCameraSnapshot && centerX == QStringLiteral("0.833333313") &&
-                                           centerY == QStringLiteral("1.66666663");
+                consistentCameraSnapshot = consistentCameraSnapshot && centerX == QStringLiteral("0.833333313")
+                                           && centerY == QStringLiteral("1.66666663");
             });
         database.replace(cameraUpdate);
         database.removeObserver(cameraObserverId);
@@ -75,8 +77,8 @@ int main()
     bool hasFullscreen = false;
     for (AppConfig::Field field : AppConfig::fields())
     {
-        if (AppConfig::fieldGroup(field) == QStringLiteral("app") &&
-            AppConfig::fieldName(field) == QStringLiteral("fullscreen"))
+        if (AppConfig::fieldGroup(field) == QStringLiteral("app")
+            && AppConfig::fieldName(field) == QStringLiteral("fullscreen"))
         {
             hasFullscreen = AppConfig::setFieldValue(fullscreenUpdate, field, QStringLiteral("true"));
             break;
@@ -105,9 +107,9 @@ int main()
         {
             return 7;
         }
-        if (hasFullscreen && AppConfig::fieldGroup(field) == QStringLiteral("app") &&
-            AppConfig::fieldName(field) == QStringLiteral("fullscreen") &&
-            AppConfig::fieldValue(field, roundTrip) != QStringLiteral("true"))
+        if (hasFullscreen && AppConfig::fieldGroup(field) == QStringLiteral("app")
+            && AppConfig::fieldName(field) == QStringLiteral("fullscreen")
+            && AppConfig::fieldValue(field, roundTrip) != QStringLiteral("true"))
         {
             return 8;
         }

@@ -1,20 +1,19 @@
 #include <QColor>
 #include <QDebug>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
-#include <QElapsedTimer>
 #include <QImageReader>
+#include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QKeyEvent>
+#include <QMatrix4x4>
+#include <QMetaEnum>
 #include <QMetaObject>
 #include <QMetaProperty>
-#include <QMetaEnum>
-#include <QMatrix4x4>
 #include <QMouseEvent>
-#include <QWheelEvent>
-#include <QKeyEvent>
-#include <QJSValue>
 #include <QObject>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -27,19 +26,21 @@
 #include <QSGRendererInterface>
 #include <QSet>
 #include <QSurfaceFormat>
-#include <QTranslator>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QTimer>
+#include <QTranslator>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QUrl>
+#include <QWheelEvent>
 #include <QtCore/qtestsupport_core.h>
 #include <qqml.h>
-#include <cstring>
-#include <cmath>
+
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <map>
@@ -47,21 +48,23 @@
 #include "MapViewModel.h"
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 #include <QQuick3DObject>
-#include "TerrainGeometry.h"
+
+#include <shapefil.h>
+
+#include "AircraftGeometry.h"
 #include "TerrainBuildingLabelItem.h"
 #include "TerrainBuildingLabels.h"
-#include "ocean_fft/OceanFftTexture.h"
-#include "AircraftGeometry.h"
 #include "TerrainFlightTrailGeometry.h"
-#include "TerrainRoadGeometry.h"
+#include "TerrainGeometry.h"
 #include "TerrainLandUseGeometry.h"
+#include "TerrainRoadGeometry.h"
 #include "TerrainRoads.h"
 #include "busRoute.h"
-#include "roadGraph.h"
 #include "geoTransform.h"
 #include "liveMarkerLabels.h"
 #include "mrt.h"
-#include <shapefil.h>
+#include "ocean_fft/OceanFftTexture.h"
+#include "roadGraph.h"
 #endif
 #ifdef HMIIOS_TERRAIN_MAP_TEST
 #include "layerParser.h"
@@ -94,10 +97,7 @@ class TestConfigService : public QObject
     Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
 
 public:
-    QVariantMap values() const
-    {
-        return m_values;
-    }
+    QVariantMap values() const { return m_values; }
 
     Q_INVOKABLE bool setValue(const QString& group, const QString& name, const QString& value)
     {
@@ -177,6 +177,7 @@ public:
 signals:
     void stateChanged();
     void routesChanged();
+
 private:
     QVariantList m_arrivals;
     QVariantList m_routes;
@@ -195,6 +196,7 @@ public:
     }
 signals:
     void trackingTableChanged();
+
 private:
     QVariantList m_aircraft;
 };
@@ -217,7 +219,7 @@ public:
     TestController()
     {
         auto roads = std::make_shared<LayerGeometry>();
-        roads->vertices = {{-12000,5000,0}, {12000,5000,0}};
+        roads->vertices = {{-12000, 5000, 0}, {12000, 5000, 0}};
         roads->rings = {0, 2};
         roads->renderType = {3};
         const auto empty = std::make_shared<const LayerGeometry>();
@@ -263,24 +265,39 @@ public:
     Q_INVOKABLE QString terrainBusLabel(const QString& service, const QString& queue, const QVariantMap& bus) const
     {
         return busMarkerLabel(service, queue, bus.value(QStringLiteral("estimatedArrival")).toString(),
-                              bus.value(QStringLiteral("load")).toString(), bus.value(QStringLiteral("type")).toString());
+                              bus.value(QStringLiteral("load")).toString(),
+                              bus.value(QStringLiteral("type")).toString());
     }
     Q_INVOKABLE QColor terrainLayerColor(int index) const
     {
-        if (index == 3) return QColor::fromRgbF(0.9, 0.1, 0.2, 0.7);
-        if (index == 5) return QColor::fromRgbF(0.0, 0.7, 0.0, 0.7);
-        if (index == 7) return QColor::fromRgbF(0.8, 0.4, 0.2, 0.7);
-        if (index == 9) return QColor::fromRgbF(0.8, 0.1, 0.4, 0.7);
-        if (index == 19) return QColor::fromRgbF(0.1, 0.1, 0.9, 0.7);
-        if (index == 21) return QColor::fromRgbF(0.24, 0.14, 0.08, 0.7);
-        if (index == 12) return QColor::fromRgbF(0.7, 0.7, 0.7, 0.5);
-        if (index == 14) return QColor::fromRgbF(0.9, 0.9, 0.1, 0.3);
-        if (index == 18) return QColor::fromRgbF(0.1, 0.1, 0.2, 0.1);
-        if (index == 20) return QColor::fromRgbF(0.0, 1.0, 0.0, 0.6);
-        if (index == 26) return QColor::fromRgbF(1.0, 0.65, 0.0, 0.92);
-        if (index == 28) return QColor::fromRgbF(1.0, 0.65, 0.0, 0.5);
-        if (index == 30) return QColor::fromRgbF(0.0, 0.85, 0.85, 0.9);
-        if (index == 32) return QColor::fromRgbF(0.75, 0.0, 0.0, 0.7);
+        if (index == 3)
+            return QColor::fromRgbF(0.9, 0.1, 0.2, 0.7);
+        if (index == 5)
+            return QColor::fromRgbF(0.0, 0.7, 0.0, 0.7);
+        if (index == 7)
+            return QColor::fromRgbF(0.8, 0.4, 0.2, 0.7);
+        if (index == 9)
+            return QColor::fromRgbF(0.8, 0.1, 0.4, 0.7);
+        if (index == 19)
+            return QColor::fromRgbF(0.1, 0.1, 0.9, 0.7);
+        if (index == 21)
+            return QColor::fromRgbF(0.24, 0.14, 0.08, 0.7);
+        if (index == 12)
+            return QColor::fromRgbF(0.7, 0.7, 0.7, 0.5);
+        if (index == 14)
+            return QColor::fromRgbF(0.9, 0.9, 0.1, 0.3);
+        if (index == 18)
+            return QColor::fromRgbF(0.1, 0.1, 0.2, 0.1);
+        if (index == 20)
+            return QColor::fromRgbF(0.0, 1.0, 0.0, 0.6);
+        if (index == 26)
+            return QColor::fromRgbF(1.0, 0.65, 0.0, 0.92);
+        if (index == 28)
+            return QColor::fromRgbF(1.0, 0.65, 0.0, 0.5);
+        if (index == 30)
+            return QColor::fromRgbF(0.0, 0.85, 0.85, 0.9);
+        if (index == 32)
+            return QColor::fromRgbF(0.75, 0.0, 0.0, 0.7);
         return QColor::fromRgbF(0.7, 0.7, 0.7, 0.7);
     }
 #endif
@@ -309,14 +326,20 @@ public:
             }
             return geometry;
         };
-        auto coast = polygons({{{-16000,-12000,0},{16000,-12000,0},{16000,12000,0},{-16000,12000,0}},
-                      {{-8000,-4000,0},{-6000,-4000,0},{-6000,-2000,0},{-8000,-2000,0}},
-                      {{17000,1000,0},{17250,1000,0},{17250,1250,0},{17000,1250,0}}});
+        auto coast = polygons({{{-16000, -12000, 0}, {16000, -12000, 0}, {16000, 12000, 0}, {-16000, 12000, 0}},
+                               {{-8000, -4000, 0}, {-6000, -4000, 0}, {-6000, -2000, 0}, {-8000, -2000, 0}},
+                               { {17000, 1000, 0},
+                                 {17250, 1000, 0},
+                                 {17250, 1250, 0},
+                                 {17000, 1250, 0} }});
         coast->property.centerX = 103.84810f;
         coast->property.centerY = WGS84_TO_WGS84WEBMERCATOR(1.35059);
-        return QVariant::fromValue(TerrainContours{coast,
-            polygons({}),
-            polygons({{{-1000,-1000,0},{1000,-1000,0},{1000,1000,0},{-1000,1000,0}}})});
+        return QVariant::fromValue(TerrainContours{coast, polygons({}),
+                                                   polygons(
+                                                       {{ {-1000, -1000, 0},
+                                                          {1000, -1000, 0},
+                                                          {1000, 1000, 0},
+                                                          {-1000, 1000, 0} }})});
     }
 #endif
 #ifdef HMIIOS_TERRAIN_MAP_TEST
@@ -435,16 +458,18 @@ static bool terrainFitsCamera(QQuickItem* preview, const TerrainGeometry& geomet
                                camera->property("clipNear").toFloat(), camera->property("clipFar").toFloat());
     else
     {
-        const float halfWidth = scene->property("width").toFloat() / camera->property("horizontalMagnification").toFloat() / 2;
-        const float halfHeight = scene->property("height").toFloat() / camera->property("verticalMagnification").toFloat() / 2;
-        projection.ortho(-halfWidth, halfWidth, -halfHeight, halfHeight,
-                         camera->property("clipNear").toFloat(), camera->property("clipFar").toFloat());
+        const float halfWidth =
+            scene->property("width").toFloat() / camera->property("horizontalMagnification").toFloat() / 2;
+        const float halfHeight =
+            scene->property("height").toFloat() / camera->property("verticalMagnification").toFloat() / 2;
+        projection.ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, camera->property("clipNear").toFloat(),
+                         camera->property("clipFar").toFloat());
     }
     if (!invertible)
         return false;
-    for (const auto* surface : {static_cast<const QQuick3DGeometry*>(&geometry),
-                               static_cast<const QQuick3DGeometry*>(geometry.seaGeometry()),
-                               static_cast<const QQuick3DGeometry*>(geometry.inlandWaterGeometry())})
+    for (const auto* surface :
+         {static_cast<const QQuick3DGeometry*>(&geometry), static_cast<const QQuick3DGeometry*>(geometry.seaGeometry()),
+          static_cast<const QQuick3DGeometry*>(geometry.inlandWaterGeometry())})
     {
         if (surface->vertexData().isEmpty())
             continue;
@@ -455,17 +480,17 @@ static bool terrainFitsCamera(QQuickItem* preview, const TerrainGeometry& geomet
                 for (float z : {minimum.z(), maximum.z()})
                 {
                     const QVector4D clip = projection * view * QVector4D(x, y, z, 1);
-                    if (!(clip.w() > 0) || !std::isfinite(clip.x()) || !std::isfinite(clip.y()) || !std::isfinite(clip.z())
-                        || std::abs(clip.x() / clip.w()) > 1 || std::abs(clip.y() / clip.w()) > 1
-                        || std::abs(clip.z() / clip.w()) > 1)
+                    if (!(clip.w() > 0) || !std::isfinite(clip.x()) || !std::isfinite(clip.y())
+                        || !std::isfinite(clip.z()) || std::abs(clip.x() / clip.w()) > 1
+                        || std::abs(clip.y() / clip.w()) > 1 || std::abs(clip.z() / clip.w()) > 1)
                         return false;
                     QVariant projected;
                     if (!QMetaObject::invokeMethod(preview, "projectPoint", Q_RETURN_ARG(QVariant, projected),
-                                                    Q_ARG(QVariant, QVariant::fromValue(QVector3D(x, y, z)))))
+                                                   Q_ARG(QVariant, QVariant::fromValue(QVector3D(x, y, z)))))
                         return false;
                     const auto screen = projected.value<QVector3D>();
-                    if (screen.x() < 0 || screen.x() > scene->property("width").toFloat()
-                        || screen.y() < 0 || screen.y() > scene->property("height").toFloat())
+                    if (screen.x() < 0 || screen.x() > scene->property("width").toFloat() || screen.y() < 0
+                        || screen.y() > scene->property("height").toFloat())
                     {
                         qCritical() << "Qt's actual projection clips terrain bounds" << screen
                                     << scene->property("width") << scene->property("height")
@@ -495,7 +520,8 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
                              const std::function<QImage()>& capture, bool verifyCloseUp = true)
 {
     Q_UNUSED(window);
-    struct RestoreMask {
+    struct RestoreMask
+    {
         MapViewModel& map;
         std::uint64_t mask;
         ~RestoreMask() { map.setDisplayMask(mask); }
@@ -531,8 +557,9 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
             std::array<std::uint32_t, 6> edges;
             std::memcpy(triangle.data(), triangles.constData() + i, sizeof(triangle));
             std::memcpy(edges.data(), lines.constData() + i * 2, sizeof(edges));
-            if (edges != std::array<std::uint32_t, 6>{triangle[0], triangle[1], triangle[1],
-                                                       triangle[2], triangle[2], triangle[0]})
+            if (edges
+                != std::array<std::uint32_t, 6>{triangle[0], triangle[1], triangle[1], triangle[2], triangle[2],
+                                                triangle[0]})
             {
                 qCritical() << "Water wireframe must show the triangle edges";
                 return false;
@@ -549,7 +576,8 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
         const auto c = sea.vertices()[sea.indices()[i + 2]].position;
         const double perimeter = (b - a).length() + (c - b).length() + (a - c).length();
         const double radius = std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
-                                     - (double(b.z()) - a.z()) * (double(c.x()) - a.x())) / perimeter;
+                                       - (double(b.z()) - a.z()) * (double(c.x()) - a.x()))
+                              / perimeter;
         if (radius > largestRadius)
         {
             largestRadius = radius;
@@ -583,7 +611,7 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
             const QColor color = wireframe.pixelColor(x, y);
             const QColor solid = solidWater.pixelColor(x, y);
             wirePixels += color.blue() > 120 && color.green() > 100 && color.green() > color.red() * 1.3
-                       && color.green() > solid.green() + 40;
+                          && color.green() > solid.green() + 40;
         }
     if (wirePixels < 20)
     {
@@ -622,15 +650,15 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
     }
     if (animation->ready())
     {
-        if (!QMetaObject::invokeMethod(wavesMenu, "click") || animation->wavesEnabled()
-            || animation->ready() || !isFlatOceanTexture(animation->textureData()))
+        if (!QMetaObject::invokeMethod(wavesMenu, "click") || animation->wavesEnabled() || animation->ready()
+            || !isFlatOceanTexture(animation->textureData()))
         {
             qCritical() << "Disabling sea waves must show flat water";
             return false;
         }
         QTest::qWait(250);
-        if (!isFlatOceanTexture(animation->textureData())
-            || !QMetaObject::invokeMethod(wavesMenu, "click") || !animation->wavesEnabled()
+        if (!isFlatOceanTexture(animation->textureData()) || !QMetaObject::invokeMethod(wavesMenu, "click")
+            || !animation->wavesEnabled()
             || !QTest::qWaitFor([&] { return animation->ready() || !animation->errorString().isEmpty(); }, 15000)
             || !animation->ready())
         {
@@ -639,224 +667,222 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
         }
         if (verifyCloseUp)
         {
-        auto* seaMaterial = preview->findChild<QObject*>(QStringLiteral("terrainSeaMaterial"));
-        if (!seaMaterial)
-            return false;
-        const QVariant originalWaveStrength = seaMaterial->property("waveStrength");
-        const QVariant originalShadingStrength = seaMaterial->property("waveShadingStrength");
-        animation->setRunning(false);
-        preview->setProperty("zoomScale", 0.001);
-        preview->setProperty("cameraPitch", 20);
-        preview->setProperty("wireframe", true);
-        preview->setProperty("seaOpacity", 0.0);
-        QTest::qWait(250);
-        const auto vertices = terrain->seaGeometry()->vertexData();
-        const auto frozenTexture = animation->textureData();
-        const auto frozenDisplacement = animation->displacementTexture()->textureData();
-        if (isFlatOceanTexture(frozenTexture))
-            return false;
-        seaMaterial->setProperty("waveStrength", 0.0);
-        animation->displacementTexture()->setTextureData(QByteArray(frozenDisplacement.size(), '\0'));
-        animation->displacementTexture()->update();
-        QTest::qWait(150);
-        const QImage flatWire = capture();
-        seaMaterial->setProperty("waveStrength", 8.0);
-        QTest::qWait(150);
-        const QImage displacedWire = capture();
-        int displacedPixels = 0;
-        const auto isWire = [](const QColor &color) {
-            return color.blue() > 120 && color.green() > 100 && color.green() > color.red() * 1.3;
-        };
-        for (int y = flatWire.height() / 2 - 90; y < flatWire.height() / 2 + 10; ++y)
-            for (int x = flatWire.width() / 2 - 90; x < flatWire.width() / 2 + 90; ++x)
-                displacedPixels += isWire(flatWire.pixelColor(x, y)) != isWire(displacedWire.pixelColor(x, y));
-        if (vertices != terrain->seaGeometry()->vertexData() || frozenTexture != animation->textureData() ||
-            displacedPixels < 100)
-        {
-            qCritical() << "FFT heights must visibly displace water vertices" << displacedPixels;
-            return false;
-        }
-        animation->displacementTexture()->setTextureData(frozenDisplacement);
-        animation->displacementTexture()->update();
-        QTest::qWait(150);
-        const QImage choppyWire = capture();
-        int horizontalPixels = 0;
-        for (int y = displacedWire.height() / 2 - 90; y < displacedWire.height() / 2 + 10; ++y)
-            for (int x = displacedWire.width() / 2 - 90; x < displacedWire.width() / 2 + 90; ++x)
-                horizontalPixels += isWire(displacedWire.pixelColor(x, y)) != isWire(choppyWire.pixelColor(x, y));
-        if (horizontalPixels < 100 || vertices != terrain->seaGeometry()->vertexData() ||
-            frozenTexture != animation->textureData() ||
-            frozenDisplacement != animation->displacementTexture()->textureData())
-        {
-            qCritical() << "FFT horizontal displacement must move wireframe vertices" << horizontalPixels;
-            return false;
-        }
-        QByteArray lowWaves(frozenTexture.size(), '\0');
-        QByteArray highWaves(frozenTexture.size(), '\0');
-        for (int i = 0; i < 256 * 256; ++i)
-        {
-            const std::array<float, 4> low{0.0f, 1.0f, 0.0f, 0.025f};
-            const std::array<float, 4> high{0.0f, 1.0f, 0.0f, 0.075f};
-            std::memcpy(lowWaves.data() + i * sizeof(low), low.data(), sizeof(low));
-            std::memcpy(highWaves.data() + i * sizeof(high), high.data(), sizeof(high));
-        }
-        seaMaterial->setProperty("waveStrength", 80.0);
-        animation->displacementTexture()->setTextureData(QByteArray(frozenDisplacement.size(), '\0'));
-        animation->displacementTexture()->update();
-        animation->setTextureData(lowWaves);
-        animation->update();
-        QTest::qWait(150);
-        const QImage lowWire = capture();
-        animation->setTextureData(highWaves);
-        animation->update();
-        QTest::qWait(150);
-        const QImage highWire = capture();
-        int heightPixels = 0;
-        for (int y = lowWire.height() / 2 - 90; y < lowWire.height() / 2 + 10; ++y)
-            for (int x = lowWire.width() / 2 - 90; x < lowWire.width() / 2 + 90; ++x)
-                heightPixels += isWire(lowWire.pixelColor(x, y)) != isWire(highWire.pixelColor(x, y));
-        if (heightPixels < 100)
-        {
-            qCritical() << "Ocean vertices must respond to heights above one metre" << heightPixels;
-            return false;
-        }
-        animation->displacementTexture()->setTextureData(frozenDisplacement);
-        animation->displacementTexture()->update();
-        QByteArray flatShading(frozenTexture.size(), '\0');
-        QByteArray waveShading(frozenTexture.size(), '\0');
-        for (int y = 0; y < 256; ++y)
-            for (int x = 0; x < 256; ++x)
+            auto* seaMaterial = preview->findChild<QObject*>(QStringLiteral("terrainSeaMaterial"));
+            if (!seaMaterial)
+                return false;
+            const QVariant originalWaveStrength = seaMaterial->property("waveStrength");
+            const QVariant originalShadingStrength = seaMaterial->property("waveShadingStrength");
+            animation->setRunning(false);
+            preview->setProperty("zoomScale", 0.001);
+            preview->setProperty("cameraPitch", 20);
+            preview->setProperty("wireframe", true);
+            preview->setProperty("seaOpacity", 0.0);
+            QTest::qWait(250);
+            const auto vertices = terrain->seaGeometry()->vertexData();
+            const auto frozenTexture = animation->textureData();
+            const auto frozenDisplacement = animation->displacementTexture()->textureData();
+            if (isFlatOceanTexture(frozenTexture))
+                return false;
+            seaMaterial->setProperty("waveStrength", 0.0);
+            animation->displacementTexture()->setTextureData(QByteArray(frozenDisplacement.size(), '\0'));
+            animation->displacementTexture()->update();
+            QTest::qWait(150);
+            const QImage flatWire = capture();
+            seaMaterial->setProperty("waveStrength", 8.0);
+            QTest::qWait(150);
+            const QImage displacedWire = capture();
+            int displacedPixels = 0;
+            const auto isWire = [](const QColor& color) {
+                return color.blue() > 120 && color.green() > 100 && color.green() > color.red() * 1.3;
+            };
+            for (int y = flatWire.height() / 2 - 90; y < flatWire.height() / 2 + 10; ++y)
+                for (int x = flatWire.width() / 2 - 90; x < flatWire.width() / 2 + 90; ++x)
+                    displacedPixels += isWire(flatWire.pixelColor(x, y)) != isWire(displacedWire.pixelColor(x, y));
+            if (vertices != terrain->seaGeometry()->vertexData() || frozenTexture != animation->textureData()
+                || displacedPixels < 100)
             {
-                const std::array<float, 4> flat{0.0f, 1.0f, 0.0f, 0.0f};
-                const std::array<float, 4> wave{0.0f, 1.0f, 0.0f,
-                    0.1f * float(std::sin(x * 2.0 * 3.141592653589793 / 8.0))};
-                const int offset = (y * 256 + x) * int(sizeof(flat));
-                std::memcpy(flatShading.data() + offset, flat.data(), sizeof(flat));
-                std::memcpy(waveShading.data() + offset, wave.data(), sizeof(wave));
+                qCritical() << "FFT heights must visibly displace water vertices" << displacedPixels;
+                return false;
             }
-        seaMaterial->setProperty("waveStrength", 0.0);
-        seaMaterial->setProperty("waveShadingStrength", 32.0);
-        preview->setProperty("wireframe", false);
-        preview->setProperty("seaOpacity", 1.0);
-        animation->setTextureData(flatShading);
-        animation->update();
-        QTest::qWait(150);
-        const QImage flatSurface = capture();
-        animation->setTextureData(waveShading);
-        animation->update();
-        QTest::qWait(150);
-        const QImage waveSurface = capture();
-        int shadedPixels = 0;
-        for (int y = flatSurface.height() / 2 - 90; y < flatSurface.height() / 2 + 10; ++y)
-            for (int x = flatSurface.width() / 2 - 90; x < flatSurface.width() / 2 + 90; ++x)
+            animation->displacementTexture()->setTextureData(frozenDisplacement);
+            animation->displacementTexture()->update();
+            QTest::qWait(150);
+            const QImage choppyWire = capture();
+            int horizontalPixels = 0;
+            for (int y = displacedWire.height() / 2 - 90; y < displacedWire.height() / 2 + 10; ++y)
+                for (int x = displacedWire.width() / 2 - 90; x < displacedWire.width() / 2 + 90; ++x)
+                    horizontalPixels += isWire(displacedWire.pixelColor(x, y)) != isWire(choppyWire.pixelColor(x, y));
+            if (horizontalPixels < 100 || vertices != terrain->seaGeometry()->vertexData()
+                || frozenTexture != animation->textureData()
+                || frozenDisplacement != animation->displacementTexture()->textureData())
             {
-                const QColor a = flatSurface.pixelColor(x, y), b = waveSurface.pixelColor(x, y);
-                shadedPixels += std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 4;
+                qCritical() << "FFT horizontal displacement must move wireframe vertices" << horizontalPixels;
+                return false;
             }
-        if (shadedPixels < 100)
-        {
-            qCritical() << "Wave height must shade water independently of vertex displacement" << shadedPixels;
-            return false;
-        }
-        const QVariant originalTileSize = seaMaterial->property("waveTileSize");
-        seaMaterial->setProperty("waveTileSize", originalTileSize.toDouble() * 0.5);
-        QTest::qWait(150);
-        const QImage smallerWaves = capture();
-        int scaledPixels = 0;
-        for (int y = waveSurface.height() / 2 - 90; y < waveSurface.height() / 2 + 10; ++y)
-            for (int x = waveSurface.width() / 2 - 90; x < waveSurface.width() / 2 + 90; ++x)
+            QByteArray lowWaves(frozenTexture.size(), '\0');
+            QByteArray highWaves(frozenTexture.size(), '\0');
+            for (int i = 0; i < 256 * 256; ++i)
             {
-                const QColor a = waveSurface.pixelColor(x, y), b = smallerWaves.pixelColor(x, y);
-                scaledPixels += std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 4;
+                const std::array<float, 4> low{0.0f, 1.0f, 0.0f, 0.025f};
+                const std::array<float, 4> high{0.0f, 1.0f, 0.0f, 0.075f};
+                std::memcpy(lowWaves.data() + i * sizeof(low), low.data(), sizeof(low));
+                std::memcpy(highWaves.data() + i * sizeof(high), high.data(), sizeof(high));
             }
-        if (scaledPixels < 100)
-        {
-            qCritical() << "Ocean tile size must change the visible wave scale" << scaledPixels;
-            return false;
-        }
-        auto* light = preview->findChild<QObject*>(QStringLiteral("terrainSunLight"));
-        if (!light)
-            return false;
-        const QVariant originalLightRotation = light->property("eulerRotation");
-        const QVariant originalLightBrightness = light->property("brightness");
-        preview->setProperty("cameraPitch", 60);
-        animation->setTextureData(flatShading);
-        animation->update();
-        const float yaw = float(preview->property("cameraYaw").toDouble());
-        light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw + 180, 0)));
-        QTest::qWait(150);
-        const QImage reflectedLight = capture();
-        QByteArray slopedWaves(frozenTexture.size(), '\0');
-        for (int y = 0; y < 256; ++y)
-            for (int x = 0; x < 256; ++x)
+            seaMaterial->setProperty("waveStrength", 80.0);
+            animation->displacementTexture()->setTextureData(QByteArray(frozenDisplacement.size(), '\0'));
+            animation->displacementTexture()->update();
+            animation->setTextureData(lowWaves);
+            animation->update();
+            QTest::qWait(150);
+            const QImage lowWire = capture();
+            animation->setTextureData(highWaves);
+            animation->update();
+            QTest::qWait(150);
+            const QImage highWire = capture();
+            int heightPixels = 0;
+            for (int y = lowWire.height() / 2 - 90; y < lowWire.height() / 2 + 10; ++y)
+                for (int x = lowWire.width() / 2 - 90; x < lowWire.width() / 2 + 90; ++x)
+                    heightPixels += isWire(lowWire.pixelColor(x, y)) != isWire(highWire.pixelColor(x, y));
+            if (heightPixels < 100)
             {
-                const std::array<float, 4> wave{
-                    0.15f * float(std::sin(x * 2.0 * 3.141592653589793 / 16.0)),
-                    1.0f, 0.0f, 0.0f};
-                std::memcpy(slopedWaves.data() + (y * 256 + x) * int(sizeof(wave)),
-                            wave.data(), sizeof(wave));
+                qCritical() << "Ocean vertices must respond to heights above one metre" << heightPixels;
+                return false;
             }
-        animation->setTextureData(slopedWaves);
-        animation->update();
-        QTest::qWait(150);
-        const QImage reflectedWaves = capture();
-        animation->setTextureData(flatShading);
-        animation->update();
-        light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw, 0)));
-        QTest::qWait(150);
-        const QImage awayFromReflection = capture();
-        light->setProperty("brightness", 0.0);
-        QTest::qWait(150);
-        const QImage lightOff = capture();
-        light->setProperty("brightness", originalLightBrightness);
-        light->setProperty("eulerRotation", originalLightRotation);
-        preview->setProperty("cameraPitch", 20);
-        int reflectedPixels = 0;
-        int waveReflectionPixels = 0;
-        for (int y = reflectedLight.height() / 2 - 90; y < reflectedLight.height() / 2 + 10; ++y)
-            for (int x = reflectedLight.width() / 2 - 90; x < reflectedLight.width() / 2 + 90; ++x)
+            animation->displacementTexture()->setTextureData(frozenDisplacement);
+            animation->displacementTexture()->update();
+            QByteArray flatShading(frozenTexture.size(), '\0');
+            QByteArray waveShading(frozenTexture.size(), '\0');
+            for (int y = 0; y < 256; ++y)
+                for (int x = 0; x < 256; ++x)
+                {
+                    const std::array<float, 4> flat{0.0f, 1.0f, 0.0f, 0.0f};
+                    const std::array<float, 4> wave{0.0f, 1.0f, 0.0f,
+                                                    0.1f * float(std::sin(x * 2.0 * 3.141592653589793 / 8.0))};
+                    const int offset = (y * 256 + x) * int(sizeof(flat));
+                    std::memcpy(flatShading.data() + offset, flat.data(), sizeof(flat));
+                    std::memcpy(waveShading.data() + offset, wave.data(), sizeof(wave));
+                }
+            seaMaterial->setProperty("waveStrength", 0.0);
+            seaMaterial->setProperty("waveShadingStrength", 32.0);
+            preview->setProperty("wireframe", false);
+            preview->setProperty("seaOpacity", 1.0);
+            animation->setTextureData(flatShading);
+            animation->update();
+            QTest::qWait(150);
+            const QImage flatSurface = capture();
+            animation->setTextureData(waveShading);
+            animation->update();
+            QTest::qWait(150);
+            const QImage waveSurface = capture();
+            int shadedPixels = 0;
+            for (int y = flatSurface.height() / 2 - 90; y < flatSurface.height() / 2 + 10; ++y)
+                for (int x = flatSurface.width() / 2 - 90; x < flatSurface.width() / 2 + 90; ++x)
+                {
+                    const QColor a = flatSurface.pixelColor(x, y), b = waveSurface.pixelColor(x, y);
+                    shadedPixels += std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 4;
+                }
+            if (shadedPixels < 100)
             {
-                const int reflected = reflectedLight.pixelColor(x, y).red();
-                reflectedPixels += reflected > awayFromReflection.pixelColor(x, y).red() + 8
-                                && reflected > lightOff.pixelColor(x, y).red() + 8;
-                waveReflectionPixels += std::abs(reflected - reflectedWaves.pixelColor(x, y).red()) > 8;
+                qCritical() << "Wave height must shade water independently of vertex displacement" << shadedPixels;
+                return false;
             }
-        if (reflectedPixels < 100 || waveReflectionPixels < 100)
-        {
-            qCritical() << "Sea waves must reflect the scene light in the viewing direction"
-                        << reflectedPixels << waveReflectionPixels;
-            return false;
+            const QVariant originalTileSize = seaMaterial->property("waveTileSize");
+            seaMaterial->setProperty("waveTileSize", originalTileSize.toDouble() * 0.5);
+            QTest::qWait(150);
+            const QImage smallerWaves = capture();
+            int scaledPixels = 0;
+            for (int y = waveSurface.height() / 2 - 90; y < waveSurface.height() / 2 + 10; ++y)
+                for (int x = waveSurface.width() / 2 - 90; x < waveSurface.width() / 2 + 90; ++x)
+                {
+                    const QColor a = waveSurface.pixelColor(x, y), b = smallerWaves.pixelColor(x, y);
+                    scaledPixels += std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 4;
+                }
+            if (scaledPixels < 100)
+            {
+                qCritical() << "Ocean tile size must change the visible wave scale" << scaledPixels;
+                return false;
+            }
+            auto* light = preview->findChild<QObject*>(QStringLiteral("terrainSunLight"));
+            if (!light)
+                return false;
+            const QVariant originalLightRotation = light->property("eulerRotation");
+            const QVariant originalLightBrightness = light->property("brightness");
+            preview->setProperty("cameraPitch", 60);
+            animation->setTextureData(flatShading);
+            animation->update();
+            const float yaw = float(preview->property("cameraYaw").toDouble());
+            light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw + 180, 0)));
+            QTest::qWait(150);
+            const QImage reflectedLight = capture();
+            QByteArray slopedWaves(frozenTexture.size(), '\0');
+            for (int y = 0; y < 256; ++y)
+                for (int x = 0; x < 256; ++x)
+                {
+                    const std::array<float, 4> wave{0.15f * float(std::sin(x * 2.0 * 3.141592653589793 / 16.0)), 1.0f,
+                                                    0.0f, 0.0f};
+                    std::memcpy(slopedWaves.data() + (y * 256 + x) * int(sizeof(wave)), wave.data(), sizeof(wave));
+                }
+            animation->setTextureData(slopedWaves);
+            animation->update();
+            QTest::qWait(150);
+            const QImage reflectedWaves = capture();
+            animation->setTextureData(flatShading);
+            animation->update();
+            light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw, 0)));
+            QTest::qWait(150);
+            const QImage awayFromReflection = capture();
+            light->setProperty("brightness", 0.0);
+            QTest::qWait(150);
+            const QImage lightOff = capture();
+            light->setProperty("brightness", originalLightBrightness);
+            light->setProperty("eulerRotation", originalLightRotation);
+            preview->setProperty("cameraPitch", 20);
+            int reflectedPixels = 0;
+            int waveReflectionPixels = 0;
+            for (int y = reflectedLight.height() / 2 - 90; y < reflectedLight.height() / 2 + 10; ++y)
+                for (int x = reflectedLight.width() / 2 - 90; x < reflectedLight.width() / 2 + 90; ++x)
+                {
+                    const int reflected = reflectedLight.pixelColor(x, y).red();
+                    reflectedPixels += reflected > awayFromReflection.pixelColor(x, y).red() + 8
+                                       && reflected > lightOff.pixelColor(x, y).red() + 8;
+                    waveReflectionPixels += std::abs(reflected - reflectedWaves.pixelColor(x, y).red()) > 8;
+                }
+            if (reflectedPixels < 100 || waveReflectionPixels < 100)
+            {
+                qCritical() << "Sea waves must reflect the scene light in the viewing direction" << reflectedPixels
+                            << waveReflectionPixels;
+                return false;
+            }
+            seaMaterial->setProperty("waveTileSize", originalTileSize);
+            seaMaterial->setProperty("waveShadingStrength", originalShadingStrength);
+            animation->setTextureData(frozenTexture);
+            animation->update();
+            seaMaterial->setProperty("waveStrength", 8.0);
+            preview->setProperty("wireframe", true);
+            preview->setProperty("seaOpacity", 0.0);
+            animation->setRunning(true);
+            QTest::qWait(1200);
+            if (!QTest::qWaitFor([&] { return animation->textureData() != frozenTexture; }, 5000))
+            {
+                qCritical() << "FFT texture did not advance while wireframe was visible";
+                return false;
+            }
+            const QImage animatedWire = capture();
+            int movingWirePixels = 0;
+            for (int y = displacedWire.height() / 2 - 90; y < displacedWire.height() / 2 + 10; ++y)
+                for (int x = displacedWire.width() / 2 - 90; x < displacedWire.width() / 2 + 90; ++x)
+                    movingWirePixels += isWire(choppyWire.pixelColor(x, y)) != isWire(animatedWire.pixelColor(x, y));
+            if (vertices != terrain->seaGeometry()->vertexData() || movingWirePixels < 100)
+            {
+                qCritical() << "FFT must animate water wireframe vertices" << movingWirePixels;
+                return false;
+            }
+            seaMaterial->setProperty("waveStrength", originalWaveStrength);
+            preview->setProperty("wireframe", false);
+            preview->setProperty("cameraPitch", 60);
+            preview->setProperty("seaOpacity", 1.0);
         }
-        seaMaterial->setProperty("waveTileSize", originalTileSize);
-        seaMaterial->setProperty("waveShadingStrength", originalShadingStrength);
-        animation->setTextureData(frozenTexture);
-        animation->update();
-        seaMaterial->setProperty("waveStrength", 8.0);
-        preview->setProperty("wireframe", true);
-        preview->setProperty("seaOpacity", 0.0);
-        animation->setRunning(true);
-        QTest::qWait(1200);
-        if (!QTest::qWaitFor([&] { return animation->textureData() != frozenTexture; }, 5000))
-        {
-            qCritical() << "FFT texture did not advance while wireframe was visible";
-            return false;
-        }
-        const QImage animatedWire = capture();
-        int movingWirePixels = 0;
-        for (int y = displacedWire.height() / 2 - 90; y < displacedWire.height() / 2 + 10; ++y)
-            for (int x = displacedWire.width() / 2 - 90; x < displacedWire.width() / 2 + 90; ++x)
-                movingWirePixels += isWire(choppyWire.pixelColor(x, y)) != isWire(animatedWire.pixelColor(x, y));
-        if (vertices != terrain->seaGeometry()->vertexData() || movingWirePixels < 100)
-        {
-            qCritical() << "FFT must animate water wireframe vertices" << movingWirePixels;
-            return false;
-        }
-        seaMaterial->setProperty("waveStrength", originalWaveStrength);
-        preview->setProperty("wireframe", false);
-        preview->setProperty("cameraPitch", 60);
-        preview->setProperty("seaOpacity", 1.0);
-        }
-        for (const auto &view : {std::pair{0.08, false}, std::pair{0.03, true}})
+        for (const auto& view : {std::pair{0.08, false}, std::pair{0.03, true}})
         {
             preview->setProperty("zoomScale", view.first);
             preview->setProperty("perspective", view.second);
@@ -876,8 +902,9 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
                 for (int x = centerX - 100; x < centerX + 100; ++x)
                 {
                     const QColor a = first.pixelColor(x, y), b = second.pixelColor(x, y);
-                    motion += std::abs(a.red() - b.red()) + std::abs(a.green() - b.green())
-                            + std::abs(a.blue() - b.blue()) > 8;
+                    motion +=
+                        std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue())
+                        > 8;
                 }
             if (motion < 100)
             {
@@ -897,8 +924,7 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
     return true;
 }
 
-static bool testTerrainRoads(QQuickItem* preview, MapViewModel& map,
-                             const std::function<QImage()>& capture)
+static bool testTerrainRoads(QQuickItem* preview, MapViewModel& map, const std::function<QImage()>& capture)
 {
     auto* road = preview->findChild<TerrainRoadGeometry*>(QStringLiteral("terrainRoadGeometry_main"));
     auto* material = preview->findChild<QObject*>(QStringLiteral("terrainRoadMaterial_main"));
@@ -1001,8 +1027,7 @@ static bool testTerrainRoads(QQuickItem* preview, MapViewModel& map,
     return true;
 }
 
-static bool testTerrainAeroways(QQuickItem* preview, MapViewModel& map,
-                                const std::function<QImage()>& capture)
+static bool testTerrainAeroways(QQuickItem* preview, MapViewModel& map, const std::function<QImage()>& capture)
 {
     constexpr std::uint64_t aerowayMask = 1ULL << 18;
     const auto originalMask = map.displayMask();
@@ -1061,8 +1086,8 @@ static bool testTerrainAeroways(QQuickItem* preview, MapViewModel& map,
     for (int y = 0; y < withAeroways.height(); ++y)
         for (int x = 0; x < withAeroways.width(); ++x)
             changedPixels += withAeroways.pixel(x, y) != withoutAeroways.pixel(x, y);
-    if (changedPixels < 5 || road->busy() || road->generationCount() != generation
-        || road->vertexData() != vertices || road->indexData() != indices)
+    if (changedPixels < 5 || road->busy() || road->generationCount() != generation || road->vertexData() != vertices
+        || road->indexData() != indices)
     {
         qCritical() << "Aeroway visibility must render and reuse its mesh" << changedPixels;
         return false;
@@ -1112,8 +1137,7 @@ static QQuickItem* terrainLabel(QQuickItem* parent, const QString& name)
     return nullptr;
 }
 
-static bool testTerrainLabelProjection(QQuickItem* preview, QQuickItem* label,
-                                       const std::function<QImage()>& capture)
+static bool testTerrainLabelProjection(QQuickItem* preview, QQuickItem* label, const std::function<QImage()>& capture)
 {
     const auto originalYaw = preview->property("cameraYaw");
     const auto originalPitch = preview->property("cameraPitch");
@@ -1128,45 +1152,43 @@ static bool testTerrainLabelProjection(QQuickItem* preview, QQuickItem* label,
     const auto matchesProjection = [&] {
         QVariant result;
         if (!QMetaObject::invokeMethod(preview, "projectPoint", Q_RETURN_ARG(QVariant, result),
-                                      Q_ARG(QVariant, label->property("worldPosition"))))
+                                       Q_ARG(QVariant, label->property("worldPosition"))))
             return false;
         const auto expected = result.value<QVector3D>();
         const auto actual = label->property("screenPosition").value<QVector3D>();
-        return (actual - expected).length() < 0.75f
-            && std::abs(label->x() - expected.x() - 10) < 0.75
-            && std::abs(label->y() - expected.y() - label->property("verticalOffset").toDouble()) < 0.75
-            && QQmlProperty(label, QStringLiteral("font.pixelSize")).read().toInt() == 12;
+        return (actual - expected).length() < 0.75f && std::abs(label->x() - expected.x() - 10) < 0.75
+               && std::abs(label->y() - expected.y() - label->property("verticalOffset").toDouble()) < 0.75
+               && QQmlProperty(label, QStringLiteral("font.pixelSize")).read().toInt() == 12;
     };
     const auto check = [&] {
         QTest::qWait(100);
         capture();
         if (!QTest::qWaitFor(matchesProjection, 3000) || !label->isVisible())
         {
-            qCritical() << "Terrain labels must follow the camera's actual projection"
-                        << label->objectName() << label->property("screenPosition");
+            qCritical() << "Terrain labels must follow the camera's actual projection" << label->objectName()
+                        << label->property("screenPosition");
             return false;
         }
         return true;
     };
     const double halfHeight = preview->property("halfHeight").toDouble();
     preview->setProperty("panOffset", QVariant::fromValue(originalPan.value<QVector3D>()
-        + QVector3D(halfHeight * 0.15, 0, halfHeight * 0.1)));
+                                                          + QVector3D(halfHeight * 0.15, 0, halfHeight * 0.1)));
     if (!check())
         return false;
     auto previous = label->property("screenPosition").value<QVector3D>();
-    for (const auto& change : {
-            std::pair{"cameraYaw", QVariant(originalYaw.toDouble() + 30)},
-            std::pair{"cameraPitch", QVariant(originalPitch.toDouble() + 15)},
-            std::pair{"zoomScale", QVariant(originalZoom.toDouble() * 0.8)},
-            std::pair{"perspective", QVariant(!originalPerspective.toBool())}})
+    for (const auto& change : {std::pair{"cameraYaw", QVariant(originalYaw.toDouble() + 30)},
+                               std::pair{"cameraPitch", QVariant(originalPitch.toDouble() + 15)},
+                               std::pair{"zoomScale", QVariant(originalZoom.toDouble() * 0.8)},
+                               std::pair{"perspective", QVariant(!originalPerspective.toBool())}})
     {
         preview->setProperty(change.first, change.second);
         if (!check())
             return false;
         if ((label->property("screenPosition").value<QVector3D>() - previous).length() < 0.1f)
         {
-            qCritical() << "Camera changes must move an off-centre label" << label->objectName()
-                        << change.first << previous << label->property("screenPosition");
+            qCritical() << "Camera changes must move an off-centre label" << label->objectName() << change.first
+                        << previous << label->property("screenPosition");
             return false;
         }
         previous = label->property("screenPosition").value<QVector3D>();
@@ -1190,10 +1212,9 @@ static bool testTerrainLabelProjection(QQuickItem* preview, QQuickItem* label,
     if (!check())
         return false;
     const auto start = label->mapToScene(QPointF(4, label->height() / 2));
-    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button,
-                           Qt::MouseButtons buttons) {
-        QMouseEvent event(type, point, preview->window()->mapToGlobal(point.toPoint()),
-                          button, buttons, Qt::NoModifier);
+    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QMouseEvent event(type, point, preview->window()->mapToGlobal(point.toPoint()), button, buttons,
+                          Qt::NoModifier);
         QCoreApplication::sendEvent(preview->window(), &event);
     };
     mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
@@ -1208,10 +1229,11 @@ static bool testTerrainLabelProjection(QQuickItem* preview, QQuickItem* label,
     preview->setProperty("panOffset", originalPan);
     if (!check())
         return false;
-    auto* camera = preview->findChild<QObject*>(originalPerspective.toBool()
-        ? QStringLiteral("terrainPerspectiveCamera") : QStringLiteral("terrainOrthographicCamera"));
-    const auto direction = camera->property("scenePosition").value<QVector3D>()
-        - preview->property("cameraTarget").value<QVector3D>();
+    auto* camera =
+        preview->findChild<QObject*>(originalPerspective.toBool() ? QStringLiteral("terrainPerspectiveCamera")
+                                                                  : QStringLiteral("terrainOrthographicCamera"));
+    const auto direction =
+        camera->property("scenePosition").value<QVector3D>() - preview->property("cameraTarget").value<QVector3D>();
     preview->setProperty("panOffset", QVariant::fromValue(originalPan.value<QVector3D>() - direction * 2));
     QTest::qWait(100);
     capture();
@@ -1220,8 +1242,8 @@ static bool testTerrainLabelProjection(QQuickItem* preview, QQuickItem* label,
         qCritical() << "Terrain labels behind the camera must be hidden";
         return false;
     }
-    preview->setProperty("panOffset", QVariant::fromValue(originalPan.value<QVector3D>()
-        + QVector3D(halfHeight * 8, 0, 0)));
+    preview->setProperty("panOffset",
+                         QVariant::fromValue(originalPan.value<QVector3D>() + QVector3D(halfHeight * 8, 0, 0)));
     QTest::qWait(100);
     capture();
     if (!QTest::qWaitFor([&] { return !label->isVisible(); }, 3000))
@@ -1254,14 +1276,14 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
         const auto& b = originalMesh->vertices()[originalMesh->indices()[i + 1]].position;
         const auto& c = originalMesh->vertices()[originalMesh->indices()[i + 2]].position;
         const double area = std::abs((double(b.x()) - a.x()) * (double(c.z()) - a.z())
-            - (double(b.z()) - a.z()) * (double(c.x()) - a.x()));
+                                     - (double(b.z()) - a.z()) * (double(c.x()) - a.x()));
         if (area > largestArea)
         {
             largestArea = area;
             sample = (a + b + c) / 3;
         }
     }
-    const auto hit = terrain->pickRay({sample.x(), 100000, sample.z()}, {0,-1,0}, 200000);
+    const auto hit = terrain->pickRay({sample.x(), 100000, sample.z()}, {0, -1, 0}, 200000);
     if (!hit.value(QStringLiteral("hit")).toBool())
         return false;
     const auto ground = hit.value(QStringLiteral("worldPosition")).value<QVector3D>();
@@ -1272,7 +1294,8 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
                         {QStringLiteral("heading"), 0},
                         {QStringLiteral("estimatedArrival"), QString()}};
     auto second = vehicle, third = vehicle;
-    second[QStringLiteral("estimatedArrival")] = QDateTime::currentDateTime().addSecs(8 * 60 + 30).toString(Qt::ISODate);
+    second[QStringLiteral("estimatedArrival")] =
+        QDateTime::currentDateTime().addSecs(8 * 60 + 30).toString(Qt::ISODate);
     second[QStringLiteral("load")] = QStringLiteral("LSD");
     second[QStringLiteral("type")] = QStringLiteral("DD");
     third[QStringLiteral("estimatedArrival")] = QStringLiteral("2000-01-01T00:00:00Z");
@@ -1282,12 +1305,13 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
                         {QStringLiteral("nextBus"), vehicle},
                         {QStringLiteral("nextBus2"), second},
                         {QStringLiteral("nextBus3"), third}};
-    const QVariantMap missingBus{{QStringLiteral("latitude"), 0}, {QStringLiteral("longitude"), 0},
-                                {QStringLiteral("estimatedArrival"), QString()}};
+    const QVariantMap missingBus{{QStringLiteral("latitude"), 0},
+                                 {QStringLiteral("longitude"), 0},
+                                 {QStringLiteral("estimatedArrival"), QString()}};
     const QVariantMap unavailable{{QStringLiteral("serviceNo"), QStringLiteral("20")},
-                                 {QStringLiteral("nextBus"), missingBus},
-                                 {QStringLiteral("nextBus2"), missingBus},
-                                 {QStringLiteral("nextBus3"), missingBus}};
+                                  {QStringLiteral("nextBus"), missingBus},
+                                  {QStringLiteral("nextBus2"), missingBus},
+                                  {QStringLiteral("nextBus3"), missingBus}};
     map.setDisplayLayer(busMask, false);
     map.setDisplayLayer(labelMask, false);
     map.setDisplayLayer(1ULL << 5, true);
@@ -1300,11 +1324,13 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
         return false;
     }
     map.setDisplayLayer(busMask, true);
-    if (!QTest::qWaitFor([&] {
-            return preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus"))
-                && preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus2"))
-                && preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus3"));
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus"))
+                       && preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus2"))
+                       && preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus3"));
+            },
+            3000))
     {
         qCritical() << "All three arriving bus slots must create terrain markers";
         return false;
@@ -1329,9 +1355,12 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
     if (!marker->property("visible").toBool() || !marker->findChild<QObject*>(QStringLiteral("busBody"))
         || std::abs(position.y() - ground.y() - 2) > 0.1
         || preview->findChild<QObject*>(QStringLiteral("terrainBus_20_nextBus"))
-        || terrain->groundPosition(std::numeric_limits<double>::quiet_NaN(), 0).value(QStringLiteral("visible")).toBool())
+        || terrain->groundPosition(std::numeric_limits<double>::quiet_NaN(), 0)
+               .value(QStringLiteral("visible"))
+               .toBool())
     {
-        qCritical() << "Bus models must sit on the retained terrain and omit unavailable coordinates" << position << ground;
+        qCritical() << "Bus models must sit on the retained terrain and omit unavailable coordinates" << position
+                    << ground;
         return false;
     }
     QTest::qWait(150);
@@ -1348,16 +1377,20 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
     if (terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus")))
         return false;
     map.setDisplayLayer(labelMask, true);
-    if (!QTest::qWaitFor([&] {
-            auto* label = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus"));
-            auto* secondLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus2"));
-            auto* thirdLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus3"));
-            return label && label->isVisible()
-                && label->property("text").toString() == QStringLiteral("Svc 10 (Next)\nArr [SEA,SD]")
-                && secondLabel && secondLabel->property("text").toString() == QStringLiteral("Svc 10 (2nd)\n8m [LSD,DD]")
-                && thirdLabel && thirdLabel->property("text").toString() == QStringLiteral("Svc 10 (3rd)\n0m [SEA,SD]")
-                && !terrainLabel(preview, QStringLiteral("terrainBusLabel_20_nextBus"));
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                auto* label = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus"));
+                auto* secondLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus2"));
+                auto* thirdLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus3"));
+                return label && label->isVisible()
+                       && label->property("text").toString() == QStringLiteral("Svc 10 (Next)\nArr [SEA,SD]")
+                       && secondLabel
+                       && secondLabel->property("text").toString() == QStringLiteral("Svc 10 (2nd)\n8m [LSD,DD]")
+                       && thirdLabel
+                       && thirdLabel->property("text").toString() == QStringLiteral("Svc 10 (3rd)\n0m [SEA,SD]")
+                       && !terrainLabel(preview, QStringLiteral("terrainBusLabel_20_nextBus"));
+            },
+            3000))
     {
         qCritical() << "Bus labels must match 2D service, slot, ETA and default load/type formatting";
         return false;
@@ -1377,9 +1410,11 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
     if (!testTerrainLabelProjection(preview, label, capture))
         return false;
     map.setDisplayLayer(busMask, false);
-    if (!QTest::qWaitFor([&] {
-            return !preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus")) && label->isVisible();
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return !preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus")) && label->isVisible();
+            },
+            3000))
         return false;
     map.setDisplayLayer(busMask, true);
     vehicle[QStringLiteral("heading")] = std::acos(-1.0) / 2;
@@ -1391,19 +1426,21 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
     service[QStringLiteral("nextBus2")] = missingBus;
     service[QStringLiteral("nextBus3")] = missingBus;
     buses.setArrivals({service});
-    if (!QTest::qWaitFor([&] {
-            auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus"));
-            auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus"));
-            return updated && updated->property("visible").toBool()
-                && updated->property("position").value<QVector3D>().x() > position.x() + 90
-                && std::abs(updated->property("eulerRotation").value<QVector3D>().y() + 90) < 0.01
-                && !preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus2"))
-                && !preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus3"))
-                && updatedLabel && updatedLabel->property("text").toString() == QStringLiteral("Svc 10 (Next)\nArr [SDA,DD]")
-                && updatedLabel->property("worldPosition").value<QVector3D>().x() > position.x() + 90
-                && !terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus2"))
-                && !terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus3"));
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus"));
+                auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus"));
+                return updated && updated->property("visible").toBool()
+                       && updated->property("position").value<QVector3D>().x() > position.x() + 90
+                       && std::abs(updated->property("eulerRotation").value<QVector3D>().y() + 90) < 0.01
+                       && !preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus2"))
+                       && !preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus3")) && updatedLabel
+                       && updatedLabel->property("text").toString() == QStringLiteral("Svc 10 (Next)\nArr [SDA,DD]")
+                       && updatedLabel->property("worldPosition").value<QVector3D>().x() > position.x() + 90
+                       && !terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus2"))
+                       && !terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus3"));
+            },
+            3000))
     {
         qCritical() << "Live buses must move, convert radian headings, and remove unavailable slots";
         return false;
@@ -1422,18 +1459,19 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
     vehicle[QStringLiteral("latitude")] = 0;
     service[QStringLiteral("nextBus")] = vehicle;
     buses.setArrivals({service});
-    if (!QTest::qWaitFor([&] {
-            auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus"));
-            auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus"));
-            return updated && !updated->property("visible").toBool()
-                && updatedLabel && !updatedLabel->property("visible").toBool();
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus"));
+                auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus"));
+                return updated && !updated->property("visible").toBool() && updatedLabel
+                       && !updatedLabel->property("visible").toBool();
+            },
+            3000))
         return false;
     buses.setArrivals({});
     map.setDisplayLayer(busMask, false);
     if (!QTest::qWaitFor([&] { return !preview->findChild<QObject*>(QStringLiteral("terrainBus_10_nextBus")); }, 3000)
-        || terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus"))
-        || terrain->mesh() != originalMesh)
+        || terrainLabel(preview, QStringLiteral("terrainBusLabel_10_nextBus")) || terrain->mesh() != originalMesh)
     {
         qCritical() << "Clearing Bus Tracks must remove markers without rebuilding terrain";
         return false;
@@ -1445,8 +1483,7 @@ static bool testTerrainBuses(QQuickItem* preview, MapViewModel& map, TestBusServ
     return true;
 }
 
-static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map,
-                                       const std::function<QImage()>& capture)
+static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map, const std::function<QImage()>& capture)
 {
     constexpr std::uint64_t points = 1ULL << 24;
     constexpr std::uint64_t labels = 1ULL << 25;
@@ -1468,24 +1505,27 @@ static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map,
         return false;
     const auto station = stations[stationIndex].toMap();
     const auto location = terrain->groundPosition(station.value(QStringLiteral("latitude")).toDouble(),
-                                                   station.value(QStringLiteral("longitude")).toDouble());
+                                                  station.value(QStringLiteral("longitude")).toDouble());
     if (!location.value(QStringLiteral("visible")).toBool())
         return false;
     const auto position = location.value(QStringLiteral("position")).value<QVector3D>();
     const auto center = terrain->terrainCenter();
     QMetaObject::invokeMethod(preview, "resetCamera");
     preview->setProperty("zoomScale", 0.001);
-    preview->setProperty("panOffset", QVariant::fromValue(QVector3D(position.x() - center.x(), position.y() - center.y(),
-                                                                      position.z() - center.z())));
+    preview->setProperty(
+        "panOffset", QVariant::fromValue(
+                         QVector3D(position.x() - center.x(), position.y() - center.y(), position.z() - center.z())));
     map.setDisplayMask((originalMask | points) & ~labels);
     const QString suffix = QString::number(stationIndex);
     const QString itemName = QStringLiteral("terrainRailwayStation_") + suffix;
     const QString pointName = QStringLiteral("terrainRailwayStationMarker_") + suffix;
     const QString labelName = QStringLiteral("terrainRailwayStationLabel_") + suffix;
-    if (!QTest::qWaitFor([&] {
-            const auto* marker = terrainLabel(preview, pointName);
-            return marker && marker->isVisible();
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                const auto* marker = terrainLabel(preview, pointName);
+                return marker && marker->isVisible();
+            },
+            3000))
     {
         qCritical() << "An enabled station must appear at its terrain location";
         return false;
@@ -1494,8 +1534,8 @@ static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map,
     auto* marker = terrainLabel(preview, pointName);
     auto* label = terrainLabel(preview, labelName);
     if (!item || !marker || !label || marker->width() != 6 || marker->height() != 6
-        || marker->property("color").value<QColor>() != QColor::fromRgbF(0.9, 0.1, 0.2, 0.7)
-        || label->isVisible() || label->property("text").toString() != QStringLiteral("NS17 Bishan")
+        || marker->property("color").value<QColor>() != QColor::fromRgbF(0.9, 0.1, 0.2, 0.7) || label->isVisible()
+        || label->property("text").toString() != QStringLiteral("NS17 Bishan")
         || item->property("location").toMap().value(QStringLiteral("position")).value<QVector3D>() != position)
     {
         qCritical() << "Station marker, name or geographic position does not match the 2D data";
@@ -1516,10 +1556,12 @@ static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map,
         return false;
     }
     map.setDisplayMask((originalMask | labels) & ~points);
-    if (!QTest::qWaitFor([&] {
-            const auto* name = terrainLabel(preview, labelName);
-            return name && name->isVisible();
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                const auto* name = terrainLabel(preview, labelName);
+                return name && name->isVisible();
+            },
+            3000))
     {
         qCritical() << "Station labels must appear independently when zoomed in";
         return false;
@@ -1550,7 +1592,7 @@ static bool testTerrainRailwayStations(QQuickItem* preview, MapViewModel& map,
 }
 
 static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map, TestFlightService& flights,
-                                         const std::function<QImage()>& capture)
+                                          const std::function<QImage()>& capture)
 {
     constexpr std::uint64_t railwayMask = 1 << 20;
     constexpr std::uint64_t flightsMask = 1 << 26;
@@ -1611,12 +1653,11 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
     if (!hit.value(QStringLiteral("hit")).toBool())
         return false;
     const auto lowFlight = terrain->flightPosition(hit.value(QStringLiteral("latitude")).toDouble(),
-                                                    hit.value(QStringLiteral("longitude")).toDouble(), 0);
+                                                   hit.value(QStringLiteral("longitude")).toDouble(), 0);
     const auto lowPosition = lowFlight.value(QStringLiteral("position")).value<QVector3D>();
-    const auto ground = terrain->pickRay(QVector3D(lowPosition.x(), 100000, lowPosition.z()),
-                                         QVector3D(0, -1, 0), 200000);
-    if (!lowFlight.value(QStringLiteral("visible")).toBool()
-        || !ground.value(QStringLiteral("hit")).toBool()
+    const auto ground =
+        terrain->pickRay(QVector3D(lowPosition.x(), 100000, lowPosition.z()), QVector3D(0, -1, 0), 200000);
+    if (!lowFlight.value(QStringLiteral("visible")).toBool() || !ground.value(QStringLiteral("hit")).toBool()
         || lowPosition.y() < ground.value(QStringLiteral("worldPosition")).value<QVector3D>().y() + 99.9f)
     {
         qCritical() << "Low aircraft must remain above the rendered terrain" << ground << lowFlight;
@@ -1631,14 +1672,17 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
                          {QStringLiteral("heading"), 0}};
     QVariantList history;
     for (int i = 0; i < 4; ++i)
-        history.append(QVariantMap{{QStringLiteral("latitude"), aircraft.value(QStringLiteral("latitude"))},
-                                   {QStringLiteral("longitude"), aircraft.value(QStringLiteral("longitude")).toDouble()
-                                                                    - (3 - i) * 0.04},
-                                   {QStringLiteral("altitude"), 6000 + i * 1000}});
+        history.append(QVariantMap{
+            {QStringLiteral("latitude"), aircraft.value(QStringLiteral("latitude"))},
+            {QStringLiteral("longitude"), aircraft.value(QStringLiteral("longitude")).toDouble() - (3 - i) * 0.04},
+            {QStringLiteral("altitude"), 6000 + i * 1000}});
     aircraft.insert(QStringLiteral("history"), history);
-    const auto aircraftPosition = terrain->flightPosition(aircraft.value(QStringLiteral("latitude")).toDouble(),
-        aircraft.value(QStringLiteral("longitude")).toDouble(), aircraft.value(QStringLiteral("altitude")).toDouble())
-        .value(QStringLiteral("position")).value<QVector3D>();
+    const auto aircraftPosition = terrain
+                                      ->flightPosition(aircraft.value(QStringLiteral("latitude")).toDouble(),
+                                                       aircraft.value(QStringLiteral("longitude")).toDouble(),
+                                                       aircraft.value(QStringLiteral("altitude")).toDouble())
+                                      .value(QStringLiteral("position"))
+                                      .value<QVector3D>();
     preview->setProperty("panOffset", QVariant::fromValue(aircraftPosition - terrain->terrainCenter()));
     flights.setAircraft({aircraft});
     map.setDisplayLayer(flightsMask, false);
@@ -1670,8 +1714,8 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
             || std::abs(modelScale.y() - expectedScale) > expectedScale * 1e-5
             || std::abs(modelScale.z() - expectedScale) > expectedScale * 1e-5)
         {
-            qCritical() << "Aircraft dimensions must be one twelfth of their original size"
-                        << zoom << modelScale << expectedScale;
+            qCritical() << "Aircraft dimensions must be one twelfth of their original size" << zoom << modelScale
+                        << expectedScale;
             return false;
         }
     }
@@ -1701,8 +1745,7 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
         const float span = std::abs(vertex[0]);
         for (int station : {0, 1})
         {
-            if (std::abs(span - (station == 0 ? 3.8f : 14.0f)) < 0.001f
-                && vertex[2] > -26 && vertex[2] < 26)
+            if (std::abs(span - (station == 0 ? 3.8f : 14.0f)) < 0.001f && vertex[2] > -26 && vertex[2] < 26)
             {
                 auto& bounds = wingRoots[side][station];
                 bounds.leading = std::min(bounds.leading, vertex[2]);
@@ -1723,28 +1766,30 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
             const auto& bounds = wingRoots[side][station];
             const float chord = bounds.trailing - bounds.leading;
             const float thickness = bounds.top - bounds.bottom;
-            if (chord <= 0 || chord > (station == 0 ? 20.0f : 18.0f) + 0.001f
-                || thickness <= 0 || thickness > (station == 0 ? 1.1f : 0.9f) + 0.001f)
+            if (chord <= 0 || chord > (station == 0 ? 20.0f : 18.0f) + 0.001f || thickness <= 0
+                || thickness > (station == 0 ? 1.1f : 0.9f) + 0.001f)
             {
-                qCritical() << "Both wing roots must have a narrower chord and thinner profile"
-                            << side << station << chord << thickness;
+                qCritical() << "Both wing roots must have a narrower chord and thinner profile" << side << station
+                            << chord << thickness;
                 return false;
             }
         }
         if (innerLeading[side] >= outerLeading[side] || outerLeading[side] == 100)
         {
-            qCritical() << "Both wings must sweep aft toward their tips" << side
-                        << innerLeading[side] << outerLeading[side];
+            qCritical() << "Both wings must sweep aft toward their tips" << side << innerLeading[side]
+                        << outerLeading[side];
             return false;
         }
     }
     const QVector3D previous = flight->property("position").value<QVector3D>();
     aircraft[QStringLiteral("heading")] = 90;
     flights.setAircraft({aircraft});
-    if (!QTest::qWaitFor([&] {
-            auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"));
-            return updated && std::abs(updated->property("eulerRotation").value<QVector3D>().y() + 90) < 0.01;
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"));
+                return updated && std::abs(updated->property("eulerRotation").value<QVector3D>().y() + 90) < 0.01;
+            },
+            3000))
     {
         qCritical() << "Aircraft must rotate clockwise to follow heading";
         return false;
@@ -1760,19 +1805,22 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
         }
     if (rotatedPixels < 5 || visibleAfterUpdate < 20)
     {
-        qCritical() << "Changing aircraft heading must leave a visible rotated model"
-                    << rotatedPixels << visibleAfterUpdate;
+        qCritical() << "Changing aircraft heading must leave a visible rotated model" << rotatedPixels
+                    << visibleAfterUpdate;
         return false;
     }
     map.setDisplayLayer(labelMask, true);
-    if (!QTest::qWaitFor([&] {
-            auto* label = terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
-            return label && label->isVisible() && label->property("text").toString() == QStringLiteral("SQ123\n9000");
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                auto* label = terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
+                return label && label->isVisible()
+                       && label->property("text").toString() == QStringLiteral("SQ123\n9000");
+            },
+            3000))
     {
         auto* failedLabel = terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
-        qCritical() << "Flight labels must show the 2D callsign and barometric altitude"
-                    << failedLabel << (failedLabel ? failedLabel->property("text") : QVariant())
+        qCritical() << "Flight labels must show the 2D callsign and barometric altitude" << failedLabel
+                    << (failedLabel ? failedLabel->property("text") : QVariant())
                     << (failedLabel ? failedLabel->property("screenPosition") : QVariant())
                     << (failedLabel ? failedLabel->property("markerVisible") : QVariant());
         return false;
@@ -1792,9 +1840,9 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
     if (!testTerrainLabelProjection(preview, label, capture))
         return false;
     map.setDisplayLayer(flightsMask, false);
-    if (!QTest::qWaitFor([&] {
-            return label->isVisible() && !preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"));
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] { return label->isVisible() && !preview->findChild<QObject*>(QStringLiteral("terrainFlight_test")); },
+            3000))
         return false;
     map.setDisplayLayer(labelMask, false);
     if (!QTest::qWaitFor([&] { return !terrainLabel(preview, QStringLiteral("terrainFlightLabel_test")); }, 3000))
@@ -1823,8 +1871,8 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
     if (trailPixels < 5 || std::abs(firstAlpha - 0.1f) > 0.001f || std::abs(lastAlpha - 1.0f) > 0.001f
         || std::abs(firstHeight - 1828.8f) > 1 || std::abs(lastHeight - 2743.2f) > 1)
     {
-        qCritical() << "Flight trails must render recorded altitudes and fade towards the oldest sample"
-                    << trailPixels << firstAlpha << lastAlpha << firstHeight << lastHeight;
+        qCritical() << "Flight trails must render recorded altitudes and fade towards the oldest sample" << trailPixels
+                    << firstAlpha << lastAlpha << firstHeight << lastHeight;
         return false;
     }
     QVariantMap second = aircraft;
@@ -1867,34 +1915,41 @@ static bool testTerrainRailwaysAndFlights(QQuickItem* preview, MapViewModel& map
     aircraft[QStringLiteral("callsign")] = QStringLiteral("SQ456");
     aircraft[QStringLiteral("altitude")] = 9001;
     flights.setAircraft({aircraft});
-    if (!QTest::qWaitFor([&] {
-            auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"));
-            auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
-            return updated && updated->property("position").value<QVector3D>().x() > previous.x() + 500
-                && updatedLabel && updatedLabel->property("text").toString() == QStringLiteral("SQ456\n9001")
-                && updatedLabel->property("worldPosition").value<QVector3D>().x() > previous.x() + 500;
-        }, 3000) || flightPixels < 5 || previous.y() < 914)
+    if (!QTest::qWaitFor(
+            [&] {
+                auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"));
+                auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
+                return updated && updated->property("position").value<QVector3D>().x() > previous.x() + 500
+                       && updatedLabel && updatedLabel->property("text").toString() == QStringLiteral("SQ456\n9001")
+                       && updatedLabel->property("worldPosition").value<QVector3D>().x() > previous.x() + 500;
+            },
+            3000)
+        || flightPixels < 5 || previous.y() < 914)
     {
         qCritical() << "Live flight markers must render at altitude and follow updates" << flightPixels << previous;
         return false;
     }
     aircraft[QStringLiteral("longitude")] = 0.0;
     flights.setAircraft({aircraft});
-    if (!QTest::qWaitFor([&] {
-            auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"));
-            auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
-            return updated && !updated->property("visible").toBool()
-                && updatedLabel && !updatedLabel->property("visible").toBool();
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                auto* updated = preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"));
+                auto* updatedLabel = terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
+                return updated && !updated->property("visible").toBool() && updatedLabel
+                       && !updatedLabel->property("visible").toBool();
+            },
+            3000))
     {
         qCritical() << "Aircraft outside terrain coverage must not be shown";
         return false;
     }
     flights.setAircraft({});
-    if (!QTest::qWaitFor([&] {
-            return !preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"))
-                && !terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return !preview->findChild<QObject*>(QStringLiteral("terrainFlight_test"))
+                       && !terrainLabel(preview, QStringLiteral("terrainFlightLabel_test"));
+            },
+            3000))
     {
         qCritical() << "Removed flights must remove their markers";
         return false;
@@ -1936,23 +1991,25 @@ static bool testTerrainCompass(QQuickItem* preview, const std::function<QImage()
         return count;
     };
     QImage first;
-    for (const auto& orientation : {std::pair{0.0, 90.0}, std::pair{90.0, 40.0},
-                                    std::pair{180.0, 270.0}, std::pair{270.0, 40.0},
-                                    std::pair{395.0, 40.0}, std::pair{-30.0, 290.0}})
+    for (const auto& orientation : {std::pair{0.0, 90.0}, std::pair{90.0, 40.0}, std::pair{180.0, 270.0},
+                                    std::pair{270.0, 40.0}, std::pair{395.0, 40.0}, std::pair{-30.0, 290.0}})
     {
         preview->setProperty("cameraYaw", orientation.first);
         preview->setProperty("cameraPitch", orientation.second);
         QTest::qWait(80);
         const auto image = capture();
         auto* camera = preview->findChild<QObject*>(preview->property("perspective").toBool()
-            ? QStringLiteral("terrainPerspectiveCamera") : QStringLiteral("terrainOrthographicCamera"));
-        const auto expected = camera->property("sceneTransform").value<QMatrix4x4>().inverted()
-            .mapVector(QVector3D(0, 0, -1)).normalized();
+                                                        ? QStringLiteral("terrainPerspectiveCamera")
+                                                        : QStringLiteral("terrainOrthographicCamera"));
+        const auto expected = camera->property("sceneTransform")
+                                  .value<QMatrix4x4>()
+                                  .inverted()
+                                  .mapVector(QVector3D(0, 0, -1))
+                                  .normalized();
         const auto actual = compass->property("northDirection").value<QVector3D>();
         const int bearing = qRound(std::fmod(std::fmod(orientation.first, 360.0) + 360.0, 360.0)) % 360;
         if ((expected - actual).length() > 0.001f
-            || heading->property("text").toString() != QStringLiteral("%1\u00b0").arg(bearing)
-            || redPixels(image) < 20)
+            || heading->property("text").toString() != QStringLiteral("%1\u00b0").arg(bearing) || redPixels(image) < 20)
         {
             qCritical() << "The rendered compass must follow actual camera yaw/pitch and wrap its heading"
                         << orientation.first << orientation.second << expected << actual << heading->property("text");
@@ -1967,7 +2024,7 @@ static bool testTerrainCompass(QQuickItem* preview, const std::function<QImage()
                 for (int x = -43; x <= 43; ++x)
                     if (x * x + y * y < 43 * 43)
                         changed += first.pixel(qRound(center.x()) + x, qRound(center.y()) + y)
-                            != image.pixel(qRound(center.x()) + x, qRound(center.y()) + y);
+                                   != image.pixel(qRound(center.x()) + x, qRound(center.y()) + y);
             if (changed < 30)
             {
                 qCritical() << "Changing camera orientation must repaint the spherical compass";
@@ -1992,7 +2049,7 @@ static bool testTerrainCompass(QQuickItem* preview, const std::function<QImage()
         for (int x = -43; x <= 43; ++x)
             if (x * x + y * y < 43 * 43
                 && before.pixel(qRound(center.x()) + x, qRound(center.y()) + y)
-                    != after.pixel(qRound(center.x()) + x, qRound(center.y()) + y))
+                       != after.pixel(qRound(center.x()) + x, qRound(center.y()) + y))
             {
                 qCritical() << "Zoom, pan and perspective must not change compass orientation";
                 return false;
@@ -2006,10 +2063,9 @@ static bool testTerrainCompass(QQuickItem* preview, const std::function<QImage()
     capture();
     const auto panBefore = preview->property("panOffset").value<QVector3D>();
     const auto start = compass->mapToScene(QPointF(60, 60));
-    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button,
-                           Qt::MouseButtons buttons) {
-        QMouseEvent event(type, point, preview->window()->mapToGlobal(point.toPoint()),
-                          button, buttons, Qt::NoModifier);
+    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QMouseEvent event(type, point, preview->window()->mapToGlobal(point.toPoint()), button, buttons,
+                          Qt::NoModifier);
         QCoreApplication::sendEvent(preview->window(), &event);
     };
     mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
@@ -2040,13 +2096,11 @@ static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* p
     auto* fpsLabel = root->findChild<QObject*>(QStringLiteral("renderFpsLabel"));
     if (!hud || !canvas || !coordinates || !refresh || !status || !fpsLabel || !hud->isVisible())
     {
-        qCritical() << "Terrain HUD must be visible and expose its values"
-                    << hud << canvas << coordinates << refresh << (hud && hud->isVisible())
-                    << preview->size();
+        qCritical() << "Terrain HUD must be visible and expose its values" << hud << canvas << coordinates << refresh
+                    << (hud && hud->isVisible()) << preview->size();
         return false;
     }
-    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button,
-                           Qt::MouseButtons buttons) {
+    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button, Qt::MouseButtons buttons) {
         QMouseEvent event(type, point, window.mapToGlobal(point.toPoint()), button, buttons, Qt::NoModifier);
         QCoreApplication::sendEvent(&window, &event);
     };
@@ -2055,8 +2109,8 @@ static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* p
         if (!QMetaObject::invokeMethod(preview, "hudCoordinates", Q_RETURN_ARG(QVariant, value),
                                        Q_ARG(QVariant, QVariant(x)), Q_ARG(QVariant, QVariant(y))))
             return QVariantMap{};
-        return value.metaType() == QMetaType::fromType<QJSValue>()
-            ? value.value<QJSValue>().toVariant().toMap() : value.toMap();
+        return value.metaType() == QMetaType::fromType<QJSValue>() ? value.value<QJSValue>().toVariant().toMap()
+                                                                   : value.toMap();
     };
     for (const bool perspective : {false, true})
     {
@@ -2071,17 +2125,20 @@ static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* p
                                   Q_ARG(QVariant, QVariant::fromValue(QVector3D(5000, 0, -5000))));
         const auto point = projected.value<QVector3D>();
         const auto actual = callCoordinates(point.x(), point.y());
-        if (!expected.value(QStringLiteral("visible")).toBool()
-            || !actual.value(QStringLiteral("visible")).toBool()
+        if (!expected.value(QStringLiteral("visible")).toBool() || !actual.value(QStringLiteral("visible")).toBool()
             || !surface.value(QStringLiteral("hit")).toBool()
             || std::abs(expected.value(QStringLiteral("longitude")).toDouble()
-                        - surface.value(QStringLiteral("longitude")).toDouble()) > 0.000001
+                        - surface.value(QStringLiteral("longitude")).toDouble())
+                   > 0.000001
             || std::abs(expected.value(QStringLiteral("latitude")).toDouble()
-                        - surface.value(QStringLiteral("latitude")).toDouble()) > 0.000001
+                        - surface.value(QStringLiteral("latitude")).toDouble())
+                   > 0.000001
             || std::abs(actual.value(QStringLiteral("longitude")).toDouble()
-                        - expected.value(QStringLiteral("longitude")).toDouble()) > 0.00001
+                        - expected.value(QStringLiteral("longitude")).toDouble())
+                   > 0.00001
             || std::abs(actual.value(QStringLiteral("latitude")).toDouble()
-                        - expected.value(QStringLiteral("latitude")).toDouble()) > 0.00001
+                        - expected.value(QStringLiteral("latitude")).toDouble())
+                   > 0.00001
             || callCoordinates(-1, -1).value(QStringLiteral("visible")).toBool()
             || geometry.mapCoordinates(1e9, 1e9).value(QStringLiteral("visible")).toBool())
         {
@@ -2092,10 +2149,12 @@ static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* p
         mouse(QEvent::MouseMove, scenePoint, Qt::NoButton, Qt::NoButton);
         const auto hoverValue = hud->property("coordinates");
         const auto hover = hoverValue.metaType() == QMetaType::fromType<QJSValue>()
-            ? hoverValue.value<QJSValue>().toVariant().toMap() : hoverValue.toMap();
+                               ? hoverValue.value<QJSValue>().toVariant().toMap()
+                               : hoverValue.toMap();
         if (!hover.value(QStringLiteral("visible")).toBool()
             || std::abs(hover.value(QStringLiteral("longitude")).toDouble()
-                        - expected.value(QStringLiteral("longitude")).toDouble()) > 0.00001
+                        - expected.value(QStringLiteral("longitude")).toDouble())
+                   > 0.00001
             || !coordinates->property("text").toString().startsWith(QStringLiteral("Coord: [")))
         {
             qCritical() << "HUD coordinates must update on mouse hover" << coordinates->property("text");
@@ -2121,8 +2180,7 @@ static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* p
     {
         hud->setProperty("refreshRate", rate);
         const QString value = rate < 0 ? QStringLiteral("--") : QString::number(rate);
-        if (status->property("renderFps").toInt() != rate
-            || !fpsLabel->property("text").toString().endsWith(value))
+        if (status->property("renderFps").toInt() != rate || !fpsLabel->property("text").toString().endsWith(value))
         {
             qCritical() << "Status-bar FPS must follow the terrain presentation rate" << rate
                         << status->property("renderFps") << fpsLabel->property("text");
@@ -2130,10 +2188,12 @@ static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* p
         }
     }
     hud->setProperty("refreshRate", -1);
-    if (!QTest::qWaitFor([&] {
-            const int rate = hud->property("refreshRate").toInt();
-            return rate > 0 && status->property("renderFps").toInt() == rate;
-        }, 2500))
+    if (!QTest::qWaitFor(
+            [&] {
+                const int rate = hud->property("refreshRate").toInt();
+                return rate > 0 && status->property("renderFps").toInt() == rate;
+            },
+            2500))
     {
         qCritical() << "Terrain presentation must update the status-bar FPS";
         return false;
@@ -2142,8 +2202,7 @@ static bool testTerrainHud(QQuickWindow& window, QQuickItem* root, QQuickItem* p
     preview->setProperty("cameraPitch", 0);
     QTest::qWait(50);
     window.grabWindow();
-    if (callCoordinates(canvas->width() / 2, canvas->height() / 2)
-            .value(QStringLiteral("visible")).toBool())
+    if (callCoordinates(canvas->width() / 2, canvas->height() / 2).value(QStringLiteral("visible")).toBool())
     {
         qCritical() << "A ray parallel to the sea-level plane must not produce HUD coordinates";
         return false;
@@ -2189,7 +2248,7 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
             qCritical() << "Camera does not frame the scene" << perspective << preview->size();
             return false;
         }
-        const auto expected = geometry.pickRay({5000,10000,-5000}, {0,-1,0}, 20000);
+        const auto expected = geometry.pickRay({5000, 10000, -5000}, {0, -1, 0}, 20000);
         const auto world = expected.value(QStringLiteral("worldPosition")).value<QVector3D>();
         const auto screen = project(world);
         QVariant picked;
@@ -2198,14 +2257,20 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
                                           Q_ARG(QVariant, QVariant(screen.x())), Q_ARG(QVariant, QVariant(screen.y()))))
             return false;
         const auto result = picked.metaType() == QMetaType::fromType<QJSValue>()
-            ? picked.value<QJSValue>().toVariant().toMap() : picked.toMap();
+                                ? picked.value<QJSValue>().toVariant().toMap()
+                                : picked.toMap();
         const auto position = result.value(QStringLiteral("worldPosition")).value<QVector3D>();
         const auto map = result.value(QStringLiteral("mapPosition")).toPointF();
         if (!result.value(QStringLiteral("hit")).toBool() || (position - world).length() > 0.2
-            || std::abs(X_WGS84_BUILD_COORD_TO_MAP_COORD(result.value(QStringLiteral("longitude")).toDouble(), mapProperty)
-                        - map.x()) > 0.01
-            || std::abs(Y_WGS84_BUILD_COORD_TO_MAP_COORD(result.value(QStringLiteral("latitude")).toDouble(), mapProperty)
-                        - map.y()) > 0.01 || controller.statusMessage().isEmpty())
+            || std::abs(
+                   X_WGS84_BUILD_COORD_TO_MAP_COORD(result.value(QStringLiteral("longitude")).toDouble(), mapProperty)
+                   - map.x())
+                   > 0.01
+            || std::abs(
+                   Y_WGS84_BUILD_COORD_TO_MAP_COORD(result.value(QStringLiteral("latitude")).toDouble(), mapProperty)
+                   - map.y())
+                   > 0.01
+            || controller.statusMessage().isEmpty())
         {
             qCritical() << "Screen rays must recover visible triangles and round-trip geographic coordinates" << result;
             return false;
@@ -2242,8 +2307,7 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
         }
         QMetaObject::invokeMethod(preview, "resetCamera");
         call("orbitBy", 2000, 2000);
-        if (preview->property("cameraPitch").toDouble() != 180
-            || preview->property("cameraYaw").toDouble() != 15)
+        if (preview->property("cameraPitch").toDouble() != 180 || preview->property("cameraYaw").toDouble() != 15)
         {
             qCritical() << "Orbit must wrap through full rotations" << preview->property("cameraPitch")
                         << preview->property("cameraYaw");
@@ -2263,8 +2327,7 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
         QTest::qWait(30);
         window.grabWindow();
         const auto belowAfter = project(centre);
-        if (preview->property("cameraPitch").toDouble() != 290
-            || std::abs(belowAfter.x() - belowBefore.x() - 30) > 0.5
+        if (preview->property("cameraPitch").toDouble() != 290 || std::abs(belowAfter.x() - belowBefore.x() - 30) > 0.5
             || std::abs(belowAfter.y() - belowBefore.y() + 15) > 0.5)
         {
             qCritical() << "Orbit and ground-plane panning must work beneath the terrain" << belowBefore << belowAfter;
@@ -2278,10 +2341,11 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
             const double actualZoom = preview->property("zoomScale").toDouble();
             const double expectedDistance = preview->property("fitDistance").toDouble() * expectedZoom;
             if (std::abs(actualZoom - expectedZoom) > expectedZoom * 1e-6
-                || std::abs(preview->property("cameraDistance").toDouble() - expectedDistance) > expectedDistance * 1e-6)
+                || std::abs(preview->property("cameraDistance").toDouble() - expectedDistance)
+                       > expectedDistance * 1e-6)
             {
-                qCritical() << "Zoom and orbit distance must continue beyond the former limits"
-                            << steps << actualZoom << expectedZoom;
+                qCritical() << "Zoom and orbit distance must continue beyond the former limits" << steps << actualZoom
+                            << expectedZoom;
                 return false;
             }
         }
@@ -2296,8 +2360,8 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
             }
         }
     }
-    const auto lake = geometry.pickRay({0,10000,0}, {0,-1,0}, 20000);
-    const auto sea = geometry.pickRay({-7000,10000,3000}, {0,-1,0}, 20000);
+    const auto lake = geometry.pickRay({0, 10000, 0}, {0, -1, 0}, 20000);
+    const auto sea = geometry.pickRay({-7000, 10000, 3000}, {0, -1, 0}, 20000);
     if (lake.value(QStringLiteral("surface")).toString() != QStringLiteral("inlandWater")
         || sea.value(QStringLiteral("surface")).toString() != QStringLiteral("sea")
         || sea.value(QStringLiteral("elevationMetres")).toDouble() != 0
@@ -2308,15 +2372,15 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
     QTest::qWait(30);
     window.grabWindow();
     const auto* canvas = preview->findChild<QQuickItem*>(QStringLiteral("terrainPreviewView"));
-    const QPointF start = canvas->mapToScene(QPointF(canvas->width()/2, canvas->height()/2));
-    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button,
-                           Qt::MouseButtons buttons, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    const QPointF start = canvas->mapToScene(QPointF(canvas->width() / 2, canvas->height() / 2));
+    const auto mouse = [&](QEvent::Type type, const QPointF& point, Qt::MouseButton button, Qt::MouseButtons buttons,
+                           Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
         QMouseEvent event(type, point, window.mapToGlobal(point.toPoint()), button, buttons, modifiers);
         QCoreApplication::sendEvent(&window, &event);
     };
     mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
-    mouse(QEvent::MouseMove, start + QPointF(40,20), Qt::NoButton, Qt::LeftButton);
-    mouse(QEvent::MouseButtonRelease, start + QPointF(40,20), Qt::LeftButton, Qt::NoButton);
+    mouse(QEvent::MouseMove, start + QPointF(40, 20), Qt::NoButton, Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, start + QPointF(40, 20), Qt::LeftButton, Qt::NoButton);
     if (preview->property("panOffset").value<QVector3D>().length() == 0
         || preview->property("cameraYaw").toDouble() != 35 || preview->property("cameraPitch").toDouble() != 40)
     {
@@ -2325,16 +2389,16 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
     }
     QMetaObject::invokeMethod(preview, "resetCamera");
     mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton, Qt::ShiftModifier);
-    mouse(QEvent::MouseMove, start + QPointF(40,20), Qt::NoButton, Qt::LeftButton, Qt::ShiftModifier);
-    mouse(QEvent::MouseButtonRelease, start + QPointF(40,20), Qt::LeftButton, Qt::NoButton, Qt::ShiftModifier);
+    mouse(QEvent::MouseMove, start + QPointF(40, 20), Qt::NoButton, Qt::LeftButton, Qt::ShiftModifier);
+    mouse(QEvent::MouseButtonRelease, start + QPointF(40, 20), Qt::LeftButton, Qt::NoButton, Qt::ShiftModifier);
     if (preview->property("cameraYaw").toDouble() != 49 || preview->property("cameraPitch").toDouble() != 45
         || preview->property("panOffset").value<QVector3D>().length() != 0)
     {
         qCritical() << "Shift-left drag must orbit without panning" << preview->size() << start;
         return false;
     }
-    QWheelEvent wheel(start, window.mapToGlobal(start.toPoint()), {}, {0,120}, Qt::NoButton,
-                      Qt::NoModifier, Qt::NoScrollPhase, false);
+    QWheelEvent wheel(start, window.mapToGlobal(start.toPoint()), {}, {0, 120}, Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
     QCoreApplication::sendEvent(&window, &wheel);
     if (preview->property("zoomScale").toDouble() >= 1)
         return false;
@@ -2356,23 +2420,25 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
     if (preview->property("cameraYaw").toDouble() != 35 || preview->property("zoomScale").toDouble() != 1)
         return false;
     mouse(QEvent::MouseButtonPress, start, Qt::RightButton, Qt::RightButton);
-    mouse(QEvent::MouseMove, start + QPointF(25,10), Qt::NoButton, Qt::RightButton);
-    mouse(QEvent::MouseButtonRelease, start + QPointF(25,10), Qt::RightButton, Qt::NoButton);
+    mouse(QEvent::MouseMove, start + QPointF(25, 10), Qt::NoButton, Qt::RightButton);
+    mouse(QEvent::MouseButtonRelease, start + QPointF(25, 10), Qt::RightButton, Qt::NoButton);
     if (preview->property("panOffset").value<QVector3D>().length() == 0
         || preview->property("cameraYaw").toDouble() != 35)
         return false;
     QCoreApplication::sendEvent(&window, &reset);
     QTest::qWait(30);
     window.grabWindow();
-    const auto point = geometry.pickRay({5000,10000,-5000}, {0,-1,0}, 20000)
-                       .value(QStringLiteral("worldPosition")).value<QVector3D>();
+    const auto point = geometry.pickRay({5000, 10000, -5000}, {0, -1, 0}, 20000)
+                           .value(QStringLiteral("worldPosition"))
+                           .value<QVector3D>();
     const auto screen = project(point);
     const auto click = preview->mapToScene(QPointF(screen.x(), screen.y()));
     mouse(QEvent::MouseButtonPress, click, Qt::LeftButton, Qt::LeftButton);
     mouse(QEvent::MouseButtonRelease, click, Qt::LeftButton, Qt::NoButton);
     const auto selected = preview->property("pickedLocation");
     const auto selectedMap = selected.metaType() == QMetaType::fromType<QJSValue>()
-        ? selected.value<QJSValue>().toVariant().toMap() : selected.toMap();
+                                 ? selected.value<QJSValue>().toVariant().toMap()
+                                 : selected.toMap();
     if (!selectedMap.value(QStringLiteral("hit")).toBool()
         || (selectedMap.value(QStringLiteral("worldPosition")).value<QVector3D>() - point).length() > 0.2)
     {
@@ -2396,8 +2462,8 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
 #endif
 
 #ifdef HMIIOS_TERRAIN_MAP_TEST
-static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickItem* mapViewport,
-                               MapViewModel& map, const QString& outputImage)
+static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickItem* mapViewport, MapViewModel& map,
+                               const QString& outputImage)
 {
     if (!QTest::qWaitFor([&] { return window.isExposed(); }, 2000)
         || window.rendererInterface()->graphicsApi() != QSGRendererInterface::OpenGL)
@@ -2425,8 +2491,7 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
     bool streamedLandVisible = false;
     qint64 firstLandMilliseconds = 0;
     QObject::connect(geometry, &TerrainGeometry::landPatchesChanged, &streamingObserver, [&] {
-        if (streamedLandVisible || !geometry->busy() || !geometry->landPatchCount()
-            || geometry->generationCount() != 0)
+        if (streamedLandVisible || !geometry->busy() || !geometry->landPatchCount() || geometry->generationCount() != 0)
             return;
         const QImage partial = capture();
         int greenPixels = 0;
@@ -2434,8 +2499,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
             for (int x = 0; x < partial.width(); ++x)
             {
                 const QColor color = partial.pixelColor(x, y);
-                greenPixels += color.green() > 20 && color.green() > color.red() * 1.3
-                    && color.green() > color.blue() * 1.3;
+                greenPixels +=
+                    color.green() > 20 && color.green() > color.red() * 1.3 && color.green() > color.blue() * 1.3;
             }
         if (greenPixels >= 20)
         {
@@ -2444,8 +2509,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
         }
     });
     if (!QTest::qWaitFor([&] { return !geometry->busy() && geometry->generationCount() == 1; }, 60000)
-        || !geometry->hasSea() || !geometry->hasInlandWater() || !streamedLandVisible
-        || geometry->landPatchCount() != 0 || firstLandMilliseconds >= terrainLoadTimer.elapsed())
+        || !geometry->hasSea() || !geometry->hasInlandWater() || !streamedLandVisible || geometry->landPatchCount() != 0
+        || firstLandMilliseconds >= terrainLoadTimer.elapsed())
     {
         qCritical() << "Bundled map must render land patches before complete terrain is ready";
         return 70;
@@ -2482,7 +2547,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
                                    Q_ARG(QVariant, QVariant(screen.x())), Q_ARG(QVariant, QVariant(screen.y()))))
         return 78;
     const auto coordinates = coordinatesResult.metaType() == QMetaType::fromType<QJSValue>()
-        ? coordinatesResult.value<QJSValue>().toVariant().toMap() : coordinatesResult.toMap();
+                                 ? coordinatesResult.value<QJSValue>().toVariant().toMap()
+                                 : coordinatesResult.toMap();
     QVariant pickResult;
     if (!coordinates.value(QStringLiteral("visible")).toBool()
         || std::abs(coordinates.value(QStringLiteral("latitude")).toDouble() - 1.285) > 0.0001
@@ -2495,7 +2561,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
         return 78;
     }
     const auto picked = pickResult.metaType() == QMetaType::fromType<QJSValue>()
-        ? pickResult.value<QJSValue>().toVariant().toMap() : pickResult.toMap();
+                            ? pickResult.value<QJSValue>().toVariant().toMap()
+                            : pickResult.toMap();
     if (!picked.value(QStringLiteral("hit")).toBool())
     {
         qCritical() << "Perspective picking must work on the bundled map" << screen << picked;
@@ -2503,7 +2570,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
     }
     if (!testTerrainCompass(preview, capture))
         return 76;
-    if (!testTerrainWater(window, preview, map, root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem")), capture, false))
+    if (!testTerrainWater(window, preview, map, root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem")),
+                          capture, false))
         return 71;
     if (!testTerrainRoads(preview, map, capture))
         return 73;
@@ -2518,10 +2586,11 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
     window.resize(1280, 900);
     root->setSize(window.size());
     for (const auto& layer : {std::pair{"main", std::uint64_t(4096)}, std::pair{"minor", std::uint64_t(16384)},
-                             std::pair{"motorway", std::uint64_t(65536)}})
+                              std::pair{"motorway", std::uint64_t(65536)}})
     {
         map.setDisplayLayer(layer.second, true);
-        auto* road = preview->findChild<TerrainRoadGeometry*>(QStringLiteral("terrainRoadGeometry_") + QLatin1String(layer.first));
+        auto* road = preview->findChild<TerrainRoadGeometry*>(QStringLiteral("terrainRoadGeometry_")
+                                                              + QLatin1String(layer.first));
         if (!road || !QTest::qWaitFor([&] { return !road->busy() && !road->vertexData().isEmpty(); }, 20000))
         {
             qCritical() << "Roads must be ready for the terrain crack regression" << layer.first;
@@ -2533,7 +2602,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
         const bool overview = view != 0;
         preview->setProperty("perspective", view == 2);
         const auto focus = geometry->flightPosition(overview ? 1.285 : 1.252, overview ? 103.82 : 103.832, 0)
-            .value(QStringLiteral("position")).value<QVector3D>();
+                               .value(QStringLiteral("position"))
+                               .value<QVector3D>();
         preview->setProperty("panOffset", QVariant::fromValue(focus - geometry->terrainCenter()));
         preview->setProperty("zoomScale", overview ? 0.03 : 0.015);
         preview->setProperty("cameraPitch", overview ? 20 : 65);
@@ -2554,10 +2624,9 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
                     ++landPixels;
                     darkLandPixels += pixel.green() < 40;
                 }
-                if (x >= 2 && y >= 2 && x < harbor.width() - 2 && y < harbor.height() - 2
-                    && pixel.red() < 12 && pixel.green() < 12 && pixel.blue() < 12)
-                    crackPixels += (isLand(x - 2, y) && isLand(x + 2, y))
-                        || (isLand(x, y - 2) && isLand(x, y + 2));
+                if (x >= 2 && y >= 2 && x < harbor.width() - 2 && y < harbor.height() - 2 && pixel.red() < 12
+                    && pixel.green() < 12 && pixel.blue() < 12)
+                    crackPixels += (isLand(x - 2, y) && isLand(x + 2, y)) || (isLand(x, y - 2) && isLand(x, y + 2));
             }
         if (!outputImage.isEmpty() && overview && !harbor.save(outputImage))
         {
@@ -2566,12 +2635,13 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
         }
         if (landPixels < 10000 || darkLandPixels * 200 > landPixels || crackPixels * 1000 > landPixels)
         {
-            qCritical() << "Terrain must not show dark spikes or cracks" << view << landPixels << darkLandPixels << crackPixels;
+            qCritical() << "Terrain must not show dark spikes or cracks" << view << landPixels << darkLandPixels
+                        << crackPixels;
             return 72;
         }
     }
-    const auto reservoirFocus = geometry->flightPosition(1.37, 103.81, 0)
-        .value(QStringLiteral("position")).value<QVector3D>();
+    const auto reservoirFocus =
+        geometry->flightPosition(1.37, 103.81, 0).value(QStringLiteral("position")).value<QVector3D>();
     preview->setProperty("perspective", false);
     preview->setProperty("panOffset", QVariant::fromValue(reservoirFocus - geometry->terrainCenter()));
     preview->setProperty("zoomScale", 0.01);
@@ -2585,9 +2655,9 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
     const QImage withoutLandUse = capture();
     map.setDisplayLayer(1ULL << 6, true);
     auto* landUse = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
-    if (!landUse || !QTest::qWaitFor([&] {
-            return landUse->generationCount() > 0 || !landUse->errorString().isEmpty();
-        }, 45000) || !landUse->errorString().isEmpty() || landUse->vertexData().isEmpty())
+    if (!landUse
+        || !QTest::qWaitFor([&] { return landUse->generationCount() > 0 || !landUse->errorString().isEmpty(); }, 45000)
+        || !landUse->errorString().isEmpty() || landUse->vertexData().isEmpty())
     {
         qCritical() << "Bundled land-use data must render on the real terrain"
                     << (landUse ? landUse->errorString() : QStringLiteral("geometry not found"));
@@ -2607,7 +2677,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
             const QColor before = withoutLandUse.pixelColor(x, y);
             const QColor after = landUseImage.pixelColor(x, y);
             changedPixels += std::abs(before.red() - after.red()) + std::abs(before.green() - after.green())
-                           + std::abs(before.blue() - after.blue()) > 60;
+                                 + std::abs(before.blue() - after.blue())
+                             > 60;
         }
     if (changedPixels < 1000 || (!outputImage.isEmpty() && !landUseImage.save(outputImage)))
     {
@@ -2634,7 +2705,7 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
             const QColor before = landUseImage.pixelColor(x, y);
             const QColor after = withoutForest.pixelColor(x, y);
             const int change = std::abs(before.red() - after.red()) + std::abs(before.green() - after.green())
-                             + std::abs(before.blue() - after.blue());
+                               + std::abs(before.blue() - after.blue());
             forestPixels += change > 60;
         }
     const auto waterUnchanged = [&](const QImage& before, const QImage& after) {
@@ -2649,16 +2720,14 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
                     continue;
                 const QColor first = before.pixelColor(x, y);
                 const QColor second = after.pixelColor(x, y);
-                const int change = std::abs(first.red() - second.red())
-                                 + std::abs(first.green() - second.green())
-                                 + std::abs(first.blue() - second.blue());
+                const int change = std::abs(first.red() - second.red()) + std::abs(first.green() - second.green())
+                                   + std::abs(first.blue() - second.blue());
                 ++waterPixels;
                 changedWaterPixels += change > 12;
             }
         if (waterPixels < 1000 || changedWaterPixels * 1000 > waterPixels)
         {
-            qCritical() << "Land-use filtering must not recolor static water"
-                        << waterPixels << changedWaterPixels;
+            qCritical() << "Land-use filtering must not recolor static water" << waterPixels << changedWaterPixels;
             return false;
         }
         return true;
@@ -2702,7 +2771,8 @@ static bool testTerrainFxaa(QQuickItem* root, QQuickItem* preview, const std::fu
                 diffuseColor: "white"
             }
         }
-    )", QUrl());
+    )",
+                      QUrl());
     std::unique_ptr<QObject> edgeObject(component.create());
     auto* edge = qobject_cast<QQuick3DObject*>(edgeObject.get());
     if (!edge)
@@ -2744,8 +2814,8 @@ static bool testTerrainFxaa(QQuickItem* root, QQuickItem* preview, const std::fu
             const QColor after = fxaa.pixelColor(x, y);
             const QColor again = restored.pixelColor(x, y);
             const auto difference = [](const QColor& a, const QColor& b) {
-                return std::max({std::abs(a.red() - b.red()), std::abs(a.green() - b.green()),
-                                 std::abs(a.blue() - b.blue())});
+                return std::max(
+                    {std::abs(a.red() - b.red()), std::abs(a.green() - b.green()), std::abs(a.blue() - b.blue())});
             };
             if (difference(before, after) <= 5 || difference(before, again) > 2)
                 continue;
@@ -2772,8 +2842,7 @@ static bool testTerrainFxaa(QQuickItem* root, QQuickItem* preview, const std::fu
     return true;
 }
 
-static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem,
-                                       const std::function<QImage()>& capture)
+static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem, const std::function<QImage()>& capture)
 {
     auto* environment = preview->findChild<QObject*>(QStringLiteral("terrainSceneEnvironment"));
     auto* light = preview->findChild<QObject*>(QStringLiteral("terrainSunLight"));
@@ -2799,7 +2868,8 @@ static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem,
                 property color edgeColor: "#40a0d0"
             }
         }
-    )", QUrl());
+    )",
+                      QUrl());
     std::unique_ptr<QObject> occluder(component.create());
     auto* model = qobject_cast<QQuick3DObject*>(occluder.get());
     if (!model)
@@ -2846,9 +2916,8 @@ static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem,
             const QColor before = unshaded.pixelColor(x, y);
             const QColor after = shaded.pixelColor(x, y);
             const QColor unfilled = withoutFill.pixelColor(x, y);
-            if (before.blue() > before.green() * 1.1 && before.green() > before.red() * 1.5
-                && before.green() >= 60 && unfilled.value() < 60
-                && before.green() - unfilled.green() > 20)
+            if (before.blue() > before.green() * 1.1 && before.green() > before.red() * 1.5 && before.green() >= 60
+                && unfilled.value() < 60 && before.green() - unfilled.green() > 20)
                 ++filledWallPixels;
             if (before.green() > before.red() * 1.5 && before.green() > before.blue() * 1.25
                 && after.green() > after.red() * 1.5 && after.green() > after.blue() * 1.25
@@ -2870,9 +2939,8 @@ static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem,
 #endif
 
 #ifdef HMIIOS_TERRAIN_MAP_TEST
-static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* preview,
-                                          TerrainGeometry* terrain, TestController& controller,
-                                          MapViewModel& map)
+static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* preview, TerrainGeometry* terrain,
+                                          TestController& controller, MapViewModel& map)
 {
     LayerParser::Options options;
     options.baseProperty = terrain->sceneMapProperty();
@@ -2885,8 +2953,7 @@ static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* prev
         if (label.text.empty() || !std::isfinite(label.longitude) || !std::isfinite(label.latitude))
             continue;
         ++named;
-        const auto key = std::pair{int(std::floor(label.longitude / 0.002)),
-                                   int(std::floor(label.latitude / 0.002))};
+        const auto key = std::pair{int(std::floor(label.longitude / 0.002)), int(std::floor(label.latitude / 0.002))};
         auto& cell = cells[key];
         ++cell.first;
         cell.second = &label;
@@ -2896,8 +2963,10 @@ static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* prev
     for (const auto& [key, cell] : cells)
     {
         Q_UNUSED(key);
-        if (cell.first > densest && terrain->groundPosition(cell.second->latitude, cell.second->longitude)
-                                         .value(QStringLiteral("visible")).toBool())
+        if (cell.first > densest
+            && terrain->groundPosition(cell.second->latitude, cell.second->longitude)
+                   .value(QStringLiteral("visible"))
+                   .toBool())
         {
             densest = cell.first;
             focus = cell.second;
@@ -2908,22 +2977,22 @@ static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* prev
         qCritical() << "Building-label benchmark requires the bundled named buildings";
         return 1;
     }
-    const auto location = terrain->groundPosition(focus->latitude, focus->longitude)
-                              .value(QStringLiteral("position")).value<QVector3D>();
+    const auto location =
+        terrain->groundPosition(focus->latitude, focus->longitude).value(QStringLiteral("position")).value<QVector3D>();
     controller.setBuildingGeometry(buildings);
     map.setDisplayMask((1ULL << 10) | (1ULL << 8));
     window.resize(1600, 900);
     QTest::qWait(300);
     preview->setProperty("panOffset", QVariant::fromValue(location - terrain->terrainCenter()));
-    preview->setProperty("zoomScale", preview->property("zoomScale").toDouble()
-                         * preview->property("mapScale").toDouble() / 0.8);
+    preview->setProperty("zoomScale",
+                         preview->property("zoomScale").toDouble() * preview->property("mapScale").toDouble() / 0.8);
     if (!QTest::qWaitFor([&] { return !terrain->hdbLoading(); }, 120000))
     {
         qCritical() << "Building-label benchmark timed out waiting for HDB data";
         return 1;
     }
-    qInfo() << "Building-label benchmark:" << named << "named labels; densest 0.002-degree cell"
-            << densest << "; focus" << focus->latitude << focus->longitude;
+    qInfo() << "Building-label benchmark:" << named << "named labels; densest 0.002-degree cell" << densest << "; focus"
+            << focus->latitude << focus->longitude;
     for (const double pitch : {40.0, 10.0})
     {
         preview->setProperty("cameraPitch", pitch);
@@ -2965,11 +3034,11 @@ static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* prev
                 }
                 std::sort(intervals.begin(), intervals.end());
                 const auto p95 = intervals[std::min(intervals.size() - 1, intervals.size() * 95 / 100)];
-                const auto count = preview->property("buildingLabelCandidates").value<QJSValue>().toVariant().toList().size();
+                const auto count =
+                    preview->property("buildingLabelCandidates").value<QJSValue>().toVariant().toList().size();
                 qInfo() << "pitch" << pitch << "labels" << (enabled ? "on" : "off")
-                        << (moving ? "moving" : "stationary") << "fps" << frames / seconds
-                        << "p95-ms" << p95 << "candidates" << count
-                        << "queries" << controller.buildingLabelQueries() - startQueries;
+                        << (moving ? "moving" : "stationary") << "fps" << frames / seconds << "p95-ms" << p95
+                        << "candidates" << count << "queries" << controller.buildingLabelQueries() - startQueries;
             }
         }
     }
@@ -2995,18 +3064,20 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
     auto* button = root->findChild<QQuickItem*>(QStringLiteral("terrain3DToolButton"));
     auto* fpsStatus = root->findChild<QObject*>(QStringLiteral("renderFpsStatus"));
     auto* toolbar = root->findChild<QQuickItem*>(QStringLiteral("sideToolbar"));
-    auto* wireframeToggle = toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainWireframeToggle")) : nullptr;
-    auto* projectionToggle = toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainPerspectiveToggle")) : nullptr;
+    auto* wireframeToggle =
+        toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainWireframeToggle")) : nullptr;
+    auto* projectionToggle =
+        toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainPerspectiveToggle")) : nullptr;
     auto* resetButton = toolbar ? toolbar->findChild<QQuickItem*>(QStringLiteral("terrainResetButton")) : nullptr;
-    if (!wireframeToggle || !projectionToggle || !resetButton
-        || wireframeToggle->isVisible() || projectionToggle->isVisible() || resetButton->isVisible())
+    if (!wireframeToggle || !projectionToggle || !resetButton || wireframeToggle->isVisible()
+        || projectionToggle->isVisible() || resetButton->isVisible())
     {
         qCritical() << "Terrain sidebar controls must be hidden in 2D mode";
         return 50;
     }
-    if (!root->property("terrain3DSupported").toBool() || !loader || !button || !button->isVisible()
-        || !fpsStatus || fpsStatus->property("renderFps").toInt() != controller.fps()
-        || loader->property("active").toBool() || !mapViewport->isVisible())
+    if (!root->property("terrain3DSupported").toBool() || !loader || !button || !button->isVisible() || !fpsStatus
+        || fpsStatus->property("renderFps").toInt() != controller.fps() || loader->property("active").toBool()
+        || !mapViewport->isVisible())
     {
         qCritical() << "3D must be available but inactive at startup";
         return 50;
@@ -3032,8 +3103,7 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             return 52;
         }
         auto* preview = qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>());
-        if (!preview || preview->objectName() != QStringLiteral("terrainPreview")
-            || mapViewport->isVisible())
+        if (!preview || preview->objectName() != QStringLiteral("terrainPreview") || mapViewport->isVisible())
         {
             qCritical() << "3D preview must replace, not overlay, the 2D map";
             return 53;
@@ -3056,8 +3126,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             return 53;
         }
         preview->setProperty("wireframe", false);
-        if (wireframeToggle->property("checked").toBool()
-            || !QMetaObject::invokeMethod(projectionToggle, "click") || preview->property("perspective").toBool()
+        if (wireframeToggle->property("checked").toBool() || !QMetaObject::invokeMethod(projectionToggle, "click")
+            || preview->property("perspective").toBool()
             || sceneView->property("camera").value<QObject*>() == perspectiveCamera
             || !QMetaObject::invokeMethod(projectionToggle, "click") || !preview->property("perspective").toBool())
         {
@@ -3069,10 +3139,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         preview->setProperty("cameraRoll", 12.0);
         preview->setProperty("zoomScale", 0.5);
         preview->setProperty("panOffset", QVariant::fromValue(QVector3D(1200, 0, 840)));
-        if (!QMetaObject::invokeMethod(resetButton, "click")
-            || preview->property("cameraYaw").toDouble() != 35
-            || preview->property("cameraPitch").toDouble() != 40
-            || preview->property("cameraRoll").toDouble() != 0
+        if (!QMetaObject::invokeMethod(resetButton, "click") || preview->property("cameraYaw").toDouble() != 35
+            || preview->property("cameraPitch").toDouble() != 40 || preview->property("cameraRoll").toDouble() != 0
             || preview->property("zoomScale").toDouble() != 1
             || preview->property("panOffset").value<QVector3D>() != QVector3D())
         {
@@ -3104,12 +3172,10 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
         auto* geometry = preview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry"));
         if (!geometry || !QTest::qWaitFor([&] { return !geometry->busy() && geometry->generationCount() == 1; }, 20000)
-            || !geometry->errorString().isEmpty()
-            || !geometry->mesh() || geometry->mesh()->vertices().size() < 1000
+            || !geometry->errorString().isEmpty() || !geometry->mesh() || geometry->mesh()->vertices().size() < 1000
             || geometry->indexData().size() != qsizetype(geometry->mesh()->indices().size() * 4)
             || geometry->vertexData().size() != qsizetype(geometry->mesh()->vertices().size() * 32)
-            || !geometry->hasSea()
-            || geometry->stride() != 32 || geometry->attributeCount() != 4
+            || !geometry->hasSea() || geometry->stride() != 32 || geometry->attributeCount() != 4
             || geometry->attribute(3).semantic != QQuick3DGeometry::Attribute::IndexSemantic
             || geometry->attribute(3).componentType != QQuick3DGeometry::Attribute::U32Type
             || geometry->boundsMin() != geometry->mesh()->boundsMinimum()
@@ -3127,13 +3193,12 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         auto* underLand = preview->findChild<QObject*>(QStringLiteral("terrainWaterUnderLandModel"));
         const auto& landMesh = *geometry->mesh();
         const auto& landIndices = landMesh.indices();
-        const auto point = (landMesh.vertices()[landIndices[0]].position
-                          + landMesh.vertices()[landIndices[1]].position
-                          + landMesh.vertices()[landIndices[2]].position) / 3;
+        const auto point = (landMesh.vertices()[landIndices[0]].position + landMesh.vertices()[landIndices[1]].position
+                            + landMesh.vertices()[landIndices[2]].position)
+                           / 3;
         const auto landPick = geometry->pickRay(point + QVector3D(0, 100, 0), {0, -1, 0}, 200);
         if (!landMaterial || !landEdges || !underLand || !landEdges->property("visible").toBool()
-            || !underLand->property("visible").toBool()
-            || geometry->landEdgeGeometry()->vertexData().isEmpty()
+            || !underLand->property("visible").toBool() || geometry->landEdgeGeometry()->vertexData().isEmpty()
             || landMaterial->property("baseColor").value<QColor>().alphaF() <= 0
             || landMaterial->property("baseColor").value<QColor>().alphaF() >= 1
             || landMaterial->property("roughness").toFloat() > 0.25f
@@ -3163,8 +3228,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
                 {
                     const QColor a = withWater.pixelColor(x, y);
                     const QColor b = withoutWater.pixelColor(x, y);
-                    if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green())
-                        + std::abs(a.blue() - b.blue()) > 15)
+                    if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue())
+                        > 15)
                         ++changedPixels;
                 }
             if (changedPixels < 100)
@@ -3179,8 +3244,9 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             qCritical() << "The actual rendered projection must frame all terrain surfaces";
             return 60;
         }
-        if (iteration == 0 && !testTerrainAmbientOcclusion(preview,
-                root->findChild<QObject*>(QStringLiteral("terrainAmbientOcclusionMenuItem")), capture))
+        if (iteration == 0
+            && !testTerrainAmbientOcclusion(
+                preview, root->findChild<QObject*>(QStringLiteral("terrainAmbientOcclusionMenuItem")), capture))
             return 60;
         const auto snapshot = geometry->mesh();
         const QByteArray vertices = geometry->vertexData();
@@ -3205,8 +3271,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
         // Initial asynchronous buffers must reach the renderer before tracking cache invalidation.
         QCoreApplication::processEvents();
-        const auto connection = QObject::connect(geometry, &QQuick3DGeometry::geometryChanged,
-                                                preview, [&] { ++geometryChanges; });
+        const auto connection =
+            QObject::connect(geometry, &QQuick3DGeometry::geometryChanged, preview, [&] { ++geometryChanges; });
 #endif
         int greenPixels = 0;
         int navyPixels = 0;
@@ -3215,11 +3281,11 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             for (int x = 0; x < scene.width(); ++x)
             {
                 const QColor pixel = scene.pixelColor(x, y);
-                greenPixels += pixel.green() > 35 && pixel.green() > pixel.red() * 1.5
-                    && pixel.green() > pixel.blue() * 1.25;
+                greenPixels +=
+                    pixel.green() > 35 && pixel.green() > pixel.red() * 1.5 && pixel.green() > pixel.blue() * 1.25;
                 navyPixels += pixel.red() < 15 && pixel.green() < 30 && pixel.blue() > 30;
-                inlandWaterPixels += pixel.green() > 30 && pixel.blue() > pixel.green() * 1.3
-                    && pixel.green() > pixel.red() * 2;
+                inlandWaterPixels +=
+                    pixel.green() > 30 && pixel.blue() > pixel.green() * 1.3 && pixel.green() > pixel.red() * 2;
             }
         if (greenPixels < canvasPixels / 50 || navyPixels < canvasPixels / 50)
         {
@@ -3234,8 +3300,10 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         }
         if (iteration == 0 && !testTerrainCompass(preview, capture))
             return 76;
-        if (iteration == 0 && (!mapState || !testTerrainWater(window, preview, *mapState,
-                root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem")), capture)))
+        if (iteration == 0
+            && (!mapState
+                || !testTerrainWater(window, preview, *mapState,
+                                     root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem")), capture)))
             return 69;
         if (iteration == 0 && (!mapState || !testTerrainRoads(preview, *mapState, capture)))
             return 73;
@@ -3251,11 +3319,11 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             preview->setProperty("panOffset", QVariant::fromValue(position - geometry->terrainCenter()));
             preview->setProperty("zoomScale", zoom.toDouble() * preview->property("mapScale").toDouble() / 0.8);
             controller.setBuildingLabels({QVariantMap{{QStringLiteral("latitude"), 1.35059},
-                                                       {QStringLiteral("longitude"), 103.84810},
-                                                       {QStringLiteral("text"), QStringLiteral("Building label")}},
+                                                      {QStringLiteral("longitude"), 103.84810},
+                                                      {QStringLiteral("text"), QStringLiteral("Building label")}},
                                           QVariantMap{{QStringLiteral("latitude"), 1.35059},
-                                                       {QStringLiteral("longitude"), 103.85810},
-                                                       {QStringLiteral("text"), QStringLiteral("Distant building")}}});
+                                                      {QStringLiteral("longitude"), 103.85810},
+                                                      {QStringLiteral("text"), QStringLiteral("Distant building")}}});
             mapState->setDisplayLayer(1ULL << 10, true);
             mapState->setDisplayLayer(1ULL << 11, false);
             auto* labelItem = preview->findChild<TerrainBuildingLabelItem*>(QStringLiteral("terrainBuildingLabels"));
@@ -3294,8 +3362,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
                             ++brightened;
                     }
                 if (brightened < 5)
-                    qCritical() << "Building labels must render near their projected position" << screen
-                                << brightened << area;
+                    qCritical() << "Building labels must render near their projected position" << screen << brightened
+                                << area;
                 return brightened >= 5;
             };
             if (!labelRendered())
@@ -3307,8 +3375,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             }
             preview->setProperty("perspective", true);
             preview->setProperty("cameraYaw", 75.0);
-            preview->setProperty("panOffset", QVariant::fromValue(position - geometry->terrainCenter()
-                                                                  + QVector3D(80, 0, 80)));
+            preview->setProperty("panOffset",
+                                 QVariant::fromValue(position - geometry->terrainCenter() + QVector3D(80, 0, 80)));
             if (!labelRendered())
                 return 78;
             preview->setProperty("cameraYaw", 35.0);
@@ -3327,17 +3395,20 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
                 qCritical() << "Re-enabling buildings must restore labels";
                 return 78;
             }
-            const auto moved = geometry->groundPosition(1.35059, 103.84910)
-                                   .value(QStringLiteral("position")).value<QVector3D>();
+            const auto moved =
+                geometry->groundPosition(1.35059, 103.84910).value(QStringLiteral("position")).value<QVector3D>();
             controller.setBuildingLabels({QVariantMap{{QStringLiteral("latitude"), 1.35059},
-                                                       {QStringLiteral("longitude"), 103.84910},
-                                                       {QStringLiteral("text"), QStringLiteral("Moved label")}}});
-            if (!QTest::qWaitFor([&] {
-                    const auto labels = labelItem->labels();
-                    return labels.size() == 1
-                        && labels[0].toMap().value(QStringLiteral("labelText")).toString() == QStringLiteral("Moved label")
-                        && labels[0].toMap().value(QStringLiteral("labelPosition")).value<QVector3D>() == moved;
-                }, 5000))
+                                                      {QStringLiteral("longitude"), 103.84910},
+                                                      {QStringLiteral("text"), QStringLiteral("Moved label")}}});
+            if (!QTest::qWaitFor(
+                    [&] {
+                        const auto labels = labelItem->labels();
+                        return labels.size() == 1
+                               && labels[0].toMap().value(QStringLiteral("labelText")).toString()
+                                      == QStringLiteral("Moved label")
+                               && labels[0].toMap().value(QStringLiteral("labelPosition")).value<QVector3D>() == moved;
+                    },
+                    5000))
             {
                 qCritical() << "Republished labels must invalidate cached terrain positions";
                 return 78;
@@ -3356,7 +3427,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             controller.setBuildingLabels(denseLabels);
             if (!QTest::qWaitFor([&] { return controller.buildingLabelQueries() > previousQueries; }, 5000))
                 return 78;
-            const auto candidateCount = preview->property("buildingLabelCandidates").value<QJSValue>().toVariant().toList().size();
+            const auto candidateCount =
+                preview->property("buildingLabelCandidates").value<QJSValue>().toVariant().toList().size();
             if (candidateCount < 1 || candidateCount >= 1000)
             {
                 qCritical() << "Spatial filtering must bound the label delegates:" << candidateCount;
@@ -3383,10 +3455,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             preview->setProperty("cameraYaw", oldYaw);
             const auto pitch = preview->property("cameraPitch");
             const auto perspective = preview->property("perspective");
-            for (const auto& view : {std::pair{40.0, true}, std::pair{89.0, true},
-                                     std::pair{120.0, true}, std::pair{200.0, true},
-                                     std::pair{300.0, true},
-                                     std::pair{40.0, false}})
+            for (const auto& view : {std::pair{40.0, true}, std::pair{89.0, true}, std::pair{120.0, true},
+                                     std::pair{200.0, true}, std::pair{300.0, true}, std::pair{40.0, false}})
             {
                 preview->setProperty("cameraPitch", view.first);
                 preview->setProperty("perspective", view.second);
@@ -3403,19 +3473,19 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
                             continue;
                         QVariant projected;
                         if (!QMetaObject::invokeMethod(preview, "projectPoint", Q_RETURN_ARG(QVariant, projected),
-                                                      Q_ARG(QVariant, ground.value(QStringLiteral("position")))))
+                                                       Q_ARG(QVariant, ground.value(QStringLiteral("position")))))
                             return 78;
                         const auto point = projected.value<QVector3D>();
-                        if (point.x() >= 0 && point.x() < sceneView->property("width").toDouble()
-                            && point.y() >= 0 && point.y() < sceneView->property("height").toDouble()
-                            && point.z() >= 0 && point.z() <= preview->property("farPlane").toDouble()
-                                                            - preview->property("nearPlane").toDouble())
+                        if (point.x() >= 0 && point.x() < sceneView->property("width").toDouble() && point.y() >= 0
+                            && point.y() < sceneView->property("height").toDouble() && point.z() >= 0
+                            && point.z() <= preview->property("farPlane").toDouble()
+                                                - preview->property("nearPlane").toDouble())
                         {
                             ++visibleSamples;
                             if (!bounds.contains(QPointF(longitude, latitude)))
                             {
-                                qCritical() << "Building label bounds excluded a visible point"
-                                            << view.first << view.second << bounds << longitude << latitude;
+                                qCritical() << "Building label bounds excluded a visible point" << view.first
+                                            << view.second << bounds << longitude << latitude;
                                 return 78;
                             }
                         }
@@ -3433,10 +3503,12 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             const int priorQueries = controller.buildingLabelQueries();
             const auto currentPan = preview->property("panOffset").value<QVector3D>();
             preview->setProperty("panOffset", QVariant::fromValue(currentPan + QVector3D(4000, 0, 0)));
-            if (!QTest::qWaitFor([&] {
-                    return preview->property("buildingLabelBounds").toRectF() != priorBounds
-                        && controller.buildingLabelQueries() > priorQueries;
-                }, 5000))
+            if (!QTest::qWaitFor(
+                    [&] {
+                        return preview->property("buildingLabelBounds").toRectF() != priorBounds
+                               && controller.buildingLabelQueries() > priorQueries;
+                    },
+                    5000))
             {
                 qCritical() << "Panning to another region must update building label candidates";
                 return 78;
@@ -3454,7 +3526,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         if (iteration == 0 && (!mapState || !testTerrainAeroways(preview, *mapState, capture)))
             return 73;
         auto* flights = qobject_cast<TestFlightService*>(root->property("flights").value<QObject*>());
-        if (iteration == 0 && (!mapState || !flights || !testTerrainRailwaysAndFlights(preview, *mapState, *flights, capture)))
+        if (iteration == 0
+            && (!mapState || !flights || !testTerrainRailwaysAndFlights(preview, *mapState, *flights, capture)))
             return 74;
         auto* buses = qobject_cast<TestBusService*>(root->property("buses").value<QObject*>());
         if (iteration == 0 && (!mapState || !buses || !testTerrainBuses(preview, *mapState, *buses, capture)))
@@ -3485,8 +3558,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             const QSize originalSize = window.size();
             window.resize(1000, 650);
             root->setSize(window.size());
-            if (!QTest::qWaitFor([&] { return preview->size() == loader->size()
-                                            && loader->width() == mapViewport->width(); }, 2000))
+            if (!QTest::qWaitFor(
+                    [&] { return preview->size() == loader->size() && loader->width() == mapViewport->width(); }, 2000))
                 return 57;
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
             QTest::qWait(100);
@@ -3544,10 +3617,10 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         QObject::disconnect(connection);
         geometry->setSeed(42);
         if (!QTest::qWaitFor([&] { return !geometry->busy() && geometry->generationCount() == 2; }, 20000)
-            || geometry->vertexData() != vertices
-            || geometry->mesh() == snapshot)
+            || geometry->vertexData() != vertices || geometry->mesh() == snapshot)
         {
-            qCritical() << "Changed terrain inputs must replace geometry while retaining the previous immutable snapshot";
+            qCritical()
+                << "Changed terrain inputs must replace geometry while retaining the previous immutable snapshot";
             return 64;
         }
         geometry->setSeed(42);
@@ -3588,8 +3661,9 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             expectedParameters.verticalExaggeration = 5;
             expectedParameters.maximumElevationMetres = 0;
             expectedParameters.seed = 45;
-            const auto expected = CoastalTerrain(expectedParameters,
-                controller.terrainContours().value<TerrainContours>(), true, true).generateMeshes();
+            const auto expected =
+                CoastalTerrain(expectedParameters, controller.terrainContours().value<TerrainContours>(), true, true)
+                    .generateMeshes();
             if (expected.land->vertices().size() != geometry->mesh()->vertices().size())
                 return 65;
             for (size_t i = 0; i < expected.land->vertices().size(); ++i)
@@ -3600,19 +3674,18 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
                 }
         }
         else
-            geometry->setSeed(43); // Unload while generation is still pending.
+            geometry->setSeed(43);  // Unload while generation is still pending.
 #endif
         if (!QMetaObject::invokeMethod(button, "click")
-            || !QTest::qWaitFor([&] { return !loader->property("item").value<QObject*>()
-                                            && mapViewport->isVisible(); }, 2000)
-            || fpsStatus->property("renderFps").toInt() != controller.fps()
-            || capture() != baseline)
+            || !QTest::qWaitFor([&] { return !loader->property("item").value<QObject*>() && mapViewport->isVisible(); },
+                                2000)
+            || fpsStatus->property("renderFps").toInt() != controller.fps() || capture() != baseline)
         {
             qCritical() << "Switching back must unload 3D and preserve the 2D viewport";
             return 58;
         }
-        if (!inactiveMap || inactiveMap->navigationEvents != initialMapEvents
-            || !mapState || mapState->displayMask() != initialMask)
+        if (!inactiveMap || inactiveMap->navigationEvents != initialMapEvents || !mapState
+            || mapState->displayMask() != initialMask)
         {
             qCritical() << "3D navigation must not deliver input to or change the hidden 2D map";
             return 68;
@@ -3632,7 +3705,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             contours: controller.terrainContours()
             gridResolution: 1
         }
-    )", QUrl());
+    )",
+                           QUrl());
     std::unique_ptr<QObject> startupObject(invalidStartup.create());
     auto* startupGeometry = qobject_cast<TerrainGeometry*>(startupObject.get());
     if (!startupGeometry || startupGeometry->busy() || startupGeometry->generationCount() != 0
@@ -3649,15 +3723,15 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
             return;
         ++landPublications;
         validLandPublication &= startupGeometry->busy() && startupGeometry->generationCount() == 0
-            && !startupGeometry->mesh() && startupGeometry->terrainRadius() > 0;
+                                && !startupGeometry->mesh() && startupGeometry->terrainRadius() > 0;
         const auto center = startupGeometry->terrainCenter();
         if (streamingCenter)
             validLandPublication &= *streamingCenter == center;
         else
             streamingCenter = center;
         const auto model = startupGeometry->landPatches();
-        const auto geometry = model->data(model->index(model->rowCount() - 1, 0), Qt::UserRole + 1)
-                                  .value<QQuick3DGeometry*>();
+        const auto geometry =
+            model->data(model->index(model->rowCount() - 1, 0), Qt::UserRole + 1).value<QQuick3DGeometry*>();
         validLandPublication &= geometry && !geometry->vertexData().isEmpty() && !geometry->indexData().isEmpty();
     });
     startupGeometry->setGridResolution(129);
@@ -3696,7 +3770,8 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         return 66;
     }
     auto* invalidPreview = qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>());
-    auto* invalidGeometry = invalidPreview ? invalidPreview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry")) : nullptr;
+    auto* invalidGeometry =
+        invalidPreview ? invalidPreview->findChild<TerrainGeometry*>(QStringLiteral("terrainGeometry")) : nullptr;
     if (!invalidGeometry)
     {
         qCritical() << "The recovery test requires the terrain geometry";
@@ -3815,9 +3890,11 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
     map.setDisplayMask(water | (1ULL << 50));
     buses.setRoutes({
         QVariantMap{{QStringLiteral("serviceNo"), QStringLiteral("10")},
-                    {QStringLiteral("direction"), 1}, {QStringLiteral("stops"), qmlStops}},
+                    {QStringLiteral("direction"), 1},
+                    {QStringLiteral("stops"), qmlStops}},
         QVariantMap{{QStringLiteral("serviceNo"), QStringLiteral("10")},
-                    {QStringLiteral("direction"), 2}, {QStringLiteral("stops"), qmlStops}},
+                    {QStringLiteral("direction"), 2},
+                    {QStringLiteral("stops"), qmlStops}},
     });
     controller.setBusRoutes({outbound, inbound}, graph);
     if (first->enabled() || second->enabled()
@@ -3828,11 +3905,13 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
     }
 
     map.setDisplayMask(water | route1 | route2 | stop1 | stop2);
-    if (!QTest::qWaitFor([&] {
-            return !first->busy() && !second->busy() && first->generationCount() > 0
-                && second->generationCount() > 0 && !first->vertexData().isEmpty()
-                && !second->vertexData().isEmpty();
-        }, 30000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return !first->busy() && !second->busy() && first->generationCount() > 0
+                       && second->generationCount() > 0 && !first->vertexData().isEmpty()
+                       && !second->vertexData().isEmpty();
+            },
+            30000))
     {
         qCritical() << "Both bus route directions must produce terrain geometry" << first->errorString()
                     << second->errorString();
@@ -3901,18 +3980,19 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
         return false;
     }
     map.setDisplayMask(water | route1 | route2 | stop1 | stop2 | label1 | label2);
-    if (!QTest::qWaitFor([&] {
-            return terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_1_10001_1"))
-                && terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_2_10001_1"));
-        }, 3000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_1_10001_1"))
+                       && terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_2_10001_1"));
+            },
+            3000))
     {
         qCritical() << "Checked bus route filters must create stop labels";
         return false;
     }
     auto* firstLabel = terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_1_10001_1"));
     auto* secondLabel = terrainLabel(preview, QStringLiteral("terrainBusStopLabel_10_2_10001_1"));
-    if (!firstLabel || !secondLabel
-        || firstLabel->property("text").toString() != QStringLiteral("D1: Stop 1 (10001)"))
+    if (!firstLabel || !secondLabel || firstLabel->property("text").toString() != QStringLiteral("D1: Stop 1 (10001)"))
     {
         qCritical() << "Checked bus route filters must show stop labels";
         return false;
@@ -3941,13 +4021,13 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
         }
     }
     preview->setProperty("perspective", originalPerspective);
-    preview->setProperty("zoomScale", preview->property("mapScale").toDouble()
-                         * preview->property("zoomScale").toDouble() / 0.51);
+    preview->setProperty("zoomScale",
+                         preview->property("mapScale").toDouble() * preview->property("zoomScale").toDouble() / 0.51);
     const int firstGeneration = first->generationCount();
     map.setDisplayMask(water | route1 | stop1 | label1);
     if (!first->enabled() || second->enabled() || secondModel->property("visible").toBool()
-        || secondStop->property("visible").toBool()
-        || secondLabel->property("markerVisible").toBool() || first->generationCount() != firstGeneration)
+        || secondStop->property("visible").toBool() || secondLabel->property("markerVisible").toBool()
+        || first->generationCount() != firstGeneration)
     {
         qCritical() << "Direction filters must operate independently";
         return false;
@@ -3958,12 +4038,15 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
     movedStop[QStringLiteral("longitude")] = outbound.stops[0].stop.longitude;
     qmlStops[0] = movedStop;
     buses.setRoutes({QVariantMap{{QStringLiteral("serviceNo"), QStringLiteral("10")},
-                                 {QStringLiteral("direction"), 1}, {QStringLiteral("stops"), qmlStops}}});
+                                 {QStringLiteral("direction"), 1},
+                                 {QStringLiteral("stops"), qmlStops}}});
     controller.setBusRoutes({outbound}, graph);
-    if (!QTest::qWaitFor([&] {
-            return !first->busy() && first->generationCount() > firstGeneration
-                && first->vertexData() != routeVertices;
-        }, 30000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return !first->busy() && first->generationCount() > firstGeneration
+                       && first->vertexData() != routeVertices;
+            },
+            30000))
     {
         qCritical() << "Changing a bus route must replace its terrain geometry";
         return false;
@@ -3972,10 +4055,11 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
     controller.setBusRoutes({inbound, outbound}, graph);
     controller.setBusRoutes({}, graph);
     buses.setRoutes({});
-    if (!QTest::qWaitFor([&] {
-            return !first->busy() && first->generationCount() > updatedGeneration
-                && first->vertexData().isEmpty();
-        }, 30000)
+    if (!QTest::qWaitFor(
+            [&] {
+                return !first->busy() && first->generationCount() > updatedGeneration && first->vertexData().isEmpty();
+            },
+            30000)
         || preview->findChild<QObject*>(QStringLiteral("terrainBusStop_10_1_10001_1"))
         || terrain->generationCount() != 1)
     {
@@ -4062,8 +4146,7 @@ static bool testBuildingLabelIndex()
     return true;
 }
 
-static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = false,
-                            bool busRouteTest = false)
+static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = false, bool busRouteTest = false)
 {
     if (!testBuildingLabelIndex())
         return 1;
@@ -4071,21 +4154,22 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     if (!temporary.isValid())
         return 1;
     const QString previousDirectory = QDir::currentPath();
-    struct RestoreDirectory {
+    struct RestoreDirectory
+    {
         QString path;
         ~RestoreDirectory() { QDir::setCurrent(path); }
     } restore{previousDirectory};
     if (!realData)
     {
-        if (!QDir().mkpath(temporary.path() + QStringLiteral("/hdb3d"))
-            || !QDir::setCurrent(temporary.path()))
+        if (!QDir().mkpath(temporary.path() + QStringLiteral("/hdb3d")) || !QDir::setCurrent(temporary.path()))
             return 1;
         QFile file(QStringLiteral("hdb3d/hdb.obj"));
         if (!file.open(QIODevice::WriteOnly))
             return 1;
-        file.write("v 28001.642 38744.572 20\n"
-                   "v 28011.642 38744.572 20\n"
-                   "v 28001.642 38754.572 20\n");
+        file.write(
+            "v 28001.642 38744.572 20\n"
+            "v 28011.642 38744.572 20\n"
+            "v 28001.642 38754.572 20\n");
         QByteArray faces;
         for (int i = 0; i < 16385; ++i)
             faces += "f 1 2 3\n";
@@ -4142,16 +4226,14 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     QQmlListReference effects(environment, "effects");
     if (!fxaa || !effects.isValid())
         return 1;
-    for (const auto& option : {std::pair{0, "High"}, std::pair{1, "High"}, std::pair{2, "Medium"},
-                               std::pair{4, "High"}, std::pair{8, "VeryHigh"}})
+    for (const auto& option : {std::pair{0, "High"}, std::pair{1, "High"}, std::pair{2, "Medium"}, std::pair{4, "High"},
+                               std::pair{8, "VeryHigh"}})
     {
         if (!config.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"),
                              QString::number(option.first))
-            || environment->property("antialiasingMode").toInt()
-                   != modes.keyToValue(option.first < 2 ? "NoAA" : "MSAA")
+            || environment->property("antialiasingMode").toInt() != modes.keyToValue(option.first < 2 ? "NoAA" : "MSAA")
             || environment->property("antialiasingQuality").toInt() != qualities.keyToValue(option.second)
-            || effects.count() != (option.first == 1 ? 1 : 0)
-            || (option.first == 1 && effects.at(0) != fxaa))
+            || effects.count() != (option.first == 1 ? 1 : 0) || (option.first == 1 && effects.at(0) != fxaa))
         {
             qCritical() << "3D antialiasing option did not update the scene:" << option.first;
             return 1;
@@ -4162,11 +4244,10 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     bool publishedWhileLoading = true;
     bool closed = false;
     QString error;
-    QObject::connect(model, &QAbstractItemModel::rowsInserted, &engine,
-                     [&](const QModelIndex&, int first, int last) {
+    QObject::connect(model, &QAbstractItemModel::rowsInserted, &engine, [&](const QModelIndex&, int first, int last) {
         publications += last - first + 1;
-        publishedWhileLoading &= terrain->hdbLoading() && !terrain->busy()
-            && terrain->generationCount() > 0
+        publishedWhileLoading &=
+            terrain->hdbLoading() && !terrain->busy() && terrain->generationCount() > 0
             && !object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingsModel")).isEmpty();
         if (closeEarly && publications == 1)
             QTimer::singleShot(0, &engine, [&] {
@@ -4174,12 +4255,10 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
                 closed = true;
             });
     });
-    QObject::connect(terrain, &TerrainGeometry::hdbError, &engine,
-                     [&](const QString& message) { error = message; });
+    QObject::connect(terrain, &TerrainGeometry::hdbError, &engine, [&](const QString& message) { error = message; });
     if (closeEarly)
     {
-        if (!QTest::qWaitFor([&] { return closed; }, 30000)
-            || !QThreadPool::globalInstance()->waitForDone(10000))
+        if (!QTest::qWaitFor([&] { return closed; }, 30000) || !QThreadPool::globalInstance()->waitForDone(10000))
         {
             qCritical() << "Closing the preview must stop the HDB loader";
             return 1;
@@ -4187,9 +4266,8 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         QCoreApplication::processEvents();
         return 0;
     }
-    if (!QTest::qWaitFor([&] {
-            return terrain->generationCount() > 0 && !terrain->hdbLoading();
-        }, realData ? 120000 : 30000))
+    if (!QTest::qWaitFor([&] { return terrain->generationCount() > 0 && !terrain->hdbLoading(); },
+                         realData ? 120000 : 30000))
     {
         qCritical() << "HDB loading did not complete";
         return 1;
@@ -4197,8 +4275,8 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     if (!publishedWhileLoading || publications < 2 || model->rowCount() != publications
         || invalidData == error.isEmpty() || !warnings.isEmpty())
     {
-        qCritical() << "HDB batches or errors were not published progressively"
-                    << publications << publishedWhileLoading << error << warnings;
+        qCritical() << "HDB batches or errors were not published progressively" << publications << publishedWhileLoading
+                    << error << warnings;
         return 1;
     }
     const auto renderedModels = object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingsModel"));
@@ -4208,8 +4286,7 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         return 1;
     }
     for (auto* renderedModel : renderedModels)
-        if (!renderedModel->property("geometry").value<QObject*>()
-            || !renderedModel->property("visible").toBool())
+        if (!renderedModel->property("geometry").value<QObject*>() || !renderedModel->property("visible").toBool())
         {
             qCritical() << "A streamed HDB model is not visible or has no geometry";
             return 1;
@@ -4278,8 +4355,7 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
             {
                 float uv[2];
                 std::memcpy(uv, data.constData() + (vertex * 8 + 6) * sizeof(float), sizeof(uv));
-                if (uv[0] != (vertex % 3 == 0 ? 1.0f : 0.0f)
-                    || uv[1] != (vertex % 3 == 1 ? 1.0f : 0.0f))
+                if (uv[0] != (vertex % 3 == 0 ? 1.0f : 0.0f) || uv[1] != (vertex % 3 == 1 ? 1.0f : 0.0f))
                 {
                     qCritical() << "HDB triangles must carry barycentric coordinates for facade edges";
                     return 1;
@@ -4349,10 +4425,12 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         contours.coast = changedCoast;
         const int beforeChange = terrain->generationCount();
         terrain->setContours(QVariant::fromValue(contours));
-        if (!QTest::qWaitFor([&] {
-                return !terrain->busy() && terrain->generationCount() > beforeChange
-                    && !terrain->hdbLoading() && model->rowCount() == 3 && publications >= 6;
-            }, 30000))
+        if (!QTest::qWaitFor(
+                [&] {
+                    return !terrain->busy() && terrain->generationCount() > beforeChange && !terrain->hdbLoading()
+                           && model->rowCount() == 3 && publications >= 6;
+                },
+                30000))
         {
             qCritical() << "Changing the map transform must reload HDB batches";
             return 1;
@@ -4363,9 +4441,10 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
             return 1;
         std::memcpy(&transformedX, transformed->vertexData().constData(), sizeof(transformedX));
         if (std::abs((transformedX - originalX)
-                     + (changedCoast->property.centerX - controller.terrainContours()
-                           .value<TerrainContours>().coast->property.centerX)
-                         * changedCoast->property.mapBuildScale) > 0.1)
+                     + (changedCoast->property.centerX
+                        - controller.terrainContours().value<TerrainContours>().coast->property.centerX)
+                           * changedCoast->property.mapBuildScale)
+            > 0.1)
         {
             qCritical() << "Reloaded HDB batches must use the new map transform";
             return 1;
@@ -4396,8 +4475,7 @@ static bool testTerrainCameraPersistence(QQmlEngine& engine, TestConfigService& 
     std::unique_ptr<QObject> restored(component.create());
     auto* rig = restored ? restored->findChild<QObject*>(QStringLiteral("terrainCameraRig")) : nullptr;
     if (!restored || !rig || restored->property("cameraYaw").toDouble() != 123.5
-        || restored->property("cameraPitch").toDouble() != 27.25
-        || restored->property("cameraRoll").toDouble() != -15.5
+        || restored->property("cameraPitch").toDouble() != 27.25 || restored->property("cameraRoll").toDouble() != -15.5
         || restored->property("zoomScale").toDouble() != 0.0000125
         || restored->property("panOffset").value<QVector3D>() != pan
         || rig->property("eulerRotation").value<QVector3D>() != QVector3D(-27.25f, 123.5f, -15.5f))
@@ -4575,13 +4653,11 @@ static int testTerrainLandUse()
     auto* environment = preview->findChild<QObject*>(QStringLiteral("terrainSceneEnvironment"));
     if (!geometry || !terrain || !model || !material || !environment)
     {
-        qCritical() << "Terrain land-use QML objects missing:"
-                    << bool(geometry) << bool(terrain) << bool(model) << bool(material) << bool(environment);
+        qCritical() << "Terrain land-use QML objects missing:" << bool(geometry) << bool(terrain) << bool(model)
+                    << bool(material) << bool(environment);
         return 1;
     }
-    if (!QTest::qWaitFor([&] {
-            return geometry->generationCount() > 0 || !geometry->errorString().isEmpty();
-        }, 45000))
+    if (!QTest::qWaitFor([&] { return geometry->generationCount() > 0 || !geometry->errorString().isEmpty(); }, 45000))
     {
         qCritical() << "Land-use mesh generation did not finish";
         return 1;
@@ -4592,14 +4668,12 @@ static int testTerrainLandUse()
         return 1;
     }
     if (geometry->featureCount() <= 0 || geometry->vertexData().isEmpty()
-        || geometry->vertexData().size() % geometry->stride() != 0
-        || geometry->typeLegend().size() < 2
+        || geometry->vertexData().size() % geometry->stride() != 0 || geometry->typeLegend().size() < 2
         || !material->property("vertexColorsEnabled").toBool()
-        || material->property("emissiveFactor").value<QVector3D>().x() <= 1.0f
-        || !model->property("visible").toBool())
+        || material->property("emissiveFactor").value<QVector3D>().x() <= 1.0f || !model->property("visible").toBool())
     {
-        qCritical() << "Land-use polygons need visible, type-colored, emissive geometry"
-                    << geometry->featureCount() << geometry->typeLegend().size();
+        qCritical() << "Land-use polygons need visible, type-colored, emissive geometry" << geometry->featureCount()
+                    << geometry->typeLegend().size();
         return 1;
     }
 
@@ -4616,26 +4690,26 @@ static int testTerrainLandUse()
     auto* legendItems = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegendItems"));
     auto* legendScrollBar = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegendScrollBar"));
     auto* legendList = legendScrollView
-        ? qobject_cast<QQuickItem*>(legendScrollView->property("contentItem").value<QObject*>()) : nullptr;
-    auto* legendDown = legendScrollBar
-        ? findVisualItem(legendScrollBar, QStringLiteral("scrollBarIncreaseButton")) : nullptr;
+                           ? qobject_cast<QQuickItem*>(legendScrollView->property("contentItem").value<QObject*>())
+                           : nullptr;
+    auto* legendDown =
+        legendScrollBar ? findVisualItem(legendScrollBar, QStringLiteral("scrollBarIncreaseButton")) : nullptr;
     QObject* legendThumb = legendScrollBar ? legendScrollBar->property("contentItem").value<QObject*>() : nullptr;
     QObject* legendTrack = legendScrollBar ? legendScrollBar->property("background").value<QObject*>() : nullptr;
     QObject* legendTheme = legendScrollBar ? legendScrollBar->property("theme").value<QObject*>() : nullptr;
     if (legendItems)
         QMetaObject::invokeMethod(legendItems, "forceLayout");
-    const bool scrollbarReady = QTest::qWaitFor([&] {
-        return legendScrollBar && legendScrollBar->isVisible() && legendDown && legendDown->isEnabled();
-    }, 2000);
+    const bool scrollbarReady = QTest::qWaitFor(
+        [&] { return legendScrollBar && legendScrollBar->isVisible() && legendDown && legendDown->isEnabled(); }, 2000);
     if (!legendList || !legendItems || !scrollbarReady || !legendThumb || !legendTrack || !legendTheme
-        || legendThumb->property("color").value<QColor>() != legendTheme->property("scrollbarThumbColor").value<QColor>()
+        || legendThumb->property("color").value<QColor>()
+               != legendTheme->property("scrollbarThumbColor").value<QColor>()
         || legendTrack->property("color").value<QColor>() != legendTheme->property("panelColor").value<QColor>()
         || legendItems->width() > legendScrollBar->mapToItem(legendItems, QPointF()).x() + 0.5
         || !QMetaObject::invokeMethod(legendDown, "clicked"))
     {
-        qCritical() << "Land-use legend must use the themed, scrollable scrollbar"
-                    << bool(legendList) << bool(legendScrollBar)
-                    << (legendScrollBar && legendScrollBar->isVisible()) << bool(legendDown)
+        qCritical() << "Land-use legend must use the themed, scrollable scrollbar" << bool(legendList)
+                    << bool(legendScrollBar) << (legendScrollBar && legendScrollBar->isVisible()) << bool(legendDown)
                     << (legendDown && legendDown->isEnabled()) << bool(legendThumb) << bool(legendTheme)
                     << (legendList ? legendList->property("contentHeight") : QVariant())
                     << (legendList ? legendList->height() : -1) << geometry->typeLegend().size();
@@ -4716,21 +4790,22 @@ static int testTerrainLandUse()
         return count;
     };
     const qsizetype selectedIndexCount = countSelectedIndices(allIndices);
-    if (!selectedCheckBox || !selectedCheckBox->property("checked").toBool()
-        || selectedIndexCount <= 0 || !QMetaObject::invokeMethod(selectedCheckBox, "click"))
+    if (!selectedCheckBox || !selectedCheckBox->property("checked").toBool() || selectedIndexCount <= 0
+        || !QMetaObject::invokeMethod(selectedCheckBox, "click"))
     {
         qCritical() << "Land-use legend must provide checked type controls" << selectedType;
         return 1;
     }
     QCoreApplication::processEvents();
     const QByteArray filteredIndices = geometry->indexData();
-    if (selectedCheckBox->property("checked").toBool()
-        || !geometry->hiddenTypes().contains(selectedType)
+    if (selectedCheckBox->property("checked").toBool() || !geometry->hiddenTypes().contains(selectedType)
         || geometry->generationCount() != initialGenerationCount
         || filteredIndices.size() != allIndices.size() - selectedIndexCount * sizeof(quint32)
         || countSelectedIndices(filteredIndices) != 0 || !model->property("visible").toBool()
-        || QJsonDocument::fromJson(config.values().value(QStringLiteral("display.landUsageHiddenTypes"))
-                                       .toString().toUtf8()).array() != QJsonArray{selectedType})
+        || QJsonDocument::fromJson(
+               config.values().value(QStringLiteral("display.landUsageHiddenTypes")).toString().toUtf8())
+                   .array()
+               != QJsonArray{selectedType})
     {
         qCritical() << "Disabling a land-use type must remove only its triangles" << selectedType;
         return 1;
@@ -4749,20 +4824,21 @@ static int testTerrainLandUse()
     config.setRejectLandUsageFilter(false);
 
     const QString unknownType = QStringLiteral("unavailable test type");
-    const QString externalMask = QString::fromUtf8(QJsonDocument(QJsonArray{unknownType})
-                                                       .toJson(QJsonDocument::Compact));
+    const QString externalMask =
+        QString::fromUtf8(QJsonDocument(QJsonArray{unknownType}).toJson(QJsonDocument::Compact));
     if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), externalMask)
-        || !geometry->hiddenTypes().contains(unknownType)
-        || geometry->generationCount() != initialGenerationCount
+        || !geometry->hiddenTypes().contains(unknownType) || geometry->generationCount() != initialGenerationCount
         || !selectedCheckBox->property("checked").toBool() || geometry->indexData() != allIndices
         || !QMetaObject::invokeMethod(selectedCheckBox, "click"))
         return 1;
     QCoreApplication::processEvents();
-    const QJsonArray updatedMask = QJsonDocument::fromJson(
-        config.values().value(QStringLiteral("display.landUsageHiddenTypes")).toString().toUtf8()).array();
-    if (selectedCheckBox->property("checked").toBool()
-        || !geometry->hiddenTypes().contains(selectedType) || !geometry->hiddenTypes().contains(unknownType)
-        || updatedMask.size() != 2 || !updatedMask.contains(selectedType) || !updatedMask.contains(unknownType))
+    const QJsonArray updatedMask =
+        QJsonDocument::fromJson(
+            config.values().value(QStringLiteral("display.landUsageHiddenTypes")).toString().toUtf8())
+            .array();
+    if (selectedCheckBox->property("checked").toBool() || !geometry->hiddenTypes().contains(selectedType)
+        || !geometry->hiddenTypes().contains(unknownType) || updatedMask.size() != 2
+        || !updatedMask.contains(selectedType) || !updatedMask.contains(unknownType))
     {
         qCritical() << "External land-use configuration and unknown types must be preserved";
         return 1;
@@ -4772,9 +4848,8 @@ static int testTerrainLandUse()
         geometry->setTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), false);
     QCoreApplication::processEvents();
     auto* legendItem = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegend"));
-    if (!legendItem || !legendItem->isVisible() || !geometry->vertexData().isEmpty()
-        || !geometry->indexData().isEmpty() || geometry->visibleVertexCount() != 0
-        || model->property("visible").toBool() || effects.count() != 0)
+    if (!legendItem || !legendItem->isVisible() || !geometry->vertexData().isEmpty() || !geometry->indexData().isEmpty()
+        || geometry->visibleVertexCount() != 0 || model->property("visible").toBool() || effects.count() != 0)
     {
         qCritical() << "The legend must remain available when every land-use type is hidden";
         return 1;
@@ -4782,10 +4857,9 @@ static int testTerrainLandUse()
     if (!QMetaObject::invokeMethod(selectedCheckBox, "click"))
         return 1;
     QCoreApplication::processEvents();
-    if (!selectedCheckBox->property("checked").toBool()
-        || geometry->visibleVertexCount() != selectedIndexCount
-        || countSelectedIndices(geometry->indexData()) != selectedIndexCount
-        || !model->property("visible").toBool() || effects.count() != 0)
+    if (!selectedCheckBox->property("checked").toBool() || geometry->visibleVertexCount() != selectedIndexCount
+        || countSelectedIndices(geometry->indexData()) != selectedIndexCount || !model->property("visible").toBool()
+        || effects.count() != 0)
     {
         qCritical() << "Re-enabling a land-use type must restore its triangles" << selectedType;
         return 1;
@@ -4823,8 +4897,8 @@ static int testTerrainLandUse()
     previewItem = qobject_cast<QQuickItem*>(preview.get());
     geometry = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
     model = preview->findChild<QObject*>(QStringLiteral("terrainLandUseModel"));
-    if (!previewItem || !geometry || !model
-        || !geometry->hiddenTypes().contains(selectedType) || !geometry->hiddenTypes().contains(unknownType))
+    if (!previewItem || !geometry || !model || !geometry->hiddenTypes().contains(selectedType)
+        || !geometry->hiddenTypes().contains(unknownType))
     {
         qCritical() << "Land-use selections must be restored before mesh generation";
         return 1;
@@ -4834,8 +4908,7 @@ static int testTerrainLandUse()
         || !geometry->errorString().isEmpty())
         return 1;
     selectedCheckBox = findVisualItem(previewItem, QStringLiteral("terrainLandUseType_") + selectedType);
-    if (!selectedCheckBox || selectedCheckBox->property("checked").toBool()
-        || geometry->indexData() != filteredIndices)
+    if (!selectedCheckBox || selectedCheckBox->property("checked").toBool() || geometry->indexData() != filteredIndices)
     {
         qCritical() << "Recreated land-use previews must apply saved selections";
         return 1;
@@ -4856,9 +4929,10 @@ static int testTerrainLandUse()
     geometry = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
     model = preview->findChild<QObject*>(QStringLiteral("terrainLandUseModel"));
     if (!geometry || !model
-        || !QTest::qWaitFor([&] { return geometry->generationCount() > 0 || !geometry->errorString().isEmpty(); }, 45000)
-        || !geometry->errorString().isEmpty() || !geometry->indexData().isEmpty()
-        || model->property("visible").toBool() || !geometry->hiddenTypes().contains(unknownType))
+        || !QTest::qWaitFor([&] { return geometry->generationCount() > 0 || !geometry->errorString().isEmpty(); },
+                            45000)
+        || !geometry->errorString().isEmpty() || !geometry->indexData().isEmpty() || model->property("visible").toBool()
+        || !geometry->hiddenTypes().contains(unknownType))
     {
         qCritical() << "Recreated land-use previews must restore an all-hidden filter";
         return 1;
@@ -4927,8 +5001,7 @@ static int runBootstrapTests(int argc, char* argv[])
     if (outputArgument >= 0)
     {
         if ((!terrainTest && !terrainMapTest) || outputArgument + 1 >= arguments.size()
-            || arguments[outputArgument + 1].isEmpty()
-            || arguments[outputArgument + 1].startsWith(QLatin1String("--")))
+            || arguments[outputArgument + 1].isEmpty() || arguments[outputArgument + 1].startsWith(QLatin1String("--")))
         {
             qCritical() << "--preview-output requires a terrain rendering test and an image path";
             return 1;
@@ -4943,8 +5016,8 @@ static int runBootstrapTests(int argc, char* argv[])
 #ifdef HMIIOS_TERRAIN_MAP_TEST
     if ((terrainMapTest || buildingLabelBenchmark) && !controller.loadTerrainMap())
         return 1;
-    if (buildingLabelBenchmark && !config.setValue(QStringLiteral("display"), QStringLiteral("terrainWaves"),
-                                                   QStringLiteral("false")))
+    if (buildingLabelBenchmark
+        && !config.setValue(QStringLiteral("display"), QStringLiteral("terrainWaves"), QStringLiteral("false")))
         return 1;
 #endif
     QTranslator translator;
@@ -4983,11 +5056,10 @@ static int runBootstrapTests(int argc, char* argv[])
     }
 
     QObject* root = engine.rootObjects().constFirst();
-    if (root->property("configuration").value<QObject*>() != &config ||
-        root->property("buses").value<QObject*>() != &buses ||
-        root->property("flights").value<QObject*>() != &flights ||
-        root->property("map").value<QObject*>() != &map ||
-        !root->findChild<QObject*>(QStringLiteral("mapViewport")))
+    if (root->property("configuration").value<QObject*>() != &config
+        || root->property("buses").value<QObject*>() != &buses
+        || root->property("flights").value<QObject*>() != &flights || root->property("map").value<QObject*>() != &map
+        || !root->findChild<QObject*>(QStringLiteral("mapViewport")))
     {
         return 3;
     }
@@ -4997,15 +5069,15 @@ static int runBootstrapTests(int argc, char* argv[])
     QObject* lightThemeMenuItem = root->findChild<QObject*>(QStringLiteral("lightThemeMenuItem"));
     QObject* highContrastThemeMenuItem = root->findChild<QObject*>(QStringLiteral("highContrastThemeMenuItem"));
     QObject* autoZoomToolButton = root->findChild<QObject*>(QStringLiteral("autoZoomToolButton"));
-    if (!themeObject || !themeMenu || !darkThemeMenuItem || !lightThemeMenuItem || !highContrastThemeMenuItem ||
-        !autoZoomToolButton || themeMenu->property("title").toString() != QStringLiteral("主题") ||
-        darkThemeMenuItem->property("text").toString() != QStringLiteral("深色") ||
-        lightThemeMenuItem->property("text").toString() != QStringLiteral("浅色") ||
-        highContrastThemeMenuItem->property("text").toString() != QStringLiteral("高对比度") ||
-        themeObject->property("currentTheme").toString() != QStringLiteral("dark") ||
-        themeObject->property("surfaceColor").value<QColor>() != QColor(QStringLiteral("#202a33")) ||
-        QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>() !=
-            QColor(QStringLiteral("#e6edf3")))
+    if (!themeObject || !themeMenu || !darkThemeMenuItem || !lightThemeMenuItem || !highContrastThemeMenuItem
+        || !autoZoomToolButton || themeMenu->property("title").toString() != QStringLiteral("主题")
+        || darkThemeMenuItem->property("text").toString() != QStringLiteral("深色")
+        || lightThemeMenuItem->property("text").toString() != QStringLiteral("浅色")
+        || highContrastThemeMenuItem->property("text").toString() != QStringLiteral("高对比度")
+        || themeObject->property("currentTheme").toString() != QStringLiteral("dark")
+        || themeObject->property("surfaceColor").value<QColor>() != QColor(QStringLiteral("#202a33"))
+        || QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>()
+               != QColor(QStringLiteral("#e6edf3")))
     {
         return 24;
     }
@@ -5014,11 +5086,11 @@ static int runBootstrapTests(int argc, char* argv[])
         return 25;
     }
     QCoreApplication::processEvents();
-    if (themeObject->property("currentTheme").toString() != QStringLiteral("light") ||
-        themeObject->property("surfaceColor").value<QColor>() != QColor(QStringLiteral("#f1f3f5")) ||
-        QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>() !=
-            QColor(QStringLiteral("#1d2730")) ||
-        !lightThemeMenuItem->property("checked").toBool())
+    if (themeObject->property("currentTheme").toString() != QStringLiteral("light")
+        || themeObject->property("surfaceColor").value<QColor>() != QColor(QStringLiteral("#f1f3f5"))
+        || QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>()
+               != QColor(QStringLiteral("#1d2730"))
+        || !lightThemeMenuItem->property("checked").toBool())
     {
         return 26;
     }
@@ -5027,12 +5099,11 @@ static int runBootstrapTests(int argc, char* argv[])
         return 27;
     }
     QCoreApplication::processEvents();
-    if (themeObject->property("currentTheme").toString() != QStringLiteral("highContrast") ||
-        themeObject->property("surfaceColor").value<QColor>() != QColor(Qt::black) ||
-        themeObject->property("highlightColor").value<QColor>() != QColor(Qt::yellow) ||
-        QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>() !=
-            QColor(Qt::white) ||
-        !highContrastThemeMenuItem->property("checked").toBool())
+    if (themeObject->property("currentTheme").toString() != QStringLiteral("highContrast")
+        || themeObject->property("surfaceColor").value<QColor>() != QColor(Qt::black)
+        || themeObject->property("highlightColor").value<QColor>() != QColor(Qt::yellow)
+        || QQmlProperty(autoZoomToolButton, QStringLiteral("icon.color")).read().value<QColor>() != QColor(Qt::white)
+        || !highContrastThemeMenuItem->property("checked").toBool())
     {
         return 28;
     }
@@ -5046,35 +5117,35 @@ static int runBootstrapTests(int argc, char* argv[])
     {
         return 7;
     }
-    if (!root->findChild<QObject*>(QStringLiteral("customTitleBar")) ||
-        !root->findChild<QObject*>(QStringLiteral("minimizeWindowButton")) ||
-        !root->findChild<QObject*>(QStringLiteral("maximizeWindowButton")) ||
-        !root->findChild<QObject*>(QStringLiteral("closeWindowButton")) ||
-        !root->findChild<QObject*>(QStringLiteral("bottomRightResizeHandle")))
+    if (!root->findChild<QObject*>(QStringLiteral("customTitleBar"))
+        || !root->findChild<QObject*>(QStringLiteral("minimizeWindowButton"))
+        || !root->findChild<QObject*>(QStringLiteral("maximizeWindowButton"))
+        || !root->findChild<QObject*>(QStringLiteral("closeWindowButton"))
+        || !root->findChild<QObject*>(QStringLiteral("bottomRightResizeHandle")))
     {
         return 20;
     }
     const QStringList iconButtons = {
         QStringLiteral("fullscreenToolButton"), QStringLiteral("normalScreenToolButton"),
-        QStringLiteral("centerMapToolButton"), QStringLiteral("mapLayerFilterToolButton"),
-        QStringLiteral("selectToolButton"), QStringLiteral("eblToolButton"),
-        QStringLiteral("autoZoomToolButton"), QStringLiteral("autoSwingToolButton"),
+        QStringLiteral("centerMapToolButton"),  QStringLiteral("mapLayerFilterToolButton"),
+        QStringLiteral("selectToolButton"),     QStringLiteral("eblToolButton"),
+        QStringLiteral("autoZoomToolButton"),   QStringLiteral("autoSwingToolButton"),
         QStringLiteral("shaderToysToolButton"),
     };
     for (const QString& name : iconButtons)
     {
         QObject* button = root->findChild<QObject*>(name);
         const QUrl iconSource = button ? QQmlProperty(button, QStringLiteral("icon.source")).read().toUrl() : QUrl();
-        if (!button || !button->property("text").toString().isEmpty() || iconSource.isEmpty() ||
-            !iconSource.toString().contains(QStringLiteral("/toolbar/")))
+        if (!button || !button->property("text").toString().isEmpty() || iconSource.isEmpty()
+            || !iconSource.toString().contains(QStringLiteral("/toolbar/")))
         {
             return 22;
         }
     }
     const QStringList toolbarIcons = {
-        QStringLiteral("fullscreen.svg"), QStringLiteral("windowed.svg"), QStringLiteral("center-map.svg"),
-        QStringLiteral("layer-filter.svg"), QStringLiteral("select.svg"), QStringLiteral("ebl.svg"),
-        QStringLiteral("auto-zoom.svg"), QStringLiteral("auto-swing.svg"), QStringLiteral("shader-toys.svg"),
+        QStringLiteral("fullscreen.svg"),   QStringLiteral("windowed.svg"),   QStringLiteral("center-map.svg"),
+        QStringLiteral("layer-filter.svg"), QStringLiteral("select.svg"),     QStringLiteral("ebl.svg"),
+        QStringLiteral("auto-zoom.svg"),    QStringLiteral("auto-swing.svg"), QStringLiteral("shader-toys.svg"),
         QStringLiteral("terrain-3d.svg"),
     };
     for (const QString& icon : toolbarIcons)
@@ -5099,10 +5170,10 @@ static int runBootstrapTests(int argc, char* argv[])
     QQuickItem* sideToolbar = findVisualItem(rootItem, QStringLiteral("sideToolbar"));
     QQuickItem* mapViewport = findVisualItem(rootItem, QStringLiteral("mapViewport"));
     QQuickItem* mapFilterPanel = findVisualItem(rootItem, QStringLiteral("mapFilterPanel"));
-    if (!sideToolbar || !mapViewport || !mapViewport->clip() || !mapFilterPanel || !mapFilterPanel->isVisible() ||
-        sideToolbar->height() <= sideToolbar->width() ||
-        sideToolbar->mapToItem(rootItem, QPointF()).x() >= mapViewport->mapToItem(rootItem, QPointF()).x() ||
-        mapFilterPanel->mapToItem(rootItem, QPointF()).x() <= mapViewport->mapToItem(rootItem, QPointF()).x())
+    if (!sideToolbar || !mapViewport || !mapViewport->clip() || !mapFilterPanel || !mapFilterPanel->isVisible()
+        || sideToolbar->height() <= sideToolbar->width()
+        || sideToolbar->mapToItem(rootItem, QPointF()).x() >= mapViewport->mapToItem(rootItem, QPointF()).x()
+        || mapFilterPanel->mapToItem(rootItem, QPointF()).x() <= mapViewport->mapToItem(rootItem, QPointF()).x())
     {
         return 21;
     }
@@ -5115,8 +5186,7 @@ static int runBootstrapTests(int argc, char* argv[])
     auto* terrainLoader = root->findChild<QQuickItem*>(QStringLiteral("terrain3DLoader"));
     auto* terrainButton = root->findChild<QQuickItem*>(QStringLiteral("terrain3DToolButton"));
     if (!terrainLoader || !terrainButton || terrainLoader->property("active").toBool()
-        || terrainLoader->property("item").value<QObject*>()
-        || root->property("terrain3DActive").toBool()
+        || terrainLoader->property("item").value<QObject*>() || root->property("terrain3DActive").toBool()
         || terrainButton->isVisible() != root->property("terrain3DSupported").toBool())
     {
         qCritical() << "The default 2D interface must not instantiate a 3D scene";
@@ -5126,50 +5196,48 @@ static int runBootstrapTests(int argc, char* argv[])
     rootItem->setHeight(300);
     QCoreApplication::processEvents();
     QQuickItem* filterScrollView = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterScrollView"));
-    QQuickItem* filterList = filterScrollView
-                                 ? qobject_cast<QQuickItem*>(filterScrollView->property("contentItem").value<QObject*>())
-                                 : nullptr;
+    QQuickItem* filterList =
+        filterScrollView ? qobject_cast<QQuickItem*>(filterScrollView->property("contentItem").value<QObject*>())
+                         : nullptr;
     QQuickItem* filterScrollBar = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterScrollBar"));
-    QQuickItem* filterUp = filterScrollBar
-                               ? findVisualItem(filterScrollBar, QStringLiteral("scrollBarDecreaseButton"))
-                               : nullptr;
-    QQuickItem* filterDown = filterScrollBar
-                                 ? findVisualItem(filterScrollBar, QStringLiteral("scrollBarIncreaseButton"))
-                                 : nullptr;
+    QQuickItem* filterUp =
+        filterScrollBar ? findVisualItem(filterScrollBar, QStringLiteral("scrollBarDecreaseButton")) : nullptr;
+    QQuickItem* filterDown =
+        filterScrollBar ? findVisualItem(filterScrollBar, QStringLiteral("scrollBarIncreaseButton")) : nullptr;
     QObject* filterThumb = filterScrollBar ? filterScrollBar->property("contentItem").value<QObject*>() : nullptr;
     QObject* filterTrack = filterScrollBar ? filterScrollBar->property("background").value<QObject*>() : nullptr;
     QQuickItem* landFilter = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterCheckBox_land"));
-    if (!filterList || !filterScrollBar || !filterScrollBar->isVisible() || !filterUp || !filterDown ||
-        !filterThumb || !filterTrack || !landFilter ||
-        filterThumb->property("color").value<QColor>() != themeObject->property("scrollbarThumbColor").value<QColor>() ||
-        filterTrack->property("color").value<QColor>().alpha() != 0 ||
-        landFilter->width() > filterScrollBar->mapToItem(filterList, QPointF()).x() + 0.5 ||
-        filterUp->isEnabled() || !filterDown->isEnabled())
+    if (!filterList || !filterScrollBar || !filterScrollBar->isVisible() || !filterUp || !filterDown || !filterThumb
+        || !filterTrack || !landFilter
+        || filterThumb->property("color").value<QColor>()
+               != themeObject->property("scrollbarThumbColor").value<QColor>()
+        || filterTrack->property("color").value<QColor>().alpha() != 0
+        || landFilter->width() > filterScrollBar->mapToItem(filterList, QPointF()).x() + 0.5 || filterUp->isEnabled()
+        || !filterDown->isEnabled())
     {
         return 40;
     }
-    if (!QMetaObject::invokeMethod(landFilter, "click") ||
-        controller.lastDisplayGroup() != QStringLiteral("land") ||
-        controller.lastDisplayGroupState() != landFilter->property("checkState").toInt() ||
-        !QMetaObject::invokeMethod(filterDown, "clicked"))
+    if (!QMetaObject::invokeMethod(landFilter, "click") || controller.lastDisplayGroup() != QStringLiteral("land")
+        || controller.lastDisplayGroupState() != landFilter->property("checkState").toInt()
+        || !QMetaObject::invokeMethod(filterDown, "clicked"))
     {
         return 41;
     }
     QCoreApplication::processEvents();
-    if (filterList->property("contentY").toReal() <= 0 || !filterUp->isEnabled() ||
-        !QMetaObject::invokeMethod(filterUp, "clicked"))
+    if (filterList->property("contentY").toReal() <= 0 || !filterUp->isEnabled()
+        || !QMetaObject::invokeMethod(filterUp, "clicked"))
     {
         return 42;
     }
     QCoreApplication::processEvents();
-    if (filterList->property("contentY").toReal() != 0 ||
-        !config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("light")))
+    if (filterList->property("contentY").toReal() != 0
+        || !config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("light")))
     {
         return 43;
     }
     QCoreApplication::processEvents();
-    if (filterThumb->property("color").value<QColor>() != themeObject->property("scrollbarThumbColor").value<QColor>() ||
-        !config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("dark")))
+    if (filterThumb->property("color").value<QColor>() != themeObject->property("scrollbarThumbColor").value<QColor>()
+        || !config.setValue(QStringLiteral("app"), QStringLiteral("theme"), QStringLiteral("dark")))
     {
         return 44;
     }
@@ -5193,29 +5261,26 @@ static int runBootstrapTests(int argc, char* argv[])
     }
     rootItem->setHeight(300);
     QQuickItem* filterHorizontalBar = findVisualItem(mapFilterPanel, QStringLiteral("mapFilterHorizontalScrollBar"));
-    QQuickItem* filterLeft = filterHorizontalBar
-                                ? findVisualItem(filterHorizontalBar, QStringLiteral("scrollBarDecreaseButton"))
-                                : nullptr;
-    QQuickItem* filterRight = filterHorizontalBar
-                                 ? findVisualItem(filterHorizontalBar, QStringLiteral("scrollBarIncreaseButton"))
-                                 : nullptr;
-    const bool wideLayoutReady = QTest::qWaitFor([&] {
-        return filterHorizontalBar && filterHorizontalBar->isVisible() && filterScrollBar->isVisible() &&
-               filterList->property("contentWidth").toReal() > filterList->width();
-    }, 2000);
-    if (!wideLayoutReady ||
-        !filterLeft || !filterRight || filterLeft->isEnabled() || !filterRight->isEnabled() ||
-        filterHorizontalBar->mapToItem(filterScrollBar, QPointF()).x() + filterHorizontalBar->width() > 0.5 ||
-        !QMetaObject::invokeMethod(filterRight, "clicked") || filterList->property("contentX").toReal() <= 0 ||
-        !QMetaObject::invokeMethod(filterLeft, "clicked") || filterList->property("contentX").toReal() != 0)
+    QQuickItem* filterLeft =
+        filterHorizontalBar ? findVisualItem(filterHorizontalBar, QStringLiteral("scrollBarDecreaseButton")) : nullptr;
+    QQuickItem* filterRight =
+        filterHorizontalBar ? findVisualItem(filterHorizontalBar, QStringLiteral("scrollBarIncreaseButton")) : nullptr;
+    const bool wideLayoutReady = QTest::qWaitFor(
+        [&] {
+            return filterHorizontalBar && filterHorizontalBar->isVisible() && filterScrollBar->isVisible()
+                   && filterList->property("contentWidth").toReal() > filterList->width();
+        },
+        2000);
+    if (!wideLayoutReady || !filterLeft || !filterRight || filterLeft->isEnabled() || !filterRight->isEnabled()
+        || filterHorizontalBar->mapToItem(filterScrollBar, QPointF()).x() + filterHorizontalBar->width() > 0.5
+        || !QMetaObject::invokeMethod(filterRight, "clicked") || filterList->property("contentX").toReal() <= 0
+        || !QMetaObject::invokeMethod(filterLeft, "clicked") || filterList->property("contentX").toReal() != 0)
     {
         qCritical() << "Map filter horizontal scrolling:"
-                    << "horizontal bar" << filterHorizontalBar
-                    << "vertical visible" << filterScrollBar->isVisible()
-                    << "left" << filterLeft << "right" << filterRight
-                    << "content width" << filterList->property("contentWidth")
-                    << "viewport width" << filterList->width()
-                    << "content x" << filterList->property("contentX");
+                    << "horizontal bar" << filterHorizontalBar << "vertical visible" << filterScrollBar->isVisible()
+                    << "left" << filterLeft << "right" << filterRight << "content width"
+                    << filterList->property("contentWidth") << "viewport width" << filterList->width() << "content x"
+                    << filterList->property("contentX");
         return 46;
     }
     if (!mapFilterPanel->setProperty("filters", originalFilters))
@@ -5238,18 +5303,18 @@ static int runBootstrapTests(int argc, char* argv[])
     QObject* autoZoomMenuItem = root->findChild<QObject*>(QStringLiteral("autoZoomMenuItem"));
     QObject* autoSwingMenuItem = root->findChild<QObject*>(QStringLiteral("autoSwingMenuItem"));
     QObject* shaderToysMenuItem = root->findChild<QObject*>(QStringLiteral("shaderToysMenuItem"));
-    if (!gfxEffectMenu || !autoZoomMenuItem || !autoSwingMenuItem || !shaderToysMenuItem ||
-        gfxEffectMenu->property("title").toString() != QStringLiteral("显示效果"))
+    if (!gfxEffectMenu || !autoZoomMenuItem || !autoSwingMenuItem || !shaderToysMenuItem
+        || gfxEffectMenu->property("title").toString() != QStringLiteral("显示效果"))
     {
         return 17;
     }
     QObject* translatedAntialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
-    if (!translatedAntialiasMenu || translatedAntialiasMenu->property("title").toString()
-                                   != QStringLiteral("3D 抗锯齿"))
+    if (!translatedAntialiasMenu
+        || translatedAntialiasMenu->property("title").toString() != QStringLiteral("3D 抗锯齿"))
         return 17;
     QObject* ambientOcclusionMenuItem = root->findChild<QObject*>(QStringLiteral("terrainAmbientOcclusionMenuItem"));
-    if (!ambientOcclusionMenuItem || ambientOcclusionMenuItem->property("text").toString()
-                                    != QStringLiteral("3D 环境光遮蔽"))
+    if (!ambientOcclusionMenuItem
+        || ambientOcclusionMenuItem->property("text").toString() != QStringLiteral("3D 环境光遮蔽"))
         return 17;
     QObject* wavesMenuItem = root->findChild<QObject*>(QStringLiteral("terrainWavesMenuItem"));
     if (!wavesMenuItem || wavesMenuItem->property("text").toString() != QStringLiteral("3D 海浪"))
@@ -5262,12 +5327,12 @@ static int runBootstrapTests(int argc, char* argv[])
     application.removeTranslator(&translator);
     application.installTranslator(&englishTranslator);
     engine.retranslate();
-    if (gfxEffectMenu->property("title").toString() != QStringLiteral("Gfx Effect") ||
-        autoZoomMenuItem->property("text").toString() != QStringLiteral("Auto Zoom") ||
-        autoSwingMenuItem->property("text").toString() != QStringLiteral("Auto Swing") ||
-        shaderToysMenuItem->property("text").toString() != QStringLiteral("Shader Toys") ||
-        ambientOcclusionMenuItem->property("text").toString() != QStringLiteral("3D Ambient Occlusion") ||
-        wavesMenuItem->property("text").toString() != QStringLiteral("3D Sea Waves"))
+    if (gfxEffectMenu->property("title").toString() != QStringLiteral("Gfx Effect")
+        || autoZoomMenuItem->property("text").toString() != QStringLiteral("Auto Zoom")
+        || autoSwingMenuItem->property("text").toString() != QStringLiteral("Auto Swing")
+        || shaderToysMenuItem->property("text").toString() != QStringLiteral("Shader Toys")
+        || ambientOcclusionMenuItem->property("text").toString() != QStringLiteral("3D Ambient Occlusion")
+        || wavesMenuItem->property("text").toString() != QStringLiteral("3D Sea Waves"))
     {
         return 19;
     }
@@ -5284,16 +5349,17 @@ static int runBootstrapTests(int argc, char* argv[])
     }
     for (const bool enabled : {false, true})
     {
-        if (!QMetaObject::invokeMethod(wavesMenuItem, "click")
-            || wavesMenuItem->property("checked").toBool() != enabled
+        if (!QMetaObject::invokeMethod(wavesMenuItem, "click") || wavesMenuItem->property("checked").toBool() != enabled
             || config.values().value(QStringLiteral("display.terrainWaves")).toString()
                    != (enabled ? QStringLiteral("true") : QStringLiteral("false")))
             return 19;
     }
     QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
-    const std::array<std::pair<const char*, const char*>, 5> antialiasOptions{{
-        {"terrainAntialiasingOff", "0"}, {"terrainAntialiasingFxaa", "1"}, {"terrainAntialiasing2x", "2"},
-        {"terrainAntialiasing4x", "4"}, {"terrainAntialiasing8x", "8"}}};
+    const std::array<std::pair<const char*, const char*>, 5> antialiasOptions{{{"terrainAntialiasingOff", "0"},
+                                                                               {"terrainAntialiasingFxaa", "1"},
+                                                                               {"terrainAntialiasing2x", "2"},
+                                                                               {"terrainAntialiasing4x", "4"},
+                                                                               {"terrainAntialiasing8x", "8"}}};
     if (!antialiasMenu || antialiasMenu->property("title").toString() != QStringLiteral("3D Antialiasing")
         || antialiasMenu->property("visible").toBool() || !antialiasMenu->property("enabled").toBool())
         return 19;
@@ -5317,12 +5383,10 @@ static int runBootstrapTests(int argc, char* argv[])
     if (ambientOcclusionMenuItem->property("enabled").toBool() || wavesMenuItem->property("enabled").toBool())
         return 19;
     QObject* antialiasMenu = root->findChild<QObject*>(QStringLiteral("terrainAntialiasingMenu"));
-    if (!antialiasMenu || antialiasMenu->property("enabled").toBool()
-        || antialiasMenu->property("visible").toBool())
+    if (!antialiasMenu || antialiasMenu->property("enabled").toBool() || antialiasMenu->property("visible").toBool())
         return 19;
 #endif
-    const QColor menuTextColor = QQmlProperty(windowMenu, QStringLiteral("palette.windowText"))
-                                     .read().value<QColor>();
+    const QColor menuTextColor = QQmlProperty(windowMenu, QStringLiteral("palette.windowText")).read().value<QColor>();
     if (menuTextColor.lightness() < 150)
     {
         return 6;
@@ -5332,8 +5396,8 @@ static int runBootstrapTests(int argc, char* argv[])
     QObject* configurationDialog = root->findChild<QObject*>(QStringLiteral("configurationDialog"));
     QObject* debugMenu = root->findChild<QObject*>(QStringLiteral("debugMenu"));
     QObject* vsyncMenuItem = root->findChild<QObject*>(QStringLiteral("vsyncMenuItem"));
-    if (!vsyncMenuItem || !vsyncMenuItem->property("checked").toBool() ||
-        !QMetaObject::invokeMethod(vsyncMenuItem, "click") || controller.vsyncEnabled())
+    if (!vsyncMenuItem || !vsyncMenuItem->property("checked").toBool()
+        || !QMetaObject::invokeMethod(vsyncMenuItem, "click") || controller.vsyncEnabled())
     {
         return 24;
     }
@@ -5342,8 +5406,8 @@ static int runBootstrapTests(int argc, char* argv[])
     {
         return 25;
     }
-    if (!configurationMenuItem || !configurationDialog || !debugMenu ||
-        !QMetaObject::invokeMethod(configurationDialog, "open"))
+    if (!configurationMenuItem || !configurationDialog || !debugMenu
+        || !QMetaObject::invokeMethod(configurationDialog, "open"))
     {
         return 11;
     }
@@ -5365,31 +5429,28 @@ static int runBootstrapTests(int argc, char* argv[])
     {
         return 14;
     }
-    QQuickItem* configurationScrollBar =
-        findVisualItem(configurationContent, QStringLiteral("configurationScrollBar"));
+    QQuickItem* configurationScrollBar = findVisualItem(configurationContent, QStringLiteral("configurationScrollBar"));
     QQuickItem* scrollUpButton = configurationScrollBar
-                                    ? findVisualItem(configurationScrollBar, QStringLiteral("scrollBarDecreaseButton"))
-                                    : nullptr;
-    QQuickItem* scrollDownButton = configurationScrollBar
-                                      ? findVisualItem(configurationScrollBar, QStringLiteral("scrollBarIncreaseButton"))
-                                      : nullptr;
+                                     ? findVisualItem(configurationScrollBar, QStringLiteral("scrollBarDecreaseButton"))
+                                     : nullptr;
+    QQuickItem* scrollDownButton =
+        configurationScrollBar ? findVisualItem(configurationScrollBar, QStringLiteral("scrollBarIncreaseButton"))
+                               : nullptr;
     QObject* scrollUpGlyph = scrollUpButton ? scrollUpButton->property("contentItem").value<QObject*>() : nullptr;
     QObject* scrollDownGlyph = scrollDownButton ? scrollDownButton->property("contentItem").value<QObject*>() : nullptr;
-    QObject* scrollBarTrack = configurationScrollBar
-                                  ? configurationScrollBar->property("background").value<QObject*>()
-                                  : nullptr;
-    if (!scrollUpGlyph || !scrollDownGlyph || !scrollBarTrack ||
-        scrollUpGlyph->property("text").toString().isEmpty() ||
-        scrollDownGlyph->property("text").toString().isEmpty() ||
-        scrollUpGlyph->property("color").value<QColor>().lightness() < 150 ||
-        scrollDownGlyph->property("color").value<QColor>().lightness() < 150 ||
-        scrollBarTrack->property("color").value<QColor>().alpha() != 0)
+    QObject* scrollBarTrack =
+        configurationScrollBar ? configurationScrollBar->property("background").value<QObject*>() : nullptr;
+    if (!scrollUpGlyph || !scrollDownGlyph || !scrollBarTrack || scrollUpGlyph->property("text").toString().isEmpty()
+        || scrollDownGlyph->property("text").toString().isEmpty()
+        || scrollUpGlyph->property("color").value<QColor>().lightness() < 150
+        || scrollDownGlyph->property("color").value<QColor>().lightness() < 150
+        || scrollBarTrack->property("color").value<QColor>().alpha() != 0)
     {
         return 16;
     }
     languageConfigField->setProperty("text", QStringLiteral("zh"));
-    if (!QMetaObject::invokeMethod(languageConfigField, "editingFinished") ||
-        config.values().value(QStringLiteral("app.language")).toString() != QStringLiteral("zh"))
+    if (!QMetaObject::invokeMethod(languageConfigField, "editingFinished")
+        || config.values().value(QStringLiteral("app.language")).toString() != QStringLiteral("zh"))
     {
         return 15;
     }
@@ -5403,18 +5464,17 @@ static int runBootstrapTests(int argc, char* argv[])
     }
     QObject* buttonText = requestSubmitButton->property("contentItem").value<QObject*>();
     QObject* buttonBackground = requestSubmitButton->property("background").value<QObject*>();
-    if (!buttonText || !buttonBackground ||
-        buttonText->property("color").value<QColor>().lightness() < 150 ||
-        buttonBackground->property("color").value<QColor>().lightness() > 150)
+    if (!buttonText || !buttonBackground || buttonText->property("color").value<QColor>().lightness() < 150
+        || buttonBackground->property("color").value<QColor>().lightness() > 150)
     {
         return 10;
     }
 
     const QStringList arrivalCells = {
         QStringLiteral("arrivalHeaderService"), QStringLiteral("arrivalHeaderFirst"),
-        QStringLiteral("arrivalHeaderSecond"), QStringLiteral("arrivalHeaderThird"),
-        QStringLiteral("arrivalDataService"), QStringLiteral("arrivalDataFirst"),
-        QStringLiteral("arrivalDataSecond"), QStringLiteral("arrivalDataThird"),
+        QStringLiteral("arrivalHeaderSecond"),  QStringLiteral("arrivalHeaderThird"),
+        QStringLiteral("arrivalDataService"),   QStringLiteral("arrivalDataFirst"),
+        QStringLiteral("arrivalDataSecond"),    QStringLiteral("arrivalDataThird"),
     };
     QList<QQuickItem*> cellItems;
     for (const QString& cellName : arrivalCells)
@@ -5428,9 +5488,10 @@ static int runBootstrapTests(int argc, char* argv[])
     }
     for (int column = 0; column < 4; ++column)
     {
-        if (qAbs(cellItems.at(column)->width() - cellItems.at(column + 4)->width()) > 0.5 ||
-            qAbs(cellItems.at(column)->mapToItem(rootItem, QPointF()).x() -
-                 cellItems.at(column + 4)->mapToItem(rootItem, QPointF()).x()) > 0.5)
+        if (qAbs(cellItems.at(column)->width() - cellItems.at(column + 4)->width()) > 0.5
+            || qAbs(cellItems.at(column)->mapToItem(rootItem, QPointF()).x()
+                    - cellItems.at(column + 4)->mapToItem(rootItem, QPointF()).x())
+                   > 0.5)
         {
             return 9;
         }
@@ -5454,69 +5515,69 @@ static int runBootstrapTests(int argc, char* argv[])
 
     const qreal initialArrivalWidth = arrivalList->width();
     rootItem->setWidth(1400);
-    if (!QTest::qWaitFor([&] {
-            return arrivalList->width() > initialArrivalWidth &&
-                   arrivalList->property("contentWidth").toReal() <= arrivalList->width() &&
-                   !horizontalScrollBar->isVisible() && !scrollLeft->isVisible() && !scrollRight->isVisible();
-        }, 2000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return arrivalList->width() > initialArrivalWidth
+                       && arrivalList->property("contentWidth").toReal() <= arrivalList->width()
+                       && !horizontalScrollBar->isVisible() && !scrollLeft->isVisible() && !scrollRight->isVisible();
+            },
+            2000))
     {
         qCritical() << "Arrival table did not fit the wide layout:"
-                    << "content width" << arrivalList->property("contentWidth")
-                    << "viewport width" << arrivalList->width()
-                    << "scrollbar visible" << horizontalScrollBar->isVisible();
+                    << "content width" << arrivalList->property("contentWidth") << "viewport width"
+                    << arrivalList->width() << "scrollbar visible" << horizontalScrollBar->isVisible();
         return 31;
     }
 
     const qreal wideArrivalWidth = arrivalList->width();
     rootItem->setWidth(600);
-    if (!QTest::qWaitFor([&] {
-            return arrivalList->width() < wideArrivalWidth &&
-                   arrivalList->property("contentWidth").toReal() > arrivalList->width() &&
-                   horizontalScrollBar->isVisible() && scrollLeft->isVisible() && scrollRight->isVisible();
-        }, 2000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return arrivalList->width() < wideArrivalWidth
+                       && arrivalList->property("contentWidth").toReal() > arrivalList->width()
+                       && horizontalScrollBar->isVisible() && scrollLeft->isVisible() && scrollRight->isVisible();
+            },
+            2000))
     {
         qCritical() << "Arrival table did not overflow the narrow layout:"
-                    << "content width" << arrivalList->property("contentWidth")
-                    << "viewport width" << arrivalList->width()
-                    << "scrollbar visible" << horizontalScrollBar->isVisible()
-                    << "left arrow visible" << scrollLeft->isVisible()
-                    << "right arrow visible" << scrollRight->isVisible();
+                    << "content width" << arrivalList->property("contentWidth") << "viewport width"
+                    << arrivalList->width() << "scrollbar visible" << horizontalScrollBar->isVisible()
+                    << "left arrow visible" << scrollLeft->isVisible() << "right arrow visible"
+                    << scrollRight->isVisible();
         return 32;
     }
 
-    if (scrollUp->isEnabled() || !scrollDown->isEnabled() || scrollLeft->isEnabled() ||
-        !scrollRight->isEnabled() || !QMetaObject::invokeMethod(scrollDown, "clicked") ||
-        !QMetaObject::invokeMethod(scrollRight, "clicked"))
+    if (scrollUp->isEnabled() || !scrollDown->isEnabled() || scrollLeft->isEnabled() || !scrollRight->isEnabled()
+        || !QMetaObject::invokeMethod(scrollDown, "clicked") || !QMetaObject::invokeMethod(scrollRight, "clicked"))
     {
         return 34;
     }
     QCoreApplication::processEvents();
-    if (arrivalList->property("contentY").toReal() <= 0 ||
-        arrivalList->property("contentX").toReal() <= 0 || !scrollUp->isEnabled() ||
-        !scrollLeft->isEnabled() || !QMetaObject::invokeMethod(scrollUp, "clicked") ||
-        !QMetaObject::invokeMethod(scrollLeft, "clicked"))
+    if (arrivalList->property("contentY").toReal() <= 0 || arrivalList->property("contentX").toReal() <= 0
+        || !scrollUp->isEnabled() || !scrollLeft->isEnabled() || !QMetaObject::invokeMethod(scrollUp, "clicked")
+        || !QMetaObject::invokeMethod(scrollLeft, "clicked"))
     {
         return 35;
     }
     QCoreApplication::processEvents();
-    if (arrivalList->property("contentY").toReal() != 0 ||
-        arrivalList->property("contentX").toReal() != 0)
+    if (arrivalList->property("contentY").toReal() != 0 || arrivalList->property("contentX").toReal() != 0)
     {
         return 36;
     }
 
     const qreal narrowArrivalWidth = arrivalList->width();
     rootItem->setWidth(1400);
-    if (!QTest::qWaitFor([&] {
-            return arrivalList->width() > narrowArrivalWidth &&
-                   arrivalList->property("contentWidth").toReal() <= arrivalList->width() &&
-                   !horizontalScrollBar->isVisible() && !scrollLeft->isVisible() && !scrollRight->isVisible();
-        }, 2000))
+    if (!QTest::qWaitFor(
+            [&] {
+                return arrivalList->width() > narrowArrivalWidth
+                       && arrivalList->property("contentWidth").toReal() <= arrivalList->width()
+                       && !horizontalScrollBar->isVisible() && !scrollLeft->isVisible() && !scrollRight->isVisible();
+            },
+            2000))
     {
         qCritical() << "Arrival scrollbar remained visible after widening:"
-                    << "content width" << arrivalList->property("contentWidth")
-                    << "viewport width" << arrivalList->width()
-                    << "scrollbar visible" << horizontalScrollBar->isVisible();
+                    << "content width" << arrivalList->property("contentWidth") << "viewport width"
+                    << arrivalList->width() << "scrollbar visible" << horizontalScrollBar->isVisible();
         return 33;
     }
 

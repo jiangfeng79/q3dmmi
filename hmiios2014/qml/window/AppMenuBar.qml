@@ -6,9 +6,9 @@ MenuBar {
     id: menuBar
     required property var theme
 
-    signal busRouteRequested()
-    signal busTrackRequested()
-    signal configurationRequested()
+    signal busRouteRequested
+    signal busTrackRequested
+    signal configurationRequested
 
     function setTerrainAntialiasing(mode) {
         if (!appConfig.setValue("display", "terrainAntialiasing", String(mode))) {
@@ -17,7 +17,9 @@ MenuBar {
         }
     }
 
-    ButtonGroup { id: antialiasingGroup }
+    ButtonGroup {
+        id: antialiasingGroup
+    }
 
     palette {
         window: theme.surfaceColor

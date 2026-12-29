@@ -1,9 +1,6 @@
 #ifndef TERRAINHDB_H
 #define TERRAINHDB_H
 
-#include "SyntheticTerrain.h"
-#include "layerGeometry.h"
-
 #include <QAbstractListModel>
 #include <QFutureWatcher>
 #include <QQuick3DGeometry>
@@ -11,6 +8,9 @@
 #include <atomic>
 #include <memory>
 #include <vector>
+
+#include "SyntheticTerrain.h"
+#include "layerGeometry.h"
 
 class TerrainGeometry;
 
@@ -32,6 +32,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     void append(QQuick3DGeometry* geometry);
     void clear();
+
 private:
     QList<QQuick3DGeometry*> m_geometries;
 };

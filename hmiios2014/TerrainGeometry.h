@@ -1,15 +1,16 @@
 #ifndef TERRAINGEOMETRY_H
 #define TERRAINGEOMETRY_H
 
-#include "SyntheticTerrain.h"
-#include "CoastalTerrain.h"
-#include "TerrainHdb.h"
-
-#include <QQuick3DGeometry>
 #include <QFutureWatcher>
+#include <QQuick3DGeometry>
 #include <QVariant>
+
 #include <memory>
 #include <optional>
+
+#include "CoastalTerrain.h"
+#include "SyntheticTerrain.h"
+#include "TerrainHdb.h"
 
 class TerrainSurfaceIndex;
 struct TerrainGenerationResult
@@ -29,7 +30,8 @@ struct TerrainGenerationResult
 class TerrainGeometry : public QQuick3DGeometry
 {
     Q_OBJECT
-    Q_PROPERTY(float verticalExaggeration READ verticalExaggeration WRITE setVerticalExaggeration NOTIFY parametersChanged)
+    Q_PROPERTY(
+        float verticalExaggeration READ verticalExaggeration WRITE setVerticalExaggeration NOTIFY parametersChanged)
     Q_PROPERTY(int gridResolution READ gridResolution WRITE setGridResolution NOTIFY parametersChanged)
     Q_PROPERTY(quint32 seed READ seed WRITE setSeed NOTIFY parametersChanged)
     Q_PROPERTY(QVector3D terrainCenter READ terrainCenter NOTIFY boundsChanged)
@@ -60,8 +62,8 @@ public:
     quint32 seed() const { return m_parameters.seed; }
     QVector3D terrainCenter() const;
     float terrainRadius() const;
-    Q_INVOKABLE QVariantMap pickRay(const QVector3D& origin, const QVector3D& direction,
-                                   double maximumDistance, bool includeBuildings = true) const;
+    Q_INVOKABLE QVariantMap pickRay(const QVector3D& origin, const QVector3D& direction, double maximumDistance,
+                                    bool includeBuildings = true) const;
     Q_INVOKABLE QVariantMap mapCoordinates(double x, double z) const;
     Q_INVOKABLE QVariantMap flightPosition(double latitude, double longitude, double altitudeFeet) const;
     Q_INVOKABLE QVariantMap groundPosition(double latitude, double longitude) const;
