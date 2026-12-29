@@ -38,7 +38,7 @@ TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
       m_inlandWaterWireGeometry(new QQuick3DGeometry(this)),
       m_landEdgeGeometry(new QQuick3DGeometry(this)),
       m_landPatches(this),
-      m_hdb(this)
+      m_buildings(this)
 {
     m_parameters.verticalExaggeration = 5;
     m_parameters.maximumElevationMetres = 0;
@@ -149,15 +149,15 @@ TerrainGeometry::TerrainGeometry(QQuick3DObject* parent)
         emit busyChanged();
         emit meshChanged();
         emit boundsChanged();
-        m_hdb.load(m_sceneMapProperty);
+        m_buildings.load(m_sceneMapProperty);
     });
-    connect(&m_hdb, &TerrainHdb::loadingChanged, this, &TerrainGeometry::hdbLoadingChanged);
-    connect(&m_hdb, &TerrainHdb::error, this, &TerrainGeometry::hdbError);
-    connect(&m_hdb, &TerrainHdb::meshesCleared, this, [this] {
+    connect(&m_buildings, &TerrainBuildings::loadingChanged, this, &TerrainGeometry::buildingsLoadingChanged);
+    connect(&m_buildings, &TerrainBuildings::error, this, &TerrainGeometry::buildingsError);
+    connect(&m_buildings, &TerrainBuildings::meshesCleared, this, [this] {
         m_lastSceneBounds = sceneBounds();
         emit boundsChanged();
     });
-    connect(&m_hdb, &TerrainHdb::meshAdded, this, [this] {
+    connect(&m_buildings, &TerrainBuildings::meshAdded, this, [this] {
         const auto bounds = sceneBounds();
         if (bounds != m_lastSceneBounds)
         {
@@ -463,8 +463,8 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
         sample(m_scene.sea, QStringLiteral("sea"));
         sample(m_scene.inlandWater, QStringLiteral("inlandWater"));
         if (includeBuildings)
-            for (const auto& building : m_hdb.meshes())
-                sample(building, QStringLiteral("hdbBuilding"));
+            for (const auto& building : m_buildings.meshes())
+                sample(building, QStringLiteral("building"));
         if (!nearest)
             return {{QStringLiteral("hit"), false}};
         const auto& property = m_sceneMapProperty;
@@ -472,20 +472,19 @@ QVariantMap TerrainGeometry::pickRay(const QVector3D& origin, const QVector3D& d
             || !std::isfinite(property.centerY))
             throw std::invalid_argument("Terrain picking requires valid map coordinate transforms");
         const QPointF map = SyntheticTerrain::mapPosition(nearest->position);
-        return {
-            {QStringLiteral("hit"), true},
-            {QStringLiteral("worldPosition"), QVariant::fromValue(nearest->position)},
-            {QStringLiteral("mapPosition"), map},
-            {QStringLiteral("longitude"), property.centerX + map.x() / property.mapBuildScale},
-            {QStringLiteral("latitude"),
-             WGS84WEBMERCATOR_TO_WGS84(property.centerY + map.y() / property.mapBuildScale)},
-            {QStringLiteral("elevationMetres"),
-             surface == QStringLiteral("hdbBuilding") || surface == QStringLiteral("landEdge") ? nearest->position.y()
-             : surface == QStringLiteral("land")
-                 ? CoastalTerrain::BoardHeightMetres
-                       + (nearest->position.y() - CoastalTerrain::BoardHeightMetres) / m_sceneExaggeration
-                 : nearest->position.y() / m_sceneExaggeration},
-            {QStringLiteral("surface"), surface}};
+        return {{QStringLiteral("hit"), true},
+                {QStringLiteral("worldPosition"), QVariant::fromValue(nearest->position)},
+                {QStringLiteral("mapPosition"), map},
+                {QStringLiteral("longitude"), property.centerX + map.x() / property.mapBuildScale},
+                {QStringLiteral("latitude"),
+                 WGS84WEBMERCATOR_TO_WGS84(property.centerY + map.y() / property.mapBuildScale)},
+                {QStringLiteral("elevationMetres"),
+                 surface == QStringLiteral("building") || surface == QStringLiteral("landEdge") ? nearest->position.y()
+                 : surface == QStringLiteral("land")
+                     ? CoastalTerrain::BoardHeightMetres
+                           + (nearest->position.y() - CoastalTerrain::BoardHeightMetres) / m_sceneExaggeration
+                     : nearest->position.y() / m_sceneExaggeration},
+                {QStringLiteral("surface"), surface}};
     }
     catch (const std::invalid_argument& error)
     {
@@ -699,7 +698,7 @@ std::pair<QVector3D, QVector3D> TerrainGeometry::sceneBounds() const
                 minimum[axis] = std::min(minimum[axis], mesh->boundsMinimum()[axis]);
                 maximum[axis] = std::max(maximum[axis], mesh->boundsMaximum()[axis]);
             }
-    for (const auto& mesh : m_hdb.meshes())
+    for (const auto& mesh : m_buildings.meshes())
         for (int axis = 0; axis < 3; ++axis)
         {
             minimum[axis] = std::min(minimum[axis], mesh->boundsMinimum()[axis]);

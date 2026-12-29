@@ -1,5 +1,5 @@
-#ifndef TERRAINHDB_H
-#define TERRAINHDB_H
+#ifndef TERRAINBUILDINGS_H
+#define TERRAINBUILDINGS_H
 
 #include <QAbstractListModel>
 #include <QFutureWatcher>
@@ -14,7 +14,7 @@
 
 class TerrainGeometry;
 
-struct HdbBatch
+struct BuildingBatch
 {
     std::shared_ptr<const TerrainMesh> mesh;
     QByteArray vertices;
@@ -22,7 +22,7 @@ struct HdbBatch
     QString error;
 };
 
-class HdbGeometryModel : public QAbstractListModel
+class TerrainGeometryModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
@@ -37,12 +37,13 @@ private:
     QList<QQuick3DGeometry*> m_geometries;
 };
 
-class TerrainHdb : public QObject
+// Extrudes the footprints of ./buildings3d/buildings.geojson in the background.
+class TerrainBuildings : public QObject
 {
     Q_OBJECT
 public:
-    explicit TerrainHdb(TerrainGeometry* owner);
-    ~TerrainHdb() override;
+    explicit TerrainBuildings(TerrainGeometry* owner);
+    ~TerrainBuildings() override;
 
     QAbstractItemModel* model() { return &m_model; }
     bool isLoading() const { return m_loading; }
@@ -57,9 +58,9 @@ signals:
 
 private:
     TerrainGeometry* m_owner;
-    HdbGeometryModel m_model;
+    TerrainGeometryModel m_model;
     std::vector<std::shared_ptr<const TerrainMesh>> m_meshes;
-    QFutureWatcher<HdbBatch> m_watcher;
+    QFutureWatcher<BuildingBatch> m_watcher;
     std::shared_ptr<std::atomic<bool>> m_cancel;
     MapProperty m_mapProperty;
     MapProperty m_requestedProperty;

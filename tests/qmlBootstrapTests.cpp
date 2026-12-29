@@ -1220,6 +1220,7 @@ static bool testTerrainLabelProjection(QQuickItem* preview, QQuickItem* label, c
     mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
     mouse(QEvent::MouseMove, start + QPointF(20, 10), Qt::NoButton, Qt::LeftButton);
     mouse(QEvent::MouseButtonRelease, start + QPointF(20, 10), Qt::LeftButton, Qt::NoButton);
+    preview->setProperty("slideSpeed", 0);
     if ((preview->property("panOffset").value<QVector3D>() - originalPan.value<QVector3D>()).length() < 0.1f
         || preview->property("cameraYaw") != originalYaw || preview->property("cameraPitch") != originalPitch)
     {
@@ -2071,6 +2072,7 @@ static bool testTerrainCompass(QQuickItem* preview, const std::function<QImage()
     mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
     mouse(QEvent::MouseMove, start + QPointF(20, 10), Qt::NoButton, Qt::LeftButton);
     mouse(QEvent::MouseButtonRelease, start + QPointF(20, 10), Qt::LeftButton, Qt::NoButton);
+    preview->setProperty("slideSpeed", 0);
     if ((preview->property("panOffset").value<QVector3D>() - panBefore).length() < 0.1f
         || preview->property("cameraYaw") != originalYaw || preview->property("cameraPitch") != originalPitch)
     {
@@ -2386,6 +2388,40 @@ static bool testTerrainNavigation(QQuickWindow& window, QQuickItem* root, QQuick
     {
         qCritical() << "Plain left drag must pan without orbiting";
         return false;
+    }
+    QMetaObject::invokeMethod(preview, "resetCamera");
+    const auto pan = [&] { return preview->property("panOffset").value<QVector3D>(); };
+    const auto flick = [&](int holdMilliseconds, Qt::KeyboardModifiers modifiers) {
+        mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton, modifiers);
+        QTest::qWait(holdMilliseconds);
+        mouse(QEvent::MouseMove, start + QPointF(40, 20), Qt::NoButton, Qt::LeftButton, modifiers);
+        mouse(QEvent::MouseButtonRelease, start + QPointF(40, 20), Qt::LeftButton, Qt::NoButton, modifiers);
+    };
+    flick(20, Qt::NoModifier);
+    const QVector3D released = pan();
+    if (!QTest::qWaitFor([&] { return preview->property("slideSpeed").toDouble() == 0; }, 5000)
+        || (pan() - released).length() < 1)
+    {
+        qCritical() << "A quick pan must keep sliding and then stop" << released << pan();
+        return false;
+    }
+    flick(20, Qt::NoModifier);
+    mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, start, Qt::LeftButton, Qt::NoButton);
+    if (preview->property("slideSpeed").toDouble() != 0)
+    {
+        qCritical() << "Pressing again must stop the slide";
+        return false;
+    }
+    for (const auto& [hold, modifiers] : {std::pair{250, Qt::KeyboardModifiers(Qt::NoModifier)},
+                                          std::pair{20, Qt::KeyboardModifiers(Qt::ShiftModifier)}})
+    {
+        flick(hold, modifiers);
+        if (preview->property("slideSpeed").toDouble() != 0)
+        {
+            qCritical() << "Slow pans and orbit drags must not slide" << hold << modifiers;
+            return false;
+        }
     }
     QMetaObject::invokeMethod(preview, "resetCamera");
     mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton, Qt::ShiftModifier);
@@ -2862,7 +2898,7 @@ static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem, 
             source: "#Cube"
             y: 50
             materials: CustomMaterial {
-                fragmentShader: "qrc:/hmiios2014/shaders/hdbBuilding.frag"
+                fragmentShader: "qrc:/hmiios2014/shaders/building.frag"
                 property color wallColor: "#40a0d0"
                 property color roofColor: "#40a0d0"
                 property color edgeColor: "#40a0d0"
@@ -2931,7 +2967,7 @@ static bool testTerrainAmbientOcclusion(QQuickItem* preview, QObject* menuItem, 
     }
     if (filledWallPixels < 20)
     {
-        qCritical() << "Ambient fill must keep unlit HDB walls from rendering nearly black" << filledWallPixels;
+        qCritical() << "Ambient fill must keep unlit building walls from rendering nearly black" << filledWallPixels;
         return false;
     }
     return true;
@@ -2986,9 +3022,9 @@ static int benchmarkTerrainBuildingLabels(QQuickWindow& window, QQuickItem* prev
     preview->setProperty("panOffset", QVariant::fromValue(location - terrain->terrainCenter()));
     preview->setProperty("zoomScale",
                          preview->property("zoomScale").toDouble() * preview->property("mapScale").toDouble() / 0.8);
-    if (!QTest::qWaitFor([&] { return !terrain->hdbLoading(); }, 120000))
+    if (!QTest::qWaitFor([&] { return !terrain->buildingsLoading(); }, 120000))
     {
-        qCritical() << "Building-label benchmark timed out waiting for HDB data";
+        qCritical() << "Building-label benchmark timed out waiting for building data";
         return 1;
     }
     qInfo() << "Building-label benchmark:" << named << "named labels; densest 0.002-degree cell" << densest << "; focus"
@@ -4071,31 +4107,32 @@ static bool testTerrainBusRoutes(QQuickItem* preview, TerrainGeometry* terrain, 
     return true;
 }
 
-static bool testHdbRestart(const MapProperty& initial)
+static bool testBuildingRestart(const MapProperty& initial)
 {
     TerrainGeometry owner;
-    TerrainHdb hdb(&owner);
+    TerrainBuildings buildings(&owner);
     auto intermediate = initial;
     intermediate.centerX += 0.01f;
     auto latest = initial;
     latest.centerX += 0.02f;
     bool restarted = false;
     QString error;
-    QObject::connect(&hdb, &TerrainHdb::error, &hdb, [&](const QString& message) { error = message; });
-    QObject::connect(&hdb, &TerrainHdb::loadingChanged, &hdb, [&] {
-        if (hdb.isLoading() && !restarted)
+    QObject::connect(&buildings, &TerrainBuildings::error, &buildings,
+                     [&](const QString& message) { error = message; });
+    QObject::connect(&buildings, &TerrainBuildings::loadingChanged, &buildings, [&] {
+        if (buildings.isLoading() && !restarted)
         {
             restarted = true;
-            hdb.load(intermediate);
-            hdb.load(latest);
+            buildings.load(intermediate);
+            buildings.load(latest);
         }
     });
-    hdb.load(initial);
-    auto* model = hdb.model();
-    if (!QTest::qWaitFor([&] { return restarted && !hdb.isLoading() && model->rowCount() == 3; }, 30000)
+    buildings.load(initial);
+    auto* model = buildings.model();
+    if (!QTest::qWaitFor([&] { return restarted && !buildings.isLoading() && model->rowCount() == 3; }, 30000)
         || !error.isEmpty())
     {
-        qCritical() << "HDB loading must restart with the latest map transform" << error;
+        qCritical() << "Building loading must restart with the latest map transform" << error;
         return false;
     }
     const auto* geometry = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
@@ -4103,19 +4140,46 @@ static bool testHdbRestart(const MapProperty& initial)
         return false;
     float x = 0;
     std::memcpy(&x, geometry->vertexData().constData(), sizeof(x));
-    const double expected = X_WGS84_BUILD_COORD_TO_MAP_COORD(103.83333333333333, latest);
+    const double expected = X_WGS84_BUILD_COORD_TO_MAP_COORD(103.833, latest);
     if (std::abs(x - expected) > 0.1)
     {
-        qCritical() << "A cancelled HDB load must not publish the old map transform" << x << expected;
+        qCritical() << "A cancelled building load must not publish the old map transform" << x << expected;
         return false;
     }
-    hdb.load(latest);
-    if (hdb.isLoading() || model->rowCount() != 3)
+    buildings.load(latest);
+    if (buildings.isLoading() || model->rowCount() != 3)
     {
-        qCritical() << "An unchanged HDB transform must not restart loading";
+        qCritical() << "An unchanged building transform must not restart loading";
         return false;
     }
     return true;
+}
+
+// A 111 m block with a courtyard, a hidden outline, and enough raised parts to need three batches.
+static QByteArray buildingFixture(bool invalidData)
+{
+    const auto ring = [](double longitude, double latitude, double size) {
+        const auto point = [&](int east, int north) {
+            return QByteArray("[") + QByteArray::number(longitude + east * size, 'f', 6) + ','
+                   + QByteArray::number(latitude + north * size, 'f', 6) + ']';
+        };
+        return "[" + point(0, 0) + ',' + point(1, 0) + ',' + point(1, 1) + ',' + point(0, 1) + ',' + point(0, 0) + "]";
+    };
+    const auto feature = [](const QByteArray& properties, const QByteArray& type, const QByteArray& coordinates) {
+        return R"({"type":"Feature","properties":{)" + properties + R"(},"geometry":{"type":")" + type
+               + R"(","coordinates":)" + coordinates + "}}";
+    };
+    QByteArrayList parts;
+    for (int i = 0; i < 14000; ++i)
+        parts += "[" + ring(103.835 + (i % 140) * 0.00004, 1.366 + (i / 140) * 0.00004, 0.00002) + "]";
+    QByteArrayList features{
+        feature(R"("render_height":20)", "Polygon",
+                "[" + ring(103.833, 1.366, 0.001) + ',' + ring(103.8334, 1.3664, 0.0002) + "]"),
+        feature(R"("render_height":99,"hide_3d":true)", "Polygon", "[" + ring(103.833, 1.366, 0.001) + "]"),
+        feature(R"("render_height":10,"render_min_height":5)", "MultiPolygon", "[" + parts.join(',') + "]")};
+    if (invalidData)
+        features += feature(R"("render_height":10)", "Polygon", R"([[["east","north"]]])");
+    return R"({"type":"FeatureCollection","features":[)" + features.join(",\n") + "]}";
 }
 
 static bool testBuildingLabelIndex()
@@ -4146,7 +4210,7 @@ static bool testBuildingLabelIndex()
     return true;
 }
 
-static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = false, bool busRouteTest = false)
+static int testBuildingStreaming(bool realData, bool invalidData, bool closeEarly = false, bool busRouteTest = false)
 {
     if (!testBuildingLabelIndex())
         return 1;
@@ -4161,21 +4225,13 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
     } restore{previousDirectory};
     if (!realData)
     {
-        if (!QDir().mkpath(temporary.path() + QStringLiteral("/hdb3d")) || !QDir::setCurrent(temporary.path()))
+        if (!QDir().mkpath(temporary.path() + QStringLiteral("/buildings3d")) || !QDir::setCurrent(temporary.path()))
             return 1;
-        QFile file(QStringLiteral("hdb3d/hdb.obj"));
+        QFile file(QStringLiteral("buildings3d/buildings.geojson"));
         if (!file.open(QIODevice::WriteOnly))
             return 1;
-        file.write(
-            "v 28001.642 38744.572 20\n"
-            "v 28011.642 38744.572 20\n"
-            "v 28001.642 38754.572 20\n");
-        QByteArray faces;
-        for (int i = 0; i < 16385; ++i)
-            faces += "f 1 2 3\n";
-        if (invalidData)
-            faces += "f 1 2 999\n";
-        if (file.write(faces) != faces.size())
+        const QByteArray fixture = buildingFixture(invalidData);
+        if (file.write(fixture) != fixture.size())
             return 1;
         file.close();
     }
@@ -4239,56 +4295,56 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
             return 1;
         }
     }
-    auto* model = terrain->hdbBuildings();
+    auto* model = terrain->buildingMeshes();
     int publications = 0;
     bool publishedWhileLoading = true;
     bool closed = false;
     QString error;
     QObject::connect(model, &QAbstractItemModel::rowsInserted, &engine, [&](const QModelIndex&, int first, int last) {
         publications += last - first + 1;
-        publishedWhileLoading &=
-            terrain->hdbLoading() && !terrain->busy() && terrain->generationCount() > 0
-            && !object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingsModel")).isEmpty();
+        publishedWhileLoading &= terrain->buildingsLoading() && !terrain->busy() && terrain->generationCount() > 0
+                                 && !object->findChildren<QObject*>(QStringLiteral("terrainBuildingsModel")).isEmpty();
         if (closeEarly && publications == 1)
             QTimer::singleShot(0, &engine, [&] {
                 object.reset();
                 closed = true;
             });
     });
-    QObject::connect(terrain, &TerrainGeometry::hdbError, &engine, [&](const QString& message) { error = message; });
+    QObject::connect(terrain, &TerrainGeometry::buildingsError, &engine,
+                     [&](const QString& message) { error = message; });
     if (closeEarly)
     {
         if (!QTest::qWaitFor([&] { return closed; }, 30000) || !QThreadPool::globalInstance()->waitForDone(10000))
         {
-            qCritical() << "Closing the preview must stop the HDB loader";
+            qCritical() << "Closing the preview must stop the building loader";
             return 1;
         }
         QCoreApplication::processEvents();
         return 0;
     }
-    if (!QTest::qWaitFor([&] { return terrain->generationCount() > 0 && !terrain->hdbLoading(); },
+    if (!QTest::qWaitFor([&] { return terrain->generationCount() > 0 && !terrain->buildingsLoading(); },
                          realData ? 120000 : 30000))
     {
-        qCritical() << "HDB loading did not complete";
+        qCritical() << "Building loading did not complete";
         return 1;
     }
     if (!publishedWhileLoading || publications < 2 || model->rowCount() != publications
         || invalidData == error.isEmpty() || !warnings.isEmpty())
     {
-        qCritical() << "HDB batches or errors were not published progressively" << publications << publishedWhileLoading
-                    << error << warnings;
+        qCritical() << "Building batches or errors were not published progressively" << publications
+                    << publishedWhileLoading << error << warnings;
         return 1;
     }
-    const auto renderedModels = object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingsModel"));
+    const auto renderedModels = object->findChildren<QObject*>(QStringLiteral("terrainBuildingsModel"));
     if (renderedModels.size() != publications)
     {
-        qCritical() << "Every streamed HDB batch must create a visible model";
+        qCritical() << "Every streamed building batch must create a visible model";
         return 1;
     }
     for (auto* renderedModel : renderedModels)
         if (!renderedModel->property("geometry").value<QObject*>() || !renderedModel->property("visible").toBool())
         {
-            qCritical() << "A streamed HDB model is not visible or has no geometry";
+            qCritical() << "A streamed building model is not visible or has no geometry";
             return 1;
         }
     if (!realData && !invalidData)
@@ -4299,31 +4355,31 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         for (auto* renderedModel : renderedModels)
             if (!renderedModel->property("visible").toBool())
             {
-                qCritical() << "The partial buildings filter must retain HDB models";
+                qCritical() << "The partial buildings filter must retain building models";
                 return 1;
             }
         map.setDisplayLayer(1ULL << 10, false);
         for (auto* renderedModel : renderedModels)
             if (renderedModel->property("visible").toBool())
             {
-                qCritical() << "Disabling buildings must hide every HDB model";
+                qCritical() << "Disabling buildings must hide every building model";
                 return 1;
             }
-        if (terrain->hdbLoading() || model->rowCount() != publications
+        if (terrain->buildingsLoading() || model->rowCount() != publications
             || model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>() != first)
         {
-            qCritical() << "Changing the buildings filter must not reload HDB geometry";
+            qCritical() << "Changing the buildings filter must not reload building geometry";
             return 1;
         }
         map.setDisplayMask(initialMask);
         for (auto* renderedModel : renderedModels)
             if (!renderedModel->property("visible").toBool())
             {
-                qCritical() << "Re-enabling buildings must restore HDB models";
+                qCritical() << "Re-enabling buildings must restore building models";
                 return 1;
             }
     }
-    const auto materials = object->findChildren<QObject*>(QStringLiteral("terrainHdbBuildingMaterial"));
+    const auto materials = object->findChildren<QObject*>(QStringLiteral("terrainBuildingMaterial"));
     if (materials.size() != publications)
         return 1;
     for (auto* material : materials)
@@ -4331,13 +4387,13 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         const int property = material->metaObject()->indexOfProperty("sourceBlend");
         if (property < 0
             || material->property("fragmentShader").toUrl()
-                   != QUrl(QStringLiteral("qrc:/hmiios2014/shaders/hdbBuilding.frag"))
+                   != QUrl(QStringLiteral("qrc:/hmiios2014/shaders/building.frag"))
             || material->property("sourceBlend").toInt()
                    != material->metaObject()->property(property).enumerator().keyToValue("NoBlend")
             || material->property("destinationBlend").toInt()
                    != material->metaObject()->property(property).enumerator().keyToValue("NoBlend"))
         {
-            qCritical() << "HDB buildings must use the opaque stylized shader";
+            qCritical() << "Buildings must use the opaque stylized shader";
             return 1;
         }
     }
@@ -4353,46 +4409,50 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
             const QByteArray data = geometry->vertexData();
             for (qsizetype vertex = 0; vertex < data.size() / (8 * sizeof(float)); ++vertex)
             {
-                float uv[2];
-                std::memcpy(uv, data.constData() + (vertex * 8 + 6) * sizeof(float), sizeof(uv));
-                if (uv[0] != (vertex % 3 == 0 ? 1.0f : 0.0f) || uv[1] != (vertex % 3 == 1 ? 1.0f : 0.0f))
+                float values[8];
+                std::memcpy(values, data.constData() + vertex * sizeof(values), sizeof(values));
+                const bool roof = values[4] == 1;
+                const auto corner = [](float uv) { return uv == 0 || uv == 1; };
+                if (roof ? values[6] != 0.5f || values[7] != 0.5f : !corner(values[6]) || !corner(values[7]))
                 {
-                    qCritical() << "HDB triangles must carry barycentric coordinates for facade edges";
+                    qCritical() << "Only building walls may carry outlined facade coordinates";
                     return 1;
                 }
             }
         }
     }
-    if (!realData && triangles != (invalidData ? 16384 : 16385))
+    // Two full batches of 65536+ triangles are published before the invalid last feature is reached.
+    if (!realData && triangles != (invalidData ? 131084 : 140024))
     {
-        qCritical() << "HDB triangle count differs from the fixture:" << triangles;
+        qCritical() << "Building triangle count differs from the fixture:" << triangles;
         return 1;
     }
     if (!realData && !invalidData)
     {
-        auto* geometry = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
-        if (!geometry || geometry->vertexData().size() < 24 * qsizetype(sizeof(float)))
-            return 1;
-        float vertices[24];
-        std::memcpy(vertices, geometry->vertexData().constData(), sizeof(vertices));
-        const QVector3D origin((vertices[0] + vertices[8] + vertices[16]) / 3, 100,
-                               (vertices[2] + vertices[10] + vertices[18]) / 3);
+        const auto property = terrain->sceneMapProperty();
+        const auto above = [&](double longitude, double latitude) {
+            return QVector3D(X_WGS84_BUILD_COORD_TO_MAP_COORD(longitude, property), 100,
+                             -Y_WGS84_BUILD_COORD_TO_MAP_COORD(latitude, property));
+        };
+        const auto origin = above(103.8332, 1.3662);
         const auto hit = terrain->pickRay(origin, {0, -1, 0}, 200);
         const auto hiddenHit = terrain->pickRay(origin, {0, -1, 0}, 200, false);
-        if (hit.value(QStringLiteral("surface")) != QStringLiteral("hdbBuilding")
-            || hiddenHit.value(QStringLiteral("surface")) == QStringLiteral("hdbBuilding")
+        const auto courtyardHit = terrain->pickRay(above(103.8335, 1.3665), {0, -1, 0}, 200);
+        if (hit.value(QStringLiteral("surface")) != QStringLiteral("building")
+            || hiddenHit.value(QStringLiteral("surface")) == QStringLiteral("building")
+            || courtyardHit.value(QStringLiteral("surface")) == QStringLiteral("building")
             || std::abs(hit.value(QStringLiteral("elevationMetres")).toDouble() - 23) > 0.01
             || std::abs(terrain->terrainCenter().y() - 11.5) > 0.01)
         {
-            qCritical() << "HDB buildings must contribute to picking and scene bounds" << hit;
+            qCritical() << "Buildings must contribute to picking and scene bounds" << hit << courtyardHit;
             return 1;
         }
-        if (!testHdbRestart(terrain->sceneMapProperty()))
+        if (!testBuildingRestart(property))
             return 1;
     }
-    if (realData && triangles < 600000)
+    if (realData && triangles < 4000000)
     {
-        qCritical() << "The downloaded HDB dataset was not completely loaded:" << triangles;
+        qCritical() << "The building dataset was not completely loaded:" << triangles;
         return 1;
     }
     if (busRouteTest)
@@ -4411,10 +4471,10 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         const int generation = terrain->generationCount();
         terrain->setInlandWaterEnabled(false);
         if (!QTest::qWaitFor([&] { return !terrain->busy() && terrain->generationCount() > generation; }, 30000)
-            || terrain->hdbLoading() || model->rowCount() != publications
+            || terrain->buildingsLoading() || model->rowCount() != publications
             || model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>() != first)
         {
-            qCritical() << "Changing water visibility must not reload the HDB buildings";
+            qCritical() << "Changing water visibility must not reload the buildings";
             return 1;
         }
         float originalX = 0;
@@ -4427,12 +4487,12 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
         terrain->setContours(QVariant::fromValue(contours));
         if (!QTest::qWaitFor(
                 [&] {
-                    return !terrain->busy() && terrain->generationCount() > beforeChange && !terrain->hdbLoading()
+                    return !terrain->busy() && terrain->generationCount() > beforeChange && !terrain->buildingsLoading()
                            && model->rowCount() == 3 && publications >= 6;
                 },
                 30000))
         {
-            qCritical() << "Changing the map transform must reload HDB batches";
+            qCritical() << "Changing the map transform must reload building batches";
             return 1;
         }
         auto* transformed = model->index(0, 0).data(Qt::UserRole + 1).value<QQuick3DGeometry*>();
@@ -4446,11 +4506,11 @@ static int testHdbStreaming(bool realData, bool invalidData, bool closeEarly = f
                            * changedCoast->property.mapBuildScale)
             > 0.1)
         {
-            qCritical() << "Reloaded HDB batches must use the new map transform";
+            qCritical() << "Reloaded building batches must use the new map transform";
             return 1;
         }
     }
-    qInfo() << "HDB batches:" << publications << "triangles:" << triangles;
+    qInfo() << "Building batches:" << publications << "triangles:" << triangles;
     return 0;
 }
 #endif
@@ -4970,16 +5030,16 @@ static int runBootstrapTests(int argc, char* argv[])
         return testOceanFft();
     if (arguments.contains(QStringLiteral("--terrain-land-use")))
         return testTerrainLandUse();
-    if (arguments.contains(QStringLiteral("--hdb-streaming")))
-        return testHdbStreaming(false, false);
-    if (arguments.contains(QStringLiteral("--hdb-streaming-invalid")))
-        return testHdbStreaming(false, true);
-    if (arguments.contains(QStringLiteral("--hdb-streaming-close")))
-        return testHdbStreaming(false, false, true);
-    if (arguments.contains(QStringLiteral("--hdb-streaming-real")))
-        return testHdbStreaming(true, false);
+    if (arguments.contains(QStringLiteral("--building-streaming")))
+        return testBuildingStreaming(false, false);
+    if (arguments.contains(QStringLiteral("--building-streaming-invalid")))
+        return testBuildingStreaming(false, true);
+    if (arguments.contains(QStringLiteral("--building-streaming-close")))
+        return testBuildingStreaming(false, false, true);
+    if (arguments.contains(QStringLiteral("--building-streaming-real")))
+        return testBuildingStreaming(true, false);
     if (arguments.contains(QStringLiteral("--terrain-bus-routes")))
-        return testHdbStreaming(false, false, false, true);
+        return testBuildingStreaming(false, false, false, true);
 #endif
     const bool terrainTest = arguments.contains(QStringLiteral("--terrain-preview"));
     const bool terrainMapTest = arguments.contains(QStringLiteral("--terrain-map-water"));

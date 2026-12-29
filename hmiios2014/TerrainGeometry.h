@@ -10,7 +10,7 @@
 
 #include "CoastalTerrain.h"
 #include "SyntheticTerrain.h"
-#include "TerrainHdb.h"
+#include "TerrainBuildings.h"
 
 class TerrainSurfaceIndex;
 struct TerrainGenerationResult
@@ -52,8 +52,8 @@ class TerrainGeometry : public QQuick3DGeometry
     Q_PROPERTY(float seaWaveHeightLimit READ seaWaveHeightLimit CONSTANT)
     Q_PROPERTY(bool hasSea READ hasSea NOTIFY meshChanged)
     Q_PROPERTY(bool hasInlandWater READ hasInlandWater NOTIFY meshChanged)
-    Q_PROPERTY(QAbstractItemModel* hdbBuildings READ hdbBuildings CONSTANT)
-    Q_PROPERTY(bool hdbLoading READ hdbLoading NOTIFY hdbLoadingChanged)
+    Q_PROPERTY(QAbstractItemModel* buildingMeshes READ buildingMeshes CONSTANT)
+    Q_PROPERTY(bool buildingsLoading READ buildingsLoading NOTIFY buildingsLoadingChanged)
 
 public:
     explicit TerrainGeometry(QQuick3DObject* parent = nullptr);
@@ -93,8 +93,8 @@ public:
     float seaWaveHeightLimit() const { return 72.0f; }
     bool hasSea() const { return bool(m_scene.sea); }
     bool hasInlandWater() const { return bool(m_scene.inlandWater); }
-    QAbstractItemModel* hdbBuildings() { return m_hdb.model(); }
-    bool hdbLoading() const { return m_hdb.isLoading(); }
+    QAbstractItemModel* buildingMeshes() { return m_buildings.model(); }
+    bool buildingsLoading() const { return m_buildings.isLoading(); }
     ~TerrainGeometry() override;
 
 signals:
@@ -105,8 +105,8 @@ signals:
     void contoursChanged();
     void busyChanged();
     void landPatchesChanged();
-    void hdbLoadingChanged();
-    void hdbError(const QString& message);
+    void buildingsLoadingChanged();
+    void buildingsError(const QString& message);
 
 protected:
     void componentComplete() override;
@@ -148,9 +148,9 @@ private:
     QQuick3DGeometry* m_seaWireGeometry;
     QQuick3DGeometry* m_inlandWaterWireGeometry;
     QQuick3DGeometry* m_landEdgeGeometry;
-    HdbGeometryModel m_landPatches;
+    TerrainGeometryModel m_landPatches;
     std::optional<std::pair<QVector3D, QVector3D>> m_streamingBounds;
-    TerrainHdb m_hdb;
+    TerrainBuildings m_buildings;
     std::pair<QVector3D, QVector3D> m_lastSceneBounds;
 };
 

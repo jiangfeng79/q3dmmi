@@ -189,8 +189,8 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainGeometry.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainBuildingLabelItem.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainBuildingLabelItem.h"
-        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainHdb.cpp"
-        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainHdb.h"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainBuildings.cpp"
+        "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainBuildings.h"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoads.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.cpp"
         "${PROJECT_SOURCE_DIR}/hmiios2014/TerrainRoadGeometry.h"
@@ -218,12 +218,13 @@ if(HMIIOS_ENABLE_3D_TERRAIN)
         ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
         SKIP_RETURN_CODE 77
         TIMEOUT 30)
-    add_test(NAME hdbStreamingTests COMMAND qmlBootstrapTests --hdb-streaming)
-    add_test(NAME hdbStreamingErrorTests COMMAND qmlBootstrapTests --hdb-streaming-invalid)
-    add_test(NAME hdbStreamingCloseTests COMMAND qmlBootstrapTests --hdb-streaming-close)
+    add_test(NAME buildingStreamingTests COMMAND qmlBootstrapTests --building-streaming)
+    add_test(NAME buildingStreamingErrorTests COMMAND qmlBootstrapTests --building-streaming-invalid)
+    add_test(NAME buildingStreamingCloseTests COMMAND qmlBootstrapTests --building-streaming-close)
     add_test(NAME terrainBusRouteTests COMMAND qmlBootstrapTests --terrain-bus-routes)
     add_test(NAME terrainLandUseTests COMMAND qmlBootstrapTests --terrain-land-use)
-    set_tests_properties(hdbStreamingTests hdbStreamingErrorTests hdbStreamingCloseTests terrainBusRouteTests PROPERTIES
+    set_tests_properties(buildingStreamingTests buildingStreamingErrorTests buildingStreamingCloseTests
+        terrainBusRouteTests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 60)
     if(SHAPELIB_FOUND)

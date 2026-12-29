@@ -14,6 +14,6 @@
         <file alias="ocean_fft/ocean.frag">ocean_fft/shaders/ocean.frag</file>
         <file alias="ocean_fft/oceanSea.frag">ocean_fft/shaders/oceanSea.frag</file>
         <file alias="ocean_fft/oceanWire.frag">ocean_fft/shaders/oceanWire.frag</file>
-        <file alias="hmiios2014/shaders/hdbBuilding.frag">shaders/hdbBuilding.frag</file>
+        <file alias="hmiios2014/shaders/building.frag">shaders/building.frag</file>
     </qresource>
 </RCC>

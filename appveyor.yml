@@ -38,9 +38,9 @@ after_build:
 - cmd: |-
     windeployqt --release --skip-plugin-types qmltooling --qmldir ..\hmiios2014 release\q3dmmi.exe || exit /b 1
     xcopy ..\hmiios2014\sgMap .\release\sgMap /E /I /y || exit /b 1
-    xcopy ..\hmiios2014\hdb3d .\release\hdb3d /E /I /y || exit /b 1
+    xcopy ..\hmiios2014\buildings3d .\release\buildings3d /E /I /y || exit /b 1
     if not exist release\qml\QtQuick3D\qmldir exit /b 1
-    if not exist release\hdb3d\hdb.obj exit /b 1
+    if not exist release\buildings3d\buildings.geojson exit /b 1
     del release\*.obj release\*.h release\*.cpp release\*.exp release\*.lib
     set buildname=build%APPVEYOR_BUILD_NUMBER%_%APPVEYOR_REPO_COMMIT:~0,7%
     7z a ..\q3dmmi_%buildname%.zip .\release\* || exit /b 1

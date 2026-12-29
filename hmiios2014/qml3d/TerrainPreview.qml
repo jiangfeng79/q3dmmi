@@ -20,6 +20,9 @@ Item {
     property real inlandWaterOpacity: 0.78
     property var pickedLocation: null
     property bool cameraConfigReady: false
+    // Screen pixels per second left over from a pan flick; zero when the view is at rest.
+    property real slideSpeed: 0
+    property real slideDirection: 0
     Theme {
         id: terrainTheme
         currentTheme: String(appConfig.values["app.theme"] || "dark")
@@ -173,6 +176,7 @@ Item {
     }
 
     function resetCamera() {
+        slideSpeed = 0
         cameraYaw = 35
         cameraPitch = 40
         cameraRoll = 0
@@ -230,19 +234,30 @@ Item {
 
     function panBetween(x0, y0, x1, y1) {
         if (!navigationInputValid(x0, y0) || !navigationInputValid(x1, y1))
-            return
+            return false
         const before = planePoint(x0, y0)
         const after = planePoint(x1, y1)
         if (before === null || after === null)
-            return
+            return false
         const offset = panOffset.plus(before.minus(after))
         const length = Math.hypot(offset.x, offset.z)
         const scale = length > frameRadius * 2 ? frameRadius * 2 / length : 1
         panOffset = Qt.vector3d(offset.x * scale, 0, offset.z * scale)
+        return true
     }
 
     function panBy(dx, dy) {
-        panBetween(sceneView.width / 2, sceneView.height / 2, sceneView.width / 2 + dx, sceneView.height / 2 + dy)
+        return panBetween(sceneView.width / 2, sceneView.height / 2, sceneView.width / 2 + dx, sceneView.height / 2 + dy)
+    }
+
+    // Same per-frame step and slow-down as the 2D map's slide.
+    FrameAnimation {
+        running: root.slideSpeed > 0
+        onTriggered: {
+            const step = root.slideSpeed / 50
+            const moved = root.panBy(step * Math.cos(root.slideDirection), step * Math.sin(root.slideDirection))
+            root.slideSpeed = moved ? Math.max(0, root.slideSpeed - 50) : 0
+        }
     }
 
     function projectPoint(point) {
@@ -353,6 +368,7 @@ Item {
                 z: root.cameraDistance
                 clipNear: root.nearPlane
                 clipFar: root.farPlane
+                frustumCullingEnabled: true
                 horizontalMagnification: Math.max(1, sceneView.height) / (root.halfHeight * 2)
                 verticalMagnification: horizontalMagnification
             }
@@ -362,6 +378,7 @@ Item {
                 z: root.cameraDistance
                 clipNear: root.nearPlane
                 clipFar: root.farPlane
+                frustumCullingEnabled: true
                 fieldOfView: 45
             }
         }
@@ -394,8 +411,8 @@ Item {
                     if (errorString.length > 0)
                         root.terrainError(errorString)
                 }
-                onHdbError: function (message) {
-                    controller.setStatusMessage(qsTr("Unable to load HDB buildings: %1").arg(message))
+                onBuildingsError: function (message) {
+                    controller.setStatusMessage(qsTr("Unable to load 3D buildings: %1").arg(message))
                 }
             }
             Repeater3D {
@@ -531,15 +548,15 @@ Item {
             }
         }
         Repeater3D {
-            model: terrain.hdbBuildings
+            model: terrain.buildingMeshes
             delegate: Model {
                 required property var meshGeometry
-                objectName: "terrainHdbBuildingsModel"
+                objectName: "terrainBuildingsModel"
                 visible: terrain.generationCount > 0 && root.buildingsEnabled
                 geometry: meshGeometry
                 materials: CustomMaterial {
-                    objectName: "terrainHdbBuildingMaterial"
-                    fragmentShader: "qrc:/hmiios2014/shaders/hdbBuilding.frag"
+                    objectName: "terrainBuildingMaterial"
+                    fragmentShader: "qrc:/hmiios2014/shaders/building.frag"
                     property color wallColor: "#D6B38F"
                     property color roofColor: "#EAD5B6"
                     property color edgeColor: "#806249"
@@ -740,24 +757,37 @@ Item {
         property real pressX
         property real pressY
         property bool dragged: false
+        property bool panning: false
+        property double pressTime
         onPressed: function (mouse) {
             forceActiveFocus()
+            root.slideSpeed = 0
             previousX = pressX = mouse.x
             previousY = pressY = mouse.y
+            pressTime = Date.now()
             dragged = false
+            panning = false
         }
         onPositionChanged: function (mouse) {
             if (!pressed)
                 return
             dragged = dragged || Math.hypot(mouse.x - pressX, mouse.y - pressY) > 6
             if (dragged) {
-                if ((pressedButtons & (Qt.RightButton | Qt.MiddleButton)) !== 0 || (mouse.modifiers & Qt.ShiftModifier) === 0)
+                panning = (pressedButtons & (Qt.RightButton | Qt.MiddleButton)) !== 0 || (mouse.modifiers & Qt.ShiftModifier) === 0
+                if (panning)
                     root.panBetween(previousX, previousY, mouse.x, mouse.y)
                 else
                     root.orbitBy(mouse.x - previousX, mouse.y - previousY)
             }
             previousX = mouse.x
             previousY = mouse.y
+        }
+        onReleased: function (mouse) {
+            const seconds = (Date.now() - pressTime) / 1000
+            if (!dragged || !panning || mouse.buttons !== Qt.NoButton || seconds <= 0 || seconds >= 0.2)
+                return
+            root.slideDirection = Math.atan2(mouse.y - pressY, mouse.x - pressX)
+            root.slideSpeed = Math.hypot(mouse.x - pressX, mouse.y - pressY) / seconds
         }
         onClicked: function (mouse) {
             if (!dragged && mouse.button === Qt.LeftButton)
@@ -895,7 +925,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: "#e6edf3"
-        text: terrain.busy ? terrain.landPatchCount > 0 ? qsTr("Loading shoreline terrain: %1 patches").arg(terrain.landPatchCount) : qsTr("Preparing shoreline terrain...") : terrain.hdbLoading ? qsTr("Loading HDB buildings...") : qsTr("Drag: pan; Shift drag: orbit; right/middle drag: pan; wheel: zoom; click: coordinates")
+        text: terrain.busy ? terrain.landPatchCount > 0 ? qsTr("Loading shoreline terrain: %1 patches").arg(terrain.landPatchCount) : qsTr("Preparing shoreline terrain...") : terrain.buildingsLoading ? qsTr("Loading 3D buildings...") : qsTr("Drag: pan; Shift drag: orbit; right/middle drag: pan; wheel: zoom; click: coordinates")
     }
 
     TerrainCompass {

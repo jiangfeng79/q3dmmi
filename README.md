@@ -80,7 +80,7 @@ labeled zoomed view remains slower and is not yet certified for legacy parity.
 
 The [3D terrain task plan](3D_TERRAIN_TASKS.md) records the 2D baseline and the
 implementation checkpoints. The viewport renders an acrylic land board and FFT
-water waves, draped roads and railways, HDB buildings,
+water waves, draped roads and railways, extruded buildings,
 live aircraft and buses with labels, a spherical compass, and a wireframe toggle.
 The existing **Land Usage** map filter also shows type-colored polygons draped
 over the land, with a legend and emissive highlights. Use the legend checkboxes to
@@ -90,18 +90,20 @@ The 2D map offers the same legend below its compass: it fills land-use polygons
 with the same type colors (slightly translucent), and shares the saved choices
 with the 3D view. Hiding a type also hides its 2D labels.
 
-Quick 3D is enabled by default. The repository includes Singapore 3D building
-data at [hmiios2014/hdb3d/hdb.obj](hmiios2014/hdb3d/hdb.obj) and
-[hmiios2014/hdb3d/hdb.json](hmiios2014/hdb3d/hdb.json) instead of inventing
-Singapore land relief. These 2019 HDB LoD1.2 building meshes cover 12,119
-public-housing and related blocks; they are building data, not a terrain mesh.
+Quick 3D is enabled by default. The repository includes OpenStreetMap building
+footprints and heights in
+[hmiios2014/buildings3d/buildings.geojson](hmiios2014/buildings3d/buildings.geojson),
+taken from OpenFreeMap; see its [source and license notes](hmiios2014/buildings3d/README.md).
+They cover Singapore and the neighbouring parts of Johor and Batam inside the
+downloaded rectangle. About two thirds of the heights are a 5 m default. This is
+building data, not a terrain mesh. 2D buildings still come from the shapefiles.
 Application builds define `HMIIOS_DISABLE_RANDOM_TERRAIN`, which compiles out
 random height generation; Singapore's ground mesh remains flat.
 The land is a glossy acrylic-style board with a translucent top 3 m above sea
 level and vertical edges along the coastline and inland-water cutouts. Water
 is visible through the top; roads, markers, and buildings follow the raised land.
 
-The terrain preview uses the local HDB OBJ building mesh, not terrain elevation
+The terrain preview uses the local building GeoJSON, not terrain elevation
 data. On initial load, finished shoreline land patches stream into the viewport
 while the worker continues clipping the rest. The camera fits the full map from
 the first patch and remains navigable; picking and roads wait for the complete
@@ -111,9 +113,9 @@ background. Buildings remain visible when water or terrain settings change.
 Regeneration retains the previous complete scene until its replacement is ready.
 Streaming reduces the wait for the first visible land, not the total generation
 work; contour preparation still precedes the first patch.
-HDB loading and batch management are implemented in
-[TerrainHdb](hmiios2014/TerrainHdb.cpp).
-HDB buildings are opaque, with warm stylized walls, roofs and facade outlines.
+Building loading, extrusion and batching are implemented in
+[TerrainBuildings](hmiios2014/TerrainBuildings.cpp).
+Buildings are opaque, with warm stylized walls, roofs and facade outlines.
 The **Buildings** filter controls their visibility in 3D. A fully checked filter
 also shows map building labels when zoomed in; a partially checked filter hides
 the labels. Label candidates are limited to the nearby view as the camera moves.
@@ -144,11 +146,9 @@ Push-Location hmiios2014
 Pop-Location
 ```
 
-The benchmark uses the bundled map and HDB data, disables waves, and reports
+The benchmark uses the bundled map and building data, disables waves, and reports
 presented FPS and 95th-percentile frame intervals over three seconds at each
-camera setting. In one local Qt 6.12 Release run at 1600 x 900, the moving,
-10-degree-pitch case improved from 34 to 85 FPS and from 75 to 20 ms at the
-95th percentile. Results depend on the machine and rendering backend.
+camera setting. Results depend on the machine and rendering backend.
 
 Both CMake and [qmake](hmiios2014/q3dmmi.pro) enable the preview by default.
 For a 2D-only build, set `-DHMIIOS_ENABLE_3D_TERRAIN=OFF` with CMake or
@@ -158,7 +158,7 @@ disabled. Use the make tool matching the Qt kit (`nmake` for MSVC,
 `mingw32-make` for MinGW). 3D builds require the Qt Quick 3D, Qt OpenGL
 and Qt Concurrent development/runtime modules; missing modules stop
 configuration explicitly. Run qmake builds with
-`hmiios2014` as the working directory, or copy both `sgMap` and `hdb3d` into
+`hmiios2014` as the working directory, or copy both `sgMap` and `buildings3d` into
 the working directory.
 
 Qt Quick 3D is [GPLv3 or commercially licensed](https://doc.qt.io/archives/qt-6.9/qtquick3d-index.html#licenses-and-attributions),
@@ -166,7 +166,7 @@ not an LGPL-only dependency. Check the applicable requirements before
 distributing an enabled build; this feature does not change the project license.
 
 Run `HMIIOS.exe` from its `build\terrain3d\bin` directory in a Qt-configured
-environment so the executable can find Qt, `sgMap`, and `hdb3d`. The application starts
+environment so the executable can find Qt, `sgMap`, and `buildings3d`. The application starts
 in 2D. The **3D** toolbar button (cube icon) appears only in enabled builds and
 toggles the terrain preview. After terrain preparation, zoom toward the sea to
 see animated FFT waves on the navy water. The 3D effect is independent of the **Shader Toys**
@@ -216,7 +216,7 @@ executable is named `q3dmmi.exe`; adjust the executable path accordingly.
 These commands package Qt; ensure other application dependencies, including
 the shapelib runtime when dynamically linked, are also available.
 The AppVeyor deployment must scan `hmiios2014` (not only its `qml` directory)
-and package both `sgMap` and `hdb3d`. If using AppVeyor's web configuration,
+and package both `sgMap` and `buildings3d`. If using AppVeyor's web configuration,
 update its commands or disable **Ignore appveyor.yml** in the project settings
 to use the repository configuration.
 
@@ -381,6 +381,9 @@ They hide below 80 logical pixels of preview height; keyboard/wheel controls rem
 | `P`; Perspective checkbox | Switch projection |
 | `R`, Reset button | Reset camera |
 | Left click | Show longitude, latitude and synthetic elevation in the status bar |
+
+As on the 2D map, releasing a pan drag within 0.2 seconds of pressing lets the
+view slide on and slow to a stop. Pressing again or resetting the camera stops it.
 
 Keyboard navigation requires focus in the canvas. Existing `F`/fullscreen
 shortcuts continue to propagate to the main window. Vertical orbit wraps through
