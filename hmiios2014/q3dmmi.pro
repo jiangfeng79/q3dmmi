@@ -54,6 +54,7 @@ HEADERS += \
     EblMeasurement.h \
     liveMarkerLabels.h \
     AppConfigService.h \
+    landUseMask.h \
     BusInfoService.h \
     FlightTrackingService.h \
     MapViewModel.h \

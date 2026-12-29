@@ -11,30 +11,10 @@ Rectangle {
     required property string namePrefix
     property var types: []
     property var hiddenTypes: configuredHiddenTypes
-    readonly property var configuredHiddenTypes: {
-        const value = appConfig.values["display.landUsageHiddenTypes"]
-        try {
-            const saved = JSON.parse(value)
-            if (!Array.isArray(saved) || saved.some(type => typeof type !== "string" || type.trim().length === 0))
-                throw new Error("expected an array of nonempty type names")
-            return saved
-        } catch (error) {
-            console.warn("Invalid saved land-use filter:", error)
-            controller.setStatusMessage(qsTr("Invalid saved land-use filter; all types are shown"))
-            return []
-        }
-    }
+    readonly property var configuredHiddenTypes: appConfig.hiddenLandUseTypes
 
     function saveTypeVisibility(type, visible) {
-        const hidden = []
-        for (const existing of hiddenTypes) {
-            if (existing !== type)
-                hidden.push(existing)
-        }
-        if (!visible)
-            hidden.push(type)
-        hidden.sort()
-        if (!appConfig.setValue("display", "landUsageHiddenTypes", JSON.stringify(hidden))) {
+        if (!appConfig.setLandUseTypeVisible(type, visible)) {
             console.warn("Unable to save land-use filter")
             controller.setStatusMessage(qsTr("Unable to save the land-use filter"))
             return false

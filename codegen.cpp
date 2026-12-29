@@ -58,7 +58,7 @@ Kind fieldKind(const QString& group, const QString& key, const QJsonValue& value
         return Kind::Boolean;
     if (value.isArray())
         return Kind::Rect;
-    if (value.isString() && key == QStringLiteral("mask"))
+    if (value.isString() && (key == QStringLiteral("mask") || key == QStringLiteral("landUsageMask")))
         return Kind::UInt64;
     if (value.isString())
         return Kind::String;

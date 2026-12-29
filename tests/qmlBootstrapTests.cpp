@@ -6,8 +6,6 @@
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QJSValue>
-#include <QJsonArray>
-#include <QJsonDocument>
 #include <QKeyEvent>
 #include <QMatrix4x4>
 #include <QMetaEnum>
@@ -61,6 +59,7 @@
 #include "TerrainRoads.h"
 #include "busRoute.h"
 #include "geoTransform.h"
+#include "landUseMask.h"
 #include "liveMarkerLabels.h"
 #include "mrt.h"
 #include "ocean_fft/OceanFftTexture.h"
@@ -95,21 +94,30 @@ class TestConfigService : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
+    Q_PROPERTY(QStringList hiddenLandUseTypes READ hiddenLandUseTypes NOTIFY valuesChanged)
 
 public:
     QVariantMap values() const { return m_values; }
+    std::uint64_t landUsageMask() const
+    {
+        return m_values.value(QStringLiteral("display.landUsageMask")).toString().toULongLong(nullptr, 0);
+    }
+    QStringList hiddenLandUseTypes() const { return hiddenLandUseTypesFromMask(landUsageMask()); }
 
     Q_INVOKABLE bool setValue(const QString& group, const QString& name, const QString& value)
     {
         const QString key = group + QLatin1Char('.') + name;
-        if (!m_values.contains(key)
-            || (m_rejectLandUsageFilter && key == QStringLiteral("display.landUsageHiddenTypes")))
-        {
+        if (!m_values.contains(key))
             return false;
-        }
         m_values.insert(key, value);
         emit valuesChanged();
         return true;
+    }
+    Q_INVOKABLE bool setLandUseTypeVisible(const QString& type, bool visible)
+    {
+        std::uint64_t mask = landUsageMask();
+        return !m_rejectLandUsageFilter && setLandUseMaskBit(mask, type, visible)
+               && setValue(QStringLiteral("display"), QStringLiteral("landUsageMask"), QString::number(mask));
     }
     void setRejectLandUsageFilter(bool reject) { m_rejectLandUsageFilter = reject; }
 
@@ -125,7 +133,7 @@ private:
         {QStringLiteral("display.terrainAmbientOcclusion"), QStringLiteral("true")},
         {QStringLiteral("display.terrainAntialiasing"), QStringLiteral("0")},
         {QStringLiteral("display.terrainWaves"), QStringLiteral("true")},
-        {QStringLiteral("display.landUsageHiddenTypes"), QStringLiteral("[]")},
+        {QStringLiteral("display.landUsageMask"), QStringLiteral("0xffffffffffffffff")},
         {QStringLiteral("terrainCamera.panX"), QStringLiteral("0")},
         {QStringLiteral("terrainCamera.panY"), QStringLiteral("0")},
         {QStringLiteral("terrainCamera.panZ"), QStringLiteral("0")},
@@ -4862,10 +4870,7 @@ static int testTerrainLandUse()
         || geometry->generationCount() != initialGenerationCount
         || filteredIndices.size() != allIndices.size() - selectedIndexCount * sizeof(quint32)
         || countSelectedIndices(filteredIndices) != 0 || !model->property("visible").toBool()
-        || QJsonDocument::fromJson(
-               config.values().value(QStringLiteral("display.landUsageHiddenTypes")).toString().toUtf8())
-                   .array()
-               != QJsonArray{selectedType})
+        || config.hiddenLandUseTypes() != QStringList{selectedType})
     {
         qCritical() << "Disabling a land-use type must remove only its triangles" << selectedType;
         return 1;
@@ -4883,29 +4888,30 @@ static int testTerrainLandUse()
     }
     config.setRejectLandUsageFilter(false);
 
-    const QString unknownType = QStringLiteral("unavailable test type");
-    const QString externalMask =
-        QString::fromUtf8(QJsonDocument(QJsonArray{unknownType}).toJson(QJsonDocument::Compact));
-    if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), externalMask)
-        || !geometry->hiddenTypes().contains(unknownType) || geometry->generationCount() != initialGenerationCount
-        || !selectedCheckBox->property("checked").toBool() || geometry->indexData() != allIndices
+    const QString otherType = legend.at(1).toMap().value(QStringLiteral("type")).toString();
+    std::uint64_t externalMask = ~std::uint64_t{0};
+    if (!setLandUseMaskBit(externalMask, otherType, false)
+        || !config.setValue(QStringLiteral("display"), QStringLiteral("landUsageMask"), QString::number(externalMask))
+        || !geometry->hiddenTypes().contains(otherType) || geometry->generationCount() != initialGenerationCount
+        || !selectedCheckBox->property("checked").toBool()
+        || countSelectedIndices(geometry->indexData()) != selectedIndexCount
         || !QMetaObject::invokeMethod(selectedCheckBox, "click"))
         return 1;
     QCoreApplication::processEvents();
-    const QJsonArray updatedMask =
-        QJsonDocument::fromJson(
-            config.values().value(QStringLiteral("display.landUsageHiddenTypes")).toString().toUtf8())
-            .array();
     if (selectedCheckBox->property("checked").toBool() || !geometry->hiddenTypes().contains(selectedType)
-        || !geometry->hiddenTypes().contains(unknownType) || updatedMask.size() != 2
-        || !updatedMask.contains(selectedType) || !updatedMask.contains(unknownType))
+        || !geometry->hiddenTypes().contains(otherType) || config.hiddenLandUseTypes().size() != 2
+        || !config.setLandUseTypeVisible(otherType, true) || geometry->indexData() != filteredIndices)
     {
-        qCritical() << "External land-use configuration and unknown types must be preserved";
+        qCritical() << "External land-use configuration must be preserved";
         return 1;
     }
 
     for (const QVariant& entry : legend)
-        geometry->setTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), false);
+        if (!config.setLandUseTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), false))
+        {
+            qCritical() << "Every mapped land-use type needs a filter bit" << entry;
+            return 1;
+        }
     QCoreApplication::processEvents();
     auto* legendItem = findVisualItem(previewItem, QStringLiteral("terrainLandUseLegend"));
     if (!legendItem || !legendItem->isVisible() || !geometry->vertexData().isEmpty() || !geometry->indexData().isEmpty()
@@ -4925,7 +4931,7 @@ static int testTerrainLandUse()
         return 1;
     }
     for (const QVariant& entry : legend)
-        geometry->setTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), true);
+        config.setLandUseTypeVisible(entry.toMap().value(QStringLiteral("type")).toString(), true);
     if (geometry->indexData() != allIndices || geometry->generationCount() != initialGenerationCount)
     {
         qCritical() << "Restoring land-use types must not regenerate or change the mesh";
@@ -4957,8 +4963,7 @@ static int testTerrainLandUse()
     previewItem = qobject_cast<QQuickItem*>(preview.get());
     geometry = preview->findChild<TerrainLandUseGeometry*>(QStringLiteral("terrainLandUseGeometry"));
     model = preview->findChild<QObject*>(QStringLiteral("terrainLandUseModel"));
-    if (!previewItem || !geometry || !model || !geometry->hiddenTypes().contains(selectedType)
-        || !geometry->hiddenTypes().contains(unknownType))
+    if (!previewItem || !geometry || !model || !geometry->hiddenTypes().contains(selectedType))
     {
         qCritical() << "Land-use selections must be restored before mesh generation";
         return 1;
@@ -4973,11 +4978,7 @@ static int testTerrainLandUse()
         qCritical() << "Recreated land-use previews must apply saved selections";
         return 1;
     }
-    QJsonArray allHidden{unknownType};
-    for (const QVariant& entry : legend)
-        allHidden.append(entry.toMap().value(QStringLiteral("type")).toString());
-    if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"),
-                         QString::fromUtf8(QJsonDocument(allHidden).toJson(QJsonDocument::Compact)))
+    if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageMask"), QStringLiteral("0"))
         || !geometry->indexData().isEmpty() || model->property("visible").toBool())
     {
         qCritical() << "External configuration must allow hiding all land-use types";
@@ -4991,17 +4992,10 @@ static int testTerrainLandUse()
     if (!geometry || !model
         || !QTest::qWaitFor([&] { return geometry->generationCount() > 0 || !geometry->errorString().isEmpty(); },
                             45000)
-        || !geometry->errorString().isEmpty() || !geometry->indexData().isEmpty() || model->property("visible").toBool()
-        || !geometry->hiddenTypes().contains(unknownType))
+        || !geometry->errorString().isEmpty() || !geometry->indexData().isEmpty()
+        || model->property("visible").toBool())
     {
         qCritical() << "Recreated land-use previews must restore an all-hidden filter";
-        return 1;
-    }
-    if (!config.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), QStringLiteral("[1]"))
-        || !geometry->hiddenTypes().isEmpty() || !model->property("visible").toBool()
-        || !controller.statusMessage().contains(QStringLiteral("Invalid saved land-use filter")))
-    {
-        qCritical() << "Invalid saved land-use filters must be reported and shown unfiltered";
         return 1;
     }
     return 0;

@@ -1,9 +1,8 @@
 #include "AppConfigService.h"
 
 #include <QDebug>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonParseError>
+
+#include "landUseMask.h"
 
 AppConfigService::AppConfigService(QObject* parent) : QObject(parent)
 {
@@ -24,6 +23,23 @@ QVariantMap AppConfigService::values() const
         result.insert(key, AppConfig::fieldValue(field, m_database.data()));
     }
     return result;
+}
+
+QStringList AppConfigService::hiddenLandUseTypes() const
+{
+    return hiddenLandUseTypesFromMask(m_database.data().landUsageMask);
+}
+
+bool AppConfigService::setLandUseTypeVisible(const QString& type, bool visible)
+{
+    AppConfig::Data data = m_database.data();
+    if (!setLandUseMaskBit(data.landUsageMask, type, visible))
+    {
+        qWarning() << "Land-use type has no filter bit:" << type;
+        return false;
+    }
+    m_database.replace(data);
+    return true;
 }
 
 bool AppConfigService::loadFromFile(const QString& path)
@@ -60,24 +76,6 @@ QString AppConfigService::value(const QString& group, const QString& name) const
 
 bool AppConfigService::setValue(const QString& group, const QString& name, const QString& value)
 {
-    if (group == QStringLiteral("display") && name == QStringLiteral("landUsageHiddenTypes"))
-    {
-        QJsonParseError error{};
-        const QJsonDocument document = QJsonDocument::fromJson(value.toUtf8(), &error);
-        if (error.error != QJsonParseError::NoError || !document.isArray())
-        {
-            qWarning() << "Land-use filter must be a JSON array of type names";
-            return false;
-        }
-        for (const QJsonValue& type : document.array())
-        {
-            if (!type.isString() || type.toString().trimmed().isEmpty())
-            {
-                qWarning() << "Land-use filter contains an invalid type name";
-                return false;
-            }
-        }
-    }
     for (AppConfig::Field field : AppConfig::fields())
     {
         if (AppConfig::fieldGroup(field) == group && AppConfig::fieldName(field) == name)

@@ -85,7 +85,11 @@ live aircraft and buses with labels, a spherical compass, and a wireframe toggle
 The existing **Land Usage** map filter also shows type-colored polygons draped
 over the land, with a legend and emissive highlights. Use the legend checkboxes to
 show or hide individual land-use types. Choices are saved in the configuration
-database as `display.landUsageHiddenTypes`, a JSON array encoded as a string.
+database as `display.landUsageMask`, a hexadecimal bit mask like `display.mask`:
+a set bit shows the type, and `0xffffffffffffffff` (the default) shows all of
+them. Bit numbers follow the order of the list in
+[hmiios2014/landUseMask.h](hmiios2014/landUseMask.h), starting at bit 0 for
+`cemetery`. Types missing from that list are always shown.
 The 2D map offers the same legend below its compass: it fills land-use polygons
 with the same type colors (slightly translucent), and shares the saved choices
 with the 3D view. Hiding a type also hides its 2D labels.

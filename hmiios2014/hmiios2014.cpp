@@ -4,8 +4,6 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
-#include <QJsonArray>
-#include <QJsonDocument>
 #include <QMoveEvent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -182,14 +180,8 @@ QVariantList hmiios2014::mapLandUseTypes() const
 
 void hmiios2014::syncLandUseFilter()
 {
-    if (!m_tsd)
-        return;
-    // The config service only accepts an array of names; QML reports anything else.
-    const QString value = m_configService->values().value(QStringLiteral("display.landUsageHiddenTypes")).toString();
-    QStringList types;
-    for (const QJsonValue& type : QJsonDocument::fromJson(value.toUtf8()).array())
-        types.append(type.toString());
-    m_tsd->setHiddenLandUseTypes(types);
+    if (m_tsd)
+        m_tsd->setHiddenLandUseTypes(m_configService->hiddenLandUseTypes());
 }
 
 #ifdef HMIIOS_ENABLE_3D_TERRAIN

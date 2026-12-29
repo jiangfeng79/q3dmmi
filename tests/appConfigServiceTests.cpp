@@ -36,15 +36,20 @@ int main()
     if (!service.setValue(QStringLiteral("display"), QStringLiteral("terrainAntialiasing"), QStringLiteral("4"))
         || service.value(QStringLiteral("display"), QStringLiteral("terrainAntialiasing")) != QStringLiteral("4"))
         return 9;
-    const QString landUsageMask = QStringLiteral("[\"forest\",\"residential\"]");
-    if (service.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != QStringLiteral("[]")
-        || !service.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), landUsageMask))
+    const auto mask = [&] { return service.value(QStringLiteral("display"), QStringLiteral("landUsageMask")); };
+    if (mask() != QStringLiteral("0xffffffffffffffff") || !service.hiddenLandUseTypes().isEmpty()
+        || !service.setLandUseTypeVisible(QStringLiteral("residential"), false)
+        || !service.setLandUseTypeVisible(QStringLiteral("forest"), false)
+        || !service.setLandUseTypeVisible(QStringLiteral("park"), false)
+        || !service.setLandUseTypeVisible(QStringLiteral("park"), true))
         return 25;
-    for (const QString& invalid : {QStringLiteral("forest"), QStringLiteral("{}"), QStringLiteral("[1]"),
-                                   QStringLiteral("[\"\"]"), QStringLiteral("[\"  \"]")})
-        if (service.setValue(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"), invalid)
-            || service.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != landUsageMask)
-            return 26;
+    const QString landUsageMask = mask();
+    const QStringList hiddenTypes{QStringLiteral("forest"), QStringLiteral("residential")};
+    if (service.hiddenLandUseTypes() != hiddenTypes
+        || service.setLandUseTypeVisible(QStringLiteral("unknown type"), false)
+        || service.setValue(QStringLiteral("display"), QStringLiteral("landUsageMask"), QStringLiteral("forest"))
+        || mask() != landUsageMask)
+        return 26;
 
     const QString outputPath = directory.filePath(QStringLiteral("saved.json"));
     const QVariantMap terrainCamera{
@@ -70,7 +75,8 @@ int main()
     AppConfigService restartedService;
     if (!restartedService.loadFromFile(outputPath))
         return 19;
-    if (restartedService.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes")) != landUsageMask)
+    if (restartedService.value(QStringLiteral("display"), QStringLiteral("landUsageMask")) != landUsageMask
+        || restartedService.hiddenLandUseTypes() != hiddenTypes)
         return 27;
     for (auto field = terrainCamera.cbegin(); field != terrainCamera.cend(); ++field)
         if (restartedService.value(QStringLiteral("terrainCamera"), field.key()).toDouble()
@@ -114,8 +120,7 @@ int main()
     AppConfigService legacyService;
     if (!legacyService.loadFromFile(legacy.fileName())
         || legacyService.value(QStringLiteral("display"), QStringLiteral("terrainWaves")) != QStringLiteral("true")
-        || legacyService.value(QStringLiteral("display"), QStringLiteral("landUsageHiddenTypes"))
-               != QStringLiteral("[]"))
+        || !legacyService.hiddenLandUseTypes().isEmpty())
         return 17;
     if (legacyService.value(QStringLiteral("terrainCamera"), QStringLiteral("zoomScale")).toDouble() != 1
         || legacyService.value(QStringLiteral("terrainCamera"), QStringLiteral("pitch")).toDouble() != 40
