@@ -23,6 +23,7 @@
 #include "MapLayer.h"
 #include "SceneGraphGeometry.h"
 #include "WaterMaterial.h"
+#include "landUseColors.h"
 #include "polygonTessellator.h"
 
 namespace
@@ -31,6 +32,7 @@ class LayerGeometryNode;
 constexpr int kFlightTrailColorIndex = 28;
 constexpr int kBuildingColorIndex = 10;
 constexpr int kMinorRoadColorIndex = 14;
+constexpr float kCategoryFillAlpha = 0.7f;
 
 class OverlayNode final : public QSGNode
 {
@@ -148,10 +150,12 @@ public:
         const qreal normalizedScale = qMax(qAbs(mapScale), qreal(1e-6));
         const bool visible = m_layer->isVisible() && (m_linePass || !geometry->vertices.empty());
         if (visible && (m_geometry != geometry || (m_scaleDependent && !qFuzzyCompare(m_geometryScale, normalizedScale))
-                        || (m_isWater && m_waterEffect != waterEffect)))
+                        || (m_isWater && m_waterEffect != waterEffect)
+                        || m_filterRevision != m_layer->filterRevision()))
         {
             removeChildren();
             m_geometry = geometry;
+            m_filterRevision = m_layer->filterRevision();
             m_geometryScale = normalizedScale;
             m_waterEffect = waterEffect;
             buildGeometry(*geometry, normalizedScale, time, pixelRatio);
@@ -283,6 +287,16 @@ private:
         {
             std::vector<PolygonRingRange> polygonRings;
             const bool subtractHoles = m_layer->fillMode() == MapLayer::FillMode::Substract;
+            std::vector<QColor> categoryColors;
+            std::vector<bool> categoryHidden;
+            for (size_t category = 0; category < geometry.categories.size(); ++category)
+            {
+                QColor categoryColor = landUseTypeColor(static_cast<int>(category));
+                categoryColor.setAlphaF(kCategoryFillAlpha);
+                categoryColors.push_back(categoryColor);
+                categoryHidden.push_back(
+                    m_layer->hiddenCategories().contains(QString::fromStdString(geometry.categories[category])));
+            }
             for (int ring = 0; ring < ringCount; ++ring)
             {
                 if (geometry.renderType[ring] != SHPT_POLYGON)
@@ -303,11 +317,18 @@ private:
                     continue;
                 }
 
+                const int category = ring < static_cast<int>(geometry.ringCategory.size())
+                                         ? geometry.ringCategory[ring]
+                                         : -1;
+                const bool categorised = category >= 0 && category < static_cast<int>(categoryColors.size());
+                if (categorised && categoryHidden[category])
+                    continue;
+                const QColor& fillColor = categorised ? categoryColors[category] : color;
                 const std::vector<Vertex> ringFill =
                     triangulatePolygonRings(geometry.vertices, {{start, end}});
                 for (const Vertex& vertex : ringFill)
                 {
-                    fillVertices.push_back(coloredVertex(vertex, color));
+                    fillVertices.push_back(coloredVertex(vertex, fillColor));
                 }
             }
 
@@ -362,6 +383,7 @@ private:
     bool m_visible = false;
     bool m_scaleDependent = false;
     qreal m_geometryScale = 0.0;
+    int m_filterRevision = 0;
     std::shared_ptr<const LayerGeometry> m_geometry;
     QSGNode* m_waterGeometry = nullptr;
 };

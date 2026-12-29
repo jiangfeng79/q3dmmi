@@ -1,16 +1,47 @@
 #include "layerParser.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <ctime>
 #include <math.h>
+#include <set>
+
+#include <QDebug>
 
 #include "geoTransform.h"
+
+namespace
+{
+// Returns the trimmed value of the field for every record, or nothing if it cannot be read.
+std::vector<std::string> readFieldValues(const QString& fileName, const QString& field)
+{
+    std::vector<std::string> values;
+    DBFHandle table = DBFOpen(fileName.toStdString().c_str(), "rb");
+    const int fieldIndex = table ? DBFGetFieldIndex(table, field.toStdString().c_str()) : -1;
+    if (fieldIndex >= 0)
+    {
+        for (int record = 0; record < DBFGetRecordCount(table); ++record)
+        {
+            const char* value = DBFReadStringAttribute(table, record, fieldIndex);
+            values.push_back(value ? QString::fromUtf8(value).trimmed().toStdString() : std::string());
+        }
+    }
+    else
+    {
+        qWarning() << "Unable to read category field" << field << "from" << fileName;
+    }
+    if (table)
+        DBFClose(table);
+    return values;
+}
+}
 
 // ---------------------------------------------------------------------------
 // ShapefileLayerParser
 // ---------------------------------------------------------------------------
-ShapefileLayerParser::ShapefileLayerParser(const QString& a_fileName, const QString& a_layerName)
-    : m_fileName(a_fileName), m_layerName(a_layerName)
+ShapefileLayerParser::ShapefileLayerParser(const QString& a_fileName, const QString& a_layerName,
+                                           const QString& a_categoryField)
+    : m_fileName(a_fileName), m_layerName(a_layerName), m_categoryField(a_categoryField)
 {
 }
 
@@ -71,6 +102,23 @@ LayerGeometry ShapefileLayerParser::parseImpl(const Options& a_options, bool der
         geo.property.totalNumberOfVertex = 0;
     }
 
+    std::vector<std::string> recordCategories;
+    if (!m_categoryField.isEmpty())
+    {
+        recordCategories = readFieldValues(l_qsDbfFileName, m_categoryField);
+        std::set<std::string> names(recordCategories.begin(), recordCategories.end());
+        names.erase(std::string());
+        geo.categories.assign(names.begin(), names.end());
+    }
+    const auto categoryOf = [&geo, &recordCategories](int record) {
+        if (record >= static_cast<int>(recordCategories.size()))
+            return -1;
+        const auto found = std::lower_bound(geo.categories.begin(), geo.categories.end(), recordCategories[record]);
+        return found != geo.categories.end() && *found == recordCategories[record]
+                   ? static_cast<int>(found - geo.categories.begin())
+                   : -1;
+    };
+
     geo.rings.push_back(0);
     int l_iTotalVertex = 0;
     if (l_shapeEntity)
@@ -125,6 +173,7 @@ LayerGeometry ShapefileLayerParser::parseImpl(const Options& a_options, bool der
                 label.angle = angle;
                 label.followsMapRotation = l_shapeEntity[n].type == SHPT_ARC;
                 label.text = l_dbfEntity[n].stringValue;
+                label.category = categoryOf(n);
                 geo.labels.push_back(label);
             }
 
@@ -154,10 +203,14 @@ LayerGeometry ShapefileLayerParser::parseImpl(const Options& a_options, bool der
                 {
                     geo.rings.push_back(idx);
                     geo.renderType.push_back(l_shapeEntity[n].type);
+                    if (!geo.categories.empty())
+                        geo.ringCategory.push_back(categoryOf(n));
                 }
             }
             geo.rings.push_back(l_iTotalVertex);
             geo.renderType.push_back(l_shapeEntity[n].type);
+            if (!geo.categories.empty())
+                geo.ringCategory.push_back(categoryOf(n));
             geo.lineIndices.push_back(0xFFFFFFFF);  // Primitive Restart Index
         }
     }

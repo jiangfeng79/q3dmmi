@@ -4,6 +4,7 @@
 #include "TerrainGeometry.h"
 #include "TerrainRoads.h"
 #include "geoTransform.h"
+#include "landUseColors.h"
 #include "polygonTessellator.h"
 
 #include <QColor>
@@ -119,7 +120,7 @@ TerrainLandUseResult generateLandUse(const CoastalTerrainMeshes& terrain, const 
     int categoryIndex = 0;
     for (const QString& category : categories)
     {
-        const QColor color = QColor::fromHsv((categoryIndex * 137) % 360, 190, 245);
+        const QColor color = landUseTypeColor(categoryIndex);
         colors.insert(category, QVector4D(color.redF(), color.greenF(), color.blueF(), 1.0f));
         ++categoryIndex;
     }

@@ -1,6 +1,8 @@
 #ifndef TERRAINLANDUSEGEOMETRY_H
 #define TERRAINLANDUSEGEOMETRY_H
 
+#include "TerrainGeometry.h"
+
 #include <QFutureWatcher>
 #include <QMap>
 #include <QPointer>
@@ -11,8 +13,6 @@
 #include <QVector3D>
 #include <atomic>
 #include <memory>
-
-class TerrainGeometry;
 
 struct TerrainLandUseResult
 {

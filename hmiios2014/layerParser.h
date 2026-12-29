@@ -45,7 +45,8 @@ public:
 class ShapefileLayerParser : public LayerParser
 {
 public:
-    ShapefileLayerParser(const QString& a_fileName, const QString& a_layerName = QString());
+    ShapefileLayerParser(const QString& a_fileName, const QString& a_layerName = QString(),
+                         const QString& a_categoryField = QString());
     ~ShapefileLayerParser() override;
 
     LayerGeometry parse(const Options& a_options) override;
@@ -57,6 +58,7 @@ private:
 
     QString m_fileName;
     QString m_layerName;
+    QString m_categoryField;  // DBF column used to categorise features; unfiltered layers only
     // The raw file readers are an implementation detail of this parser.
     ShpReader m_shapeFileReader;
     DBFReader m_dbfFileReader;

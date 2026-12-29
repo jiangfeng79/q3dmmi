@@ -8,8 +8,8 @@ contains(CONFIG, terrain3d):!contains(CONFIG, no_terrain3d) {
     QT += quick3d concurrent
     DEFINES += HMIIOS_ENABLE_3D_TERRAIN HMIIOS_DISABLE_RANDOM_TERRAIN
     RESOURCES += terrain3d.qrc
-    SOURCES += SyntheticTerrain.cpp TerrainGeometry.cpp TerrainBuildingLabelItem.cpp TerrainHdb.cpp CoastalTerrain.cpp TerrainRoads.cpp TerrainRoadGeometry.cpp TerrainFlightTrailGeometry.cpp AircraftGeometry.cpp ocean_fft/OceanFftTexture.cpp ocean_fft/OceanFftMesh.cpp
-    HEADERS += SyntheticTerrain.h TerrainGeometry.h TerrainBuildingLabelItem.h TerrainHdb.h TerrainBuildingLabels.h CoastalTerrain.h TerrainRoads.h TerrainRoadGeometry.h TerrainFlightTrailGeometry.h AircraftGeometry.h ocean_fft/OceanFftTexture.h ocean_fft/OceanFftMesh.h
+    SOURCES += SyntheticTerrain.cpp TerrainGeometry.cpp TerrainBuildingLabelItem.cpp TerrainHdb.cpp CoastalTerrain.cpp TerrainRoads.cpp TerrainRoadGeometry.cpp TerrainLandUseGeometry.cpp TerrainFlightTrailGeometry.cpp AircraftGeometry.cpp ocean_fft/OceanFftTexture.cpp ocean_fft/OceanFftMesh.cpp
+    HEADERS += SyntheticTerrain.h TerrainGeometry.h TerrainBuildingLabelItem.h TerrainHdb.h TerrainBuildingLabels.h CoastalTerrain.h TerrainRoads.h TerrainRoadGeometry.h TerrainLandUseGeometry.h TerrainFlightTrailGeometry.h AircraftGeometry.h ocean_fft/OceanFftTexture.h ocean_fft/OceanFftMesh.h
 }
 
 # The following define makes your compiler emit warnings if you use
@@ -72,6 +72,7 @@ HEADERS += \
     flightTracker.h \
     geoTransform.h \
     hmiios2014.h \
+    landUseColors.h \
     layerGeometry.h \
     layerParser.h \
     mrt.h \

@@ -86,6 +86,9 @@ The existing **Land Usage** map filter also shows type-colored polygons draped
 over the land, with a legend and emissive highlights. Use the legend checkboxes to
 show or hide individual land-use types. Choices are saved in the configuration
 database as `display.landUsageHiddenTypes`, a JSON array encoded as a string.
+The 2D map offers the same legend below its compass: it fills land-use polygons
+with the same type colors (slightly translucent), and shares the saved choices
+with the 3D view. Hiding a type also hides its 2D labels.
 
 Quick 3D is enabled by default. The repository includes Singapore 3D building
 data at [hmiios2014/hdb3d/hdb.obj](hmiios2014/hdb3d/hdb.obj) and
@@ -417,16 +420,12 @@ Basic and threaded OpenGL verification is local; Qt 6.9 MSVC remains pending.
 
 ### Geometry caching and color alpha
 
-The Qt Quick map renderer is still C++. Previously, building outlines expanded
-each edge into two colored vertices, whereas the legacy OpenGL renderer reused
-vertices with an indexed line strip. Buildings now use cached, indexed 2D
-geometry and a uniform-color material, retaining edge order, opacity, and all
-outline detail. The bundled dataset uses about 43% fewer vertices, 46% fewer
-geometry-buffer bytes, and five geometry nodes instead of nine. This reduces
-geometry work, but does not eliminate translucent-line rasterization or the
-application's 4x MSAA cost, and is not a guarantee of a particular FPS gain.
+The Qt Quick map renderer is still C++. 2D buildings are drawn as cached,
+translucent filled polygons without outlines, triangulated ring by ring like
+the land layer (so courtyard rings are filled too). The Map Filter's
+**Buildings** checkbox controls them.
 
-Minor roads also reuse indexed vertices, reducing the bundled dataset from
+Minor roads reuse indexed vertices, reducing the bundled dataset from
 379,738 to 226,039 vertices, from 4.56 MB to 2.57 MB of geometry buffers, and
 from six geometry nodes to four. Uniform minor roads use a flat-color material;
 lines with per-vertex opacity use the vertex-color path.

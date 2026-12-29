@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include "geoTransform.h"
+#include "landUseColors.h"
 #include "EblMeasurement.h"
 #include "mrt.h"
 #include "SceneGraphMapRenderer.h"
@@ -31,7 +32,8 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
       m_sgAmenities("./sgMap/singapore.osm-amenities", AMENITIES, AMENITIES_TEXT,
                     new ShapefileLayerParser("./sgMap/singapore.osm-amenities"), m_displayMask, *this),
       m_sgLandUsages("./sgMap/singapore.osm-landusages", LAND_USAGE, LAND_USAGE_TEXT,
-                     new ShapefileLayerParser("./sgMap/singapore.osm-landusages"), m_displayMask, *this),
+                     new ShapefileLayerParser("./sgMap/singapore.osm-landusages", QString(), "type"), m_displayMask,
+                     *this, MapLayer::FillMode::Fill),
       m_sgPlaces("./sgMap/singapore.osm-places", PLACES, PLACES_TEXT,
                  new ShapefileLayerParser("./sgMap/singapore.osm-places"), m_displayMask, *this),
       m_sgMRT("./sgMap/railways", MRT, MRT_TEXT, new ShapefileLayerParser("./sgMap/railways"), m_displayMask, *this),
@@ -39,7 +41,8 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
                     new ShapefileLayerParser("./sgMap/singapore.osm-waterareas"), m_displayMask, *this,
                     MapLayer::FillMode::Substract),
       m_sgBuilding("./sgMap/singapore.osm-buildings", BUILDING, BUILDING_TEXT,
-                   new ShapefileLayerParser("./sgMap/singapore.osm-buildings"), m_displayMask, *this),
+                   new ShapefileLayerParser("./sgMap/singapore.osm-buildings"), m_displayMask, *this,
+                   MapLayer::FillMode::Fill),
       m_sgMainRoads("./sgMap/singapore.osm-mainroads", MAIN_ROADS, MAIN_ROADS_TEXT,
                     new ShapefileLayerParser("./sgMap/singapore.osm-mainroads"), m_displayMask, *this),
       m_sgMotorWays("./sgMap/singapore.osm-motorways", MOTOR_WAYS, MOTOR_WAYS_TEXT,
@@ -72,7 +75,8 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
     Q_ASSERT(m_flightTrackingService);
 
     m_baseLayers = {&m_sgCoastal, &m_sgManMade};
-    m_staticLayers = {&m_sgMRT,       &m_sgAmenities, &m_sgLandUsages, &m_sgPlaces,  &m_sgBuilding,
+    // Land-use fills come first so that they do not cover amenity and place points.
+    m_staticLayers = {&m_sgLandUsages, &m_sgMRT,       &m_sgAmenities, &m_sgPlaces,  &m_sgBuilding,
                       &m_sgMainRoads, &m_sgMotorWays, &m_sgMinorRoads, &m_sgAirWays, &m_sgWaterArea};
     m_liveLayers = {&m_sgFlightTrails, &m_sgFlightMarkers, &m_sgBusRouteLines, &m_sgBusRouteLines2,
                     &m_sgBusStops,     &m_sgBusStops2,     &m_sgBusVehicles,   &m_sgBusWindshields};
@@ -80,6 +84,8 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
                         &m_sgBusStops2};  // order is important for rendering
     m_busArrivalTimeLayers = {&m_sgBusVehicles, &m_sgBusWindshields};
 
+    connect(&m_sgLandUsages, &MapLayer::geometryPublished, this, &TSDWindow::landUseTypesChanged,
+            Qt::QueuedConnection);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     for (MapLayer* layer : {&m_sgMainRoads, &m_sgMinorRoads, &m_sgMotorWays, &m_sgMRT, &m_sgAirWays})
         connect(layer, &MapLayer::geometryPublished, this, &TSDWindow::terrainRoadSourcesChanged, Qt::QueuedConnection);
@@ -123,6 +129,22 @@ TSDWindow::TSDWindow(BusInfoService* busInfoService, FlightTrackingService* flig
 }
 
 TSDWindow::~TSDWindow() = default;
+
+QVariantList TSDWindow::landUseTypes() const
+{
+    const auto geometry = m_sgLandUsages.geometry();
+    QVariantList types;
+    for (size_t category = 0; category < geometry->categories.size(); ++category)
+        types.append(QVariantMap{{QStringLiteral("type"), QString::fromStdString(geometry->categories[category])},
+                                 {QStringLiteral("color"), landUseTypeColor(static_cast<int>(category))}});
+    return types;
+}
+
+void TSDWindow::setHiddenLandUseTypes(const QStringList& types)
+{
+    m_sgLandUsages.setHiddenCategories(QSet<QString>(types.cbegin(), types.cend()));
+    renderLater();
+}
 
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
 TerrainContours TSDWindow::terrainContours() const

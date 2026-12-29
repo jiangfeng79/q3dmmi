@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import HMIIOS 1.0
 import "dialogs"
+import "components"
 import "panels"
 import "window"
 
@@ -114,6 +115,27 @@ Item {
                         anchors.fill: parent
                         clip: true
                         visible: !terrainLoader.active
+                    }
+
+                    LandUseLegend {
+                        theme: appTheme
+                        namePrefix: "map"
+                        types: controller.mapLandUseTypes || []
+                        visible: !terrainLoader.active && Math.floor(mapViewModel.displayMask / 64) % 2 !== 0
+                                 && types.length > 0 && parent.width > 330 && parent.height > 250
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: 12
+                        anchors.topMargin: 136  // below the map compass
+                        height: Math.min(250, parent.height - anchors.topMargin - 12)
+
+                        // Keep clicks and wheel events on the panel from panning or zooming the map.
+                        MouseArea {
+                            z: -1
+                            anchors.fill: parent
+                            acceptedButtons: Qt.AllButtons
+                            onWheel: function(wheel) { wheel.accepted = true }
+                        }
                     }
 
                     Loader {

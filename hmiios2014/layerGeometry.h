@@ -29,6 +29,7 @@ struct Label
     float angle;  // degrees in unrotated map space
     bool followsMapRotation = false;
     std::string text;
+    int category = -1;  // index into LayerGeometry::categories
 };
 
 // Per-layer map properties (center, extent, scale, ...).
@@ -67,6 +68,10 @@ struct LayerGeometry
     std::vector<int> rings;
     std::vector<int> renderType;  // SHPT_* type per ring
 
+    // Optional feature categories: sorted names, and one index per ring (-1 if uncategorised).
+    std::vector<std::string> categories;
+    std::vector<int> ringCategory;
+
     std::vector<unsigned int> lineIndices;
 
     // Text labels for the layer.
@@ -78,6 +83,8 @@ struct LayerGeometry
         vertexOpacity.clear();
         rings.clear();
         renderType.clear();
+        categories.clear();
+        ringCategory.clear();
         labels.clear();
         property.totalNumberOfVertex = 0;
     }

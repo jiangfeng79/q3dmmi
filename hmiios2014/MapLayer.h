@@ -6,6 +6,7 @@
 #include <QMutex>
 #include <QString>
 #include <QObject>
+#include <QSet>
 
 #include <atomic>
 #include <cstdint>
@@ -59,6 +60,17 @@ public:
     FillMode fillMode() const { return m_fillMode; }
     bool isVisible() const { return m_id & m_displayMask; }
 
+    // Features in these categories are neither drawn nor labelled. Call from the GUI thread.
+    void setHiddenCategories(const QSet<QString>& categories)
+    {
+        if (categories == m_hiddenCategories)
+            return;
+        m_hiddenCategories = categories;
+        ++m_filterRevision;
+    }
+    const QSet<QString>& hiddenCategories() const { return m_hiddenCategories; }
+    int filterRevision() const { return m_filterRevision; }
+
     // The scene-graph update reads this while a worker may publish a new
     // geometry, so it is an immutable heap object behind an atomic pointer.
     //
@@ -99,6 +111,8 @@ protected:
     const std::uint64_t& m_displayMask;
     TSDWindow& m_window;
     FillMode m_fillMode;
+    QSet<QString> m_hiddenCategories;
+    int m_filterRevision = 0;
     QMutex m_workerMutex;
     QList<QThread*> m_workerThreads;
 

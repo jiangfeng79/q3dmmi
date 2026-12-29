@@ -111,6 +111,44 @@ bool matchesSourceOver(const QColor& pixel, const QColor& color, const QColor& b
         && qAbs(pixel.blue() - blend(color.blue(), background.blue())) <= 2;
 }
 
+bool testHiddenCategories(TSDWindow& backend)
+{
+    const std::uint64_t mask = TSDWindow::LAND_USAGE;
+    LayerGeometry geometry;
+    geometry.vertices = {{20, 20, 0}, {50, 50, 0}, {80, 20, 0}, {90, 20, 0}, {120, 50, 0}, {150, 20, 0}};
+    geometry.rings = {0, 3, 6};
+    geometry.renderType = {SHPT_POLYGON, SHPT_POLYGON};
+    geometry.categories = {"forest", "park"};
+    geometry.ringCategory = {0, 1};
+    TestLayer landUse(TSDWindow::LAND_USAGE, mask, backend, geometry, 0, MapLayer::FillMode::Fill);
+
+    std::unique_ptr<QSGNode> root;
+    const auto filledVertices = [&] {
+        root.reset(SceneGraphMapRenderer::update(root.release(), {&landUse}, nullptr, QSizeF(180, 90),
+                                                 QMatrix4x4(), 1, false, 1));
+        int count = 0;
+        const auto visit = [&count](const auto& self, QSGNode* node) -> void {
+            if (node->type() == QSGNode::GeometryNodeType)
+            {
+                const auto* mesh = static_cast<QSGGeometryNode*>(node)->geometry();
+                if (mesh->drawingMode() == QSGGeometry::DrawTriangles
+                    && mesh->sizeOfVertex() == sizeof(QSGGeometry::ColoredPoint2D))
+                    count += mesh->vertexCount();
+            }
+            for (QSGNode* child = node->firstChild(); child; child = child->nextSibling())
+                self(self, child);
+        };
+        visit(visit, root.get());
+        return count;
+    };
+    const int all = filledVertices();
+    landUse.setHiddenCategories({QStringLiteral("forest")});
+    const int filtered = filledVertices();
+    landUse.setHiddenCategories({});
+    return check(all == 6 && filtered == 3 && filledVertices() == 6,
+                 "Hiding a category must remove only its polygons, and showing it must restore them");
+}
+
 bool testStaticLineLayers(TSDWindow& backend)
 {
     const std::uint64_t mask = TSDWindow::BUILDING | TSDWindow::MINOR_ROADS;
@@ -887,7 +925,7 @@ int main(int argc, char* argv[])
     BusInfoService bus;
     FlightTrackingService flight;
     TSDWindow backend(&bus, &flight, viewModel);
-    if (!testStaticLineLayers(backend))
+    if (!testStaticLineLayers(backend) || !testHiddenCategories(backend))
         return 1;
     const std::uint64_t mask = TSDWindow::FLIGHT_TRAILS | TSDWindow::BUS_ROUTES;
     TestLayer trails(TSDWindow::FLIGHT_TRAILS, mask, backend, parser.parse(options));

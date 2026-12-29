@@ -3,6 +3,7 @@
         <file alias="qml/components/DialogButton.qml">qml/components/DialogButton.qml</file>
         <file alias="qml/components/DialogFooter.qml">qml/components/DialogFooter.qml</file>
         <file alias="qml/components/IconToolButton.qml">qml/components/IconToolButton.qml</file>
+        <file alias="qml/components/LandUseLegend.qml">qml/components/LandUseLegend.qml</file>
         <file alias="qml/components/ResizeHandle.qml">qml/components/ResizeHandle.qml</file>
         <file alias="qml/components/ScrollArrowButton.qml">qml/components/ScrollArrowButton.qml</file>
         <file alias="qml/components/ThemedDialog.qml">qml/components/ThemedDialog.qml</file>

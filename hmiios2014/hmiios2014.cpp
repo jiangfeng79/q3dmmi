@@ -4,12 +4,13 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QMoveEvent>
-#include <QQmlEngine>
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
-#include <qqml.h>
 #include <QRegularExpression>
 #include <QResizeEvent>
 #include <QSaveFile>
@@ -17,22 +18,23 @@
 #include <QTimer>
 #include <QUrl>
 #include <QWindow>
+#include <qqml.h>
 
 #include <limits>
 
 #include "TSDMapItem.h"
 #include "TSDWindow.h"
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
-#include "TerrainGeometry.h"
-#include "TerrainBuildingLabelItem.h"
-#include "ocean_fft/OceanFftTexture.h"
 #include "AircraftGeometry.h"
-#include "liveMarkerLabels.h"
-#include "TerrainFlightTrailGeometry.h"
-#include "TerrainRoadGeometry.h"
-#include "TerrainLandUseGeometry.h"
 #include "SceneGraphMapRenderer.h"
+#include "TerrainBuildingLabelItem.h"
+#include "TerrainFlightTrailGeometry.h"
+#include "TerrainGeometry.h"
+#include "TerrainLandUseGeometry.h"
+#include "TerrainRoadGeometry.h"
+#include "liveMarkerLabels.h"
 #include "mrt.h"
+#include "ocean_fft/OceanFftTexture.h"
 #endif
 
 hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
@@ -96,16 +98,17 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
 
     m_tsd = new TSDWindow(m_busInfoService, m_flightTrackingService, m_mapViewModel);
     m_mapRendererItem->setRenderer(m_tsd);
+    connect(m_tsd, &TSDWindow::landUseTypesChanged, this, &hmiios2014::mapLandUseTypesChanged);
+    connect(m_configService, &AppConfigService::valuesChanged, this, &hmiios2014::syncLandUseFilter);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     connect(m_tsd, &TSDWindow::terrainRoadSourcesChanged, this, &hmiios2014::terrainRoadSourcesChanged);
     connect(m_tsd, &TSDWindow::terrainBuildingLabelsChanged, this, &hmiios2014::terrainBuildingLabelsChanged);
-    connect(m_mapRendererItem, &QQuickItem::visibleChanged, m_tsd,
-            [this] {
-                const bool visible = m_mapRendererItem->isVisible();
-                m_tsd->setAnimating(visible);
-                if (visible)
-                    m_mapRendererItem->update();
-            });
+    connect(m_mapRendererItem, &QQuickItem::visibleChanged, m_tsd, [this] {
+        const bool visible = m_mapRendererItem->isVisible();
+        m_tsd->setAnimating(visible);
+        if (visible)
+            m_mapRendererItem->update();
+    });
 #endif
     connect(m_qmlView, &QQuickWindow::frameSwapped, m_tsd, &OpenglWindow::presentationSwapped, Qt::QueuedConnection);
     connect(m_mapRendererItem, &TSDMapItem::fullscreenToggleRequested, this,
@@ -126,6 +129,7 @@ hmiios2014::hmiios2014(QQmlEngine* qmlEngine, QWidget* parent)
     m_configObserverId = m_configService->database().addObserver(
         [this](AppConfig::Field field, const AppConfig::Data& config) { applyConfigChange(field, config); });
     loadConfig();
+    syncLandUseFilter();
     if (!requestPresentationVsync(m_tsd->vsyncEnabled()))
     {
         qCritical() << "Unable to request the configured presentation swap interval";
@@ -169,6 +173,23 @@ hmiios2014::~hmiios2014()
         context->setContextProperty(QStringLiteral("controller"), static_cast<QObject*>(nullptr));
     }
     m_mapRendererItem = nullptr;
+}
+
+QVariantList hmiios2014::mapLandUseTypes() const
+{
+    return m_tsd ? m_tsd->landUseTypes() : QVariantList{};
+}
+
+void hmiios2014::syncLandUseFilter()
+{
+    if (!m_tsd)
+        return;
+    // The config service only accepts an array of names; QML reports anything else.
+    const QString value = m_configService->values().value(QStringLiteral("display.landUsageHiddenTypes")).toString();
+    QStringList types;
+    for (const QJsonValue& type : QJsonDocument::fromJson(value.toUtf8()).array())
+        types.append(type.toString());
+    m_tsd->setHiddenLandUseTypes(types);
 }
 
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
@@ -252,7 +273,10 @@ AppConfig::Data hmiios2014::currentConfig() const
         const QRect savedGeometry = normalGeometry();
         setValue(QStringLiteral("app"), QStringLiteral("windowGeometry"),
                  QStringLiteral("%1,%2,%3,%4")
-                     .arg(savedGeometry.x()).arg(savedGeometry.y()).arg(savedGeometry.width()).arg(savedGeometry.height()));
+                     .arg(savedGeometry.x())
+                     .arg(savedGeometry.y())
+                     .arg(savedGeometry.width())
+                     .arg(savedGeometry.height()));
         setValue(QStringLiteral("app"), QStringLiteral("maximized"), QStringLiteral("false"));
         setValue(QStringLiteral("app"), QStringLiteral("fullscreen"), QStringLiteral("true"));
     }
@@ -261,8 +285,12 @@ AppConfig::Data hmiios2014::currentConfig() const
         const QRect savedGeometry = isMaximized() ? normalGeometry() : geometry();
         setValue(QStringLiteral("app"), QStringLiteral("windowGeometry"),
                  QStringLiteral("%1,%2,%3,%4")
-                     .arg(savedGeometry.x()).arg(savedGeometry.y()).arg(savedGeometry.width()).arg(savedGeometry.height()));
-        setValue(QStringLiteral("app"), QStringLiteral("maximized"), isMaximized() ? QStringLiteral("true") : QStringLiteral("false"));
+                     .arg(savedGeometry.x())
+                     .arg(savedGeometry.y())
+                     .arg(savedGeometry.width())
+                     .arg(savedGeometry.height()));
+        setValue(QStringLiteral("app"), QStringLiteral("maximized"),
+                 isMaximized() ? QStringLiteral("true") : QStringLiteral("false"));
         setValue(QStringLiteral("app"), QStringLiteral("fullscreen"), QStringLiteral("false"));
     }
     return config;
@@ -295,20 +323,25 @@ void hmiios2014::syncCameraConfig()
 
         switch (field)
         {
-        case AppConfig::Field::CenterX:
-            AppConfig::setFieldValue(config, field, QString::number(m_tsd->mapCenterX(), 'g', std::numeric_limits<float>::max_digits10));
-            break;
-        case AppConfig::Field::CenterY:
-            AppConfig::setFieldValue(config, field, QString::number(m_tsd->mapCenterY(), 'g', std::numeric_limits<float>::max_digits10));
-            break;
-        case AppConfig::Field::Scale:
-            AppConfig::setFieldValue(config, field, QString::number(m_tsd->scaleFactor(), 'g', std::numeric_limits<float>::max_digits10));
-            break;
-        case AppConfig::Field::RotationAngle:
-            AppConfig::setFieldValue(config, field, QString::number(m_tsd->rotationAngle(), 'g', std::numeric_limits<double>::max_digits10));
-            break;
-        default:
-            break;
+            case AppConfig::Field::CenterX:
+                AppConfig::setFieldValue(
+                    config, field, QString::number(m_tsd->mapCenterX(), 'g', std::numeric_limits<float>::max_digits10));
+                break;
+            case AppConfig::Field::CenterY:
+                AppConfig::setFieldValue(
+                    config, field, QString::number(m_tsd->mapCenterY(), 'g', std::numeric_limits<float>::max_digits10));
+                break;
+            case AppConfig::Field::Scale:
+                AppConfig::setFieldValue(
+                    config, field,
+                    QString::number(m_tsd->scaleFactor(), 'g', std::numeric_limits<float>::max_digits10));
+                break;
+            case AppConfig::Field::RotationAngle:
+                AppConfig::setFieldValue(
+                    config, field,
+                    QString::number(m_tsd->rotationAngle(), 'g', std::numeric_limits<double>::max_digits10));
+                break;
+            default: break;
         }
     }
     m_configService->database().replace(config);
@@ -325,8 +358,10 @@ void hmiios2014::syncWindowConfig()
     const QRect savedGeometry = (isMaximized() || m_fullscreenRequested) ? normalGeometry() : geometry();
     updateConfigValue(QStringLiteral("app"), QStringLiteral("windowGeometry"),
                       QStringLiteral("%1,%2,%3,%4")
-                          .arg(savedGeometry.x()).arg(savedGeometry.y())
-                          .arg(savedGeometry.width()).arg(savedGeometry.height()));
+                          .arg(savedGeometry.x())
+                          .arg(savedGeometry.y())
+                          .arg(savedGeometry.width())
+                          .arg(savedGeometry.height()));
     updateConfigValue(QStringLiteral("app"), QStringLiteral("maximized"),
                       isMaximized() ? QStringLiteral("true") : QStringLiteral("false"));
     updateConfigValue(QStringLiteral("app"), QStringLiteral("fullscreen"),
@@ -436,127 +471,111 @@ void hmiios2014::applyConfigChange(AppConfig::Field field, const AppConfig::Data
     const QString value = AppConfig::fieldValue(field, config);
     switch (field)
     {
-    case AppConfig::Field::CenterX:
-    case AppConfig::Field::CenterY:
-        m_tsd->setMapCenter(m_configService->value(QStringLiteral("camera"), QStringLiteral("centerX")).toFloat(),
-                            m_configService->value(QStringLiteral("camera"), QStringLiteral("centerY")).toFloat());
-        break;
-    case AppConfig::Field::Scale:
-        m_tsd->setScaleFactor(value.toFloat());
-        break;
-    case AppConfig::Field::RotationAngle:
-        m_tsd->setRotationAngle(value.toDouble());
-        break;
-    case AppConfig::Field::DisplayMask:
-        m_mapViewModel->setDisplayMask(value.toULongLong(nullptr, 0));
-        break;
-    case AppConfig::Field::AutoZoom:
-        m_mapViewModel->setAutoZoom(value == QStringLiteral("true"));
-        break;
-    case AppConfig::Field::AutoSwing:
-        m_mapViewModel->setAutoSwing(value == QStringLiteral("true"));
-        break;
-    case AppConfig::Field::ShaderToys:
-        m_mapViewModel->setShaderToys(value == QStringLiteral("true"));
-        break;
-    case AppConfig::Field::Vsync:
-    {
-        const bool enabled = value == QStringLiteral("true");
-        if (!m_uiReady)
-        {
-            m_tsd->setVsyncEnabled(enabled);
-            emit settingsChanged();
-        }
-        else if (!m_vsyncChangePending)
-        {
-            m_vsyncChangePending = true;
-            QTimer::singleShot(0, this, &hmiios2014::applyPresentationVsync);
-        }
-        break;
-    }
-    case AppConfig::Field::MapOpMode:
-        if (value.toInt() == static_cast<int>(OpenglWindow::EBL))
-        {
-            m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::EBL));
-        }
-        else
-        {
-            m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::PAN));
-        }
-        break;
-    case AppConfig::Field::Fullscreen:
-        if (m_syncingWindowConfig)
-        {
-            return;
-        }
-        m_fullscreenRequested = value == QStringLiteral("true");
-        emit fullscreenChanged();
-        if (m_fullscreenRequested)
-        {
-            QTimer::singleShot(0, this, [this] {
-                if (configValue(QStringLiteral("app"), QStringLiteral("fullscreen")) ==
-                    QStringLiteral("true"))
-                {
-                    showFullScreen();
-                }
-            });
-        }
-        else if (isFullScreen())
-        {
-            showNormal();
-        }
-        break;
-    case AppConfig::Field::Language:
-        m_language = value;
-        if (value == QStringLiteral("zh"))
-        {
-            switchTranslator(m_translatorChinese, QStringLiteral(":/hmiios2014/hmiios2014_zh.qm"));
-        }
-        else
-        {
-            switchTranslator(m_translatorDefault, QStringLiteral(":/hmiios2014/hmiios2014_en.qm"));
-        }
-        emit languageChanged();
-        break;
-    case AppConfig::Field::WindowGeometry:
-        if (m_syncingWindowConfig)
-        {
-            return;
-        }
-        {
-            const QStringList parts = value.split(QLatin1Char(','));
-            if (parts.size() == 4)
+        case AppConfig::Field::CenterX:
+        case AppConfig::Field::CenterY:
+            m_tsd->setMapCenter(m_configService->value(QStringLiteral("camera"), QStringLiteral("centerX")).toFloat(),
+                                m_configService->value(QStringLiteral("camera"), QStringLiteral("centerY")).toFloat());
+            break;
+        case AppConfig::Field::Scale: m_tsd->setScaleFactor(value.toFloat()); break;
+        case AppConfig::Field::RotationAngle: m_tsd->setRotationAngle(value.toDouble()); break;
+        case AppConfig::Field::DisplayMask: m_mapViewModel->setDisplayMask(value.toULongLong(nullptr, 0)); break;
+        case AppConfig::Field::AutoZoom: m_mapViewModel->setAutoZoom(value == QStringLiteral("true")); break;
+        case AppConfig::Field::AutoSwing: m_mapViewModel->setAutoSwing(value == QStringLiteral("true")); break;
+        case AppConfig::Field::ShaderToys: m_mapViewModel->setShaderToys(value == QStringLiteral("true")); break;
+        case AppConfig::Field::Vsync: {
+            const bool enabled = value == QStringLiteral("true");
+            if (!m_uiReady)
             {
-                const QRect geometry(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), parts[3].toInt());
-                if (geometry.isValid())
+                m_tsd->setVsyncEnabled(enabled);
+                emit settingsChanged();
+            }
+            else if (!m_vsyncChangePending)
+            {
+                m_vsyncChangePending = true;
+                QTimer::singleShot(0, this, &hmiios2014::applyPresentationVsync);
+            }
+            break;
+        }
+        case AppConfig::Field::MapOpMode:
+            if (value.toInt() == static_cast<int>(OpenglWindow::EBL))
+            {
+                m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::EBL));
+            }
+            else
+            {
+                m_mapViewModel->setMapOperationMode(static_cast<int>(OpenglWindow::PAN));
+            }
+            break;
+        case AppConfig::Field::Fullscreen:
+            if (m_syncingWindowConfig)
+            {
+                return;
+            }
+            m_fullscreenRequested = value == QStringLiteral("true");
+            emit fullscreenChanged();
+            if (m_fullscreenRequested)
+            {
+                QTimer::singleShot(0, this, [this] {
+                    if (configValue(QStringLiteral("app"), QStringLiteral("fullscreen")) == QStringLiteral("true"))
+                    {
+                        showFullScreen();
+                    }
+                });
+            }
+            else if (isFullScreen())
+            {
+                showNormal();
+            }
+            break;
+        case AppConfig::Field::Language:
+            m_language = value;
+            if (value == QStringLiteral("zh"))
+            {
+                switchTranslator(m_translatorChinese, QStringLiteral(":/hmiios2014/hmiios2014_zh.qm"));
+            }
+            else
+            {
+                switchTranslator(m_translatorDefault, QStringLiteral(":/hmiios2014/hmiios2014_en.qm"));
+            }
+            emit languageChanged();
+            break;
+        case AppConfig::Field::WindowGeometry:
+            if (m_syncingWindowConfig)
+            {
+                return;
+            }
+            {
+                const QStringList parts = value.split(QLatin1Char(','));
+                if (parts.size() == 4)
                 {
-                    setGeometry(geometry);
+                    const QRect geometry(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), parts[3].toInt());
+                    if (geometry.isValid())
+                    {
+                        setGeometry(geometry);
+                    }
                 }
             }
-        }
-        break;
-    case AppConfig::Field::Maximized:
-        if (m_syncingWindowConfig)
-        {
-            return;
-        }
-        if (value == QStringLiteral("true"))
-        {
-            QTimer::singleShot(0, this, [this] {
-                if (configValue(QStringLiteral("app"), QStringLiteral("maximized")) ==
-                    QStringLiteral("true"))
-                {
-                    showMaximized();
-                }
-            });
-        }
-        else if (isMaximized())
-        {
-            showNormal();
-        }
-        break;
-    default:
-        break;
+            break;
+        case AppConfig::Field::Maximized:
+            if (m_syncingWindowConfig)
+            {
+                return;
+            }
+            if (value == QStringLiteral("true"))
+            {
+                QTimer::singleShot(0, this, [this] {
+                    if (configValue(QStringLiteral("app"), QStringLiteral("maximized")) == QStringLiteral("true"))
+                    {
+                        showMaximized();
+                    }
+                });
+            }
+            else if (isMaximized())
+            {
+                showNormal();
+            }
+            break;
+        default: break;
     }
 }
 
@@ -641,21 +660,36 @@ int hmiios2014::displayGroupState(const QString& group) const
 {
     using Layer = TSDWindow::DisplayMaskBits;
     Layer layer;
-    if (group == QStringLiteral("land")) layer = TSDWindow::COASTAL;
-    else if (group == QStringLiteral("waterArea")) layer = TSDWindow::WATER_AREA;
-    else if (group == QStringLiteral("landUsage")) layer = TSDWindow::LAND_USAGE;
-    else if (group == QStringLiteral("buildings")) layer = TSDWindow::BUILDING;
-    else if (group == QStringLiteral("places")) layer = TSDWindow::PLACES;
-    else if (group == QStringLiteral("motorWays")) layer = TSDWindow::MOTOR_WAYS;
-    else if (group == QStringLiteral("railways")) layer = TSDWindow::MRT;
-    else if (group == QStringLiteral("mainRoads")) layer = TSDWindow::MAIN_ROADS;
-    else if (group == QStringLiteral("minorRoads")) layer = TSDWindow::MINOR_ROADS;
-    else if (group == QStringLiteral("airWays")) layer = TSDWindow::AIR_WAYS;
-    else if (group == QStringLiteral("amenities")) layer = TSDWindow::AMENITIES;
-    else if (group == QStringLiteral("manMade")) layer = TSDWindow::MAN_MADE;
-    else if (group == QStringLiteral("flights")) layer = TSDWindow::FLIGHTS;
-    else if (group == QStringLiteral("busRoutes")) layer = TSDWindow::BUS_ROUTES;
-    else if (group == QStringLiteral("busTracks")) layer = TSDWindow::BUS_TRACKS;
+    if (group == QStringLiteral("land"))
+        layer = TSDWindow::COASTAL;
+    else if (group == QStringLiteral("waterArea"))
+        layer = TSDWindow::WATER_AREA;
+    else if (group == QStringLiteral("landUsage"))
+        layer = TSDWindow::LAND_USAGE;
+    else if (group == QStringLiteral("buildings"))
+        layer = TSDWindow::BUILDING;
+    else if (group == QStringLiteral("places"))
+        layer = TSDWindow::PLACES;
+    else if (group == QStringLiteral("motorWays"))
+        layer = TSDWindow::MOTOR_WAYS;
+    else if (group == QStringLiteral("railways"))
+        layer = TSDWindow::MRT;
+    else if (group == QStringLiteral("mainRoads"))
+        layer = TSDWindow::MAIN_ROADS;
+    else if (group == QStringLiteral("minorRoads"))
+        layer = TSDWindow::MINOR_ROADS;
+    else if (group == QStringLiteral("airWays"))
+        layer = TSDWindow::AIR_WAYS;
+    else if (group == QStringLiteral("amenities"))
+        layer = TSDWindow::AMENITIES;
+    else if (group == QStringLiteral("manMade"))
+        layer = TSDWindow::MAN_MADE;
+    else if (group == QStringLiteral("flights"))
+        layer = TSDWindow::FLIGHTS;
+    else if (group == QStringLiteral("busRoutes"))
+        layer = TSDWindow::BUS_ROUTES;
+    else if (group == QStringLiteral("busTracks"))
+        layer = TSDWindow::BUS_TRACKS;
     else
     {
         qWarning().noquote() << "Unknown map display group:" << group;
@@ -686,22 +720,33 @@ void hmiios2014::setDisplayGroup(const QString& group, int checkState)
         return;
     }
 
-    if (group == QStringLiteral("land")) setLayerBits(TSDWindow::COASTAL, checkState);
-    else if (group == QStringLiteral("waterArea")) setLayerBits(TSDWindow::WATER_AREA, checkState);
-    else if (group == QStringLiteral("landUsage")) setLayerBits(TSDWindow::LAND_USAGE, checkState);
-    else if (group == QStringLiteral("buildings")) setLayerBits(TSDWindow::BUILDING, checkState);
-    else if (group == QStringLiteral("places")) setLayerBits(TSDWindow::PLACES, checkState);
-    else if (group == QStringLiteral("motorWays")) setLayerBits(TSDWindow::MOTOR_WAYS, checkState);
+    if (group == QStringLiteral("land"))
+        setLayerBits(TSDWindow::COASTAL, checkState);
+    else if (group == QStringLiteral("waterArea"))
+        setLayerBits(TSDWindow::WATER_AREA, checkState);
+    else if (group == QStringLiteral("landUsage"))
+        setLayerBits(TSDWindow::LAND_USAGE, checkState);
+    else if (group == QStringLiteral("buildings"))
+        setLayerBits(TSDWindow::BUILDING, checkState);
+    else if (group == QStringLiteral("places"))
+        setLayerBits(TSDWindow::PLACES, checkState);
+    else if (group == QStringLiteral("motorWays"))
+        setLayerBits(TSDWindow::MOTOR_WAYS, checkState);
     else if (group == QStringLiteral("railways"))
     {
         setLayerBits(TSDWindow::MRT, checkState);
         setLayerBits(TSDWindow::MRT_POINT, checkState);
     }
-    else if (group == QStringLiteral("mainRoads")) setLayerBits(TSDWindow::MAIN_ROADS, checkState);
-    else if (group == QStringLiteral("minorRoads")) setLayerBits(TSDWindow::MINOR_ROADS, checkState);
-    else if (group == QStringLiteral("airWays")) setLayerBits(TSDWindow::AIR_WAYS, checkState);
-    else if (group == QStringLiteral("amenities")) setLayerBits(TSDWindow::AMENITIES, checkState);
-    else if (group == QStringLiteral("manMade")) setLayerBits(TSDWindow::MAN_MADE, checkState);
+    else if (group == QStringLiteral("mainRoads"))
+        setLayerBits(TSDWindow::MAIN_ROADS, checkState);
+    else if (group == QStringLiteral("minorRoads"))
+        setLayerBits(TSDWindow::MINOR_ROADS, checkState);
+    else if (group == QStringLiteral("airWays"))
+        setLayerBits(TSDWindow::AIR_WAYS, checkState);
+    else if (group == QStringLiteral("amenities"))
+        setLayerBits(TSDWindow::AMENITIES, checkState);
+    else if (group == QStringLiteral("manMade"))
+        setLayerBits(TSDWindow::MAN_MADE, checkState);
     else if (group == QStringLiteral("flights"))
     {
         setLayerBits(TSDWindow::FLIGHTS, checkState);

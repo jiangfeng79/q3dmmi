@@ -106,6 +106,9 @@ public:
     QSGNode* updateSceneGraph(QSGNode* oldNode, const QSizeF& size, QQuickWindow* quickWindow);
 
     void centerMap();
+    // 2D land-use sub-filter: the types (name and colour) present in the loaded layer.
+    QVariantList landUseTypes() const;
+    void setHiddenLandUseTypes(const QStringList& types);
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     TerrainContours terrainContours() const;
     TerrainRoadSources terrainRoadSources() const;
@@ -114,6 +117,7 @@ public:
 #endif
 
 signals:
+    void landUseTypesChanged();
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     void terrainRoadSourcesChanged();
     void terrainBuildingLabelsChanged();

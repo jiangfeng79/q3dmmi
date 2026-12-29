@@ -98,6 +98,9 @@ void MapLayer::drawText(const MapLayerRenderContext& context) const
     const LayerGeometry& geo = *geoPtr;
     for (const Label& label : geo.labels)
     {
+        if (label.category >= 0 && label.category < static_cast<int>(geo.categories.size())
+            && m_hiddenCategories.contains(QString::fromStdString(geo.categories[label.category])))
+            continue;
         const QPointF point = context.wgs84ToScreen(label.longitude, label.latitude);
         if (point.x() > 0 && point.x() < context.width * context.retinaScale && point.y() > 0
             && point.y() < context.height * context.retinaScale && !label.text.empty())

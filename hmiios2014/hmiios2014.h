@@ -32,6 +32,7 @@ class hmiios2014 : public PresentationWindow
     Q_PROPERTY(bool fullscreen READ isFullscreen NOTIFY fullscreenChanged)
     Q_PROPERTY(bool maximized READ isMaximized NOTIFY windowStateChanged)
     Q_PROPERTY(bool vsyncEnabled READ vsyncEnabled NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList mapLandUseTypes READ mapLandUseTypes NOTIFY mapLandUseTypesChanged)
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     Q_PROPERTY(QVariant terrainRoadSources READ terrainRoadSources NOTIFY terrainRoadSourcesChanged)
     Q_PROPERTY(int terrainBuildingLabelsRevision READ terrainBuildingLabelsRevision NOTIFY terrainBuildingLabelsChanged)
@@ -46,6 +47,7 @@ public:
     int fps() const { return m_fps; }
     bool isFullscreen() const { return isFullScreen(); }
     bool vsyncEnabled() const;
+    QVariantList mapLandUseTypes() const;
 
     Q_INVOKABLE void setFullscreenRequested(bool fullscreen);
     Q_INVOKABLE void minimizeWindow();
@@ -84,6 +86,7 @@ signals:
     void windowStateChanged();
     void settingsChanged();
     void languageChanged();
+    void mapLandUseTypesChanged();
 #ifdef HMIIOS_ENABLE_3D_TERRAIN
     void terrainRoadSourcesChanged();
     void terrainBuildingLabelsChanged();
@@ -120,6 +123,7 @@ private:
     void updateConfigValue(const QString& group, const QString& name, const QString& value);
     void syncCameraConfig();
     void syncWindowConfig();
+    void syncLandUseFilter();
     void switchTranslator(QTranslator& translator, const QString& filename);
     void setLayerBits(std::uint64_t baseLayer, int checkState);
     static bool hasLayer(std::uint64_t mask, std::uint64_t layer);
