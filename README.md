@@ -106,6 +106,17 @@ random height generation; Singapore's ground mesh remains flat.
 The land is a glossy acrylic-style board with a translucent top 3 m above sea
 level and vertical edges along the coastline and inland-water cutouts. Water
 is visible through the top; roads, markers, and buildings follow the raised land.
+The translucent sea, land, inland water, and land use keep a fixed draw order so
+their colors do not flip with the draw order while the camera orbits. The sun is
+fixed in the world, so its reflection appears only while the camera faces it and
+below 40° pitch: it is at full strength up to 15° and fades out gradually as the
+pitch rises to 40°.
+
+The sun is set by `terrainSun.azimuth` (compass bearing: 0 is north, 90 is east;
+default 210) and `terrainSun.elevation` (degrees above the horizon; default 30).
+Edits in the Configuration Database move it immediately. The compass readout
+counts the other way round, so the reflection faces you when it reads
+360 minus the azimuth (150° by default).
 
 The terrain preview uses the local building GeoJSON, not terrain elevation
 data. On initial load, finished shoreline land patches stream into the viewport
@@ -397,8 +408,9 @@ the numeric range are rejected with a status message. Pan offset remains limited
 to twice the scene radius.
 Terrain pan offsets, yaw, pitch, roll and zoom are retained in the
 `terrainCamera` configuration group, saved on normal application exit, and
-restored when opening 3D after a restart. Reset also updates the saved camera
-settings. Roll defaults to zero and can be set through configuration; existing
+restored when opening 3D after a restart. Edits made in the Configuration
+Database apply to the open 3D view immediately. Reset also updates the saved
+camera settings. Roll defaults to zero and can be set through configuration; existing
 mouse orbit controls continue to adjust yaw and pitch.
 
 Ground-plane panning uses unclipped camera rays so it can recover even when

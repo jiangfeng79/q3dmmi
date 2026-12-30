@@ -141,6 +141,8 @@ private:
         {QStringLiteral("terrainCamera.roll"), QStringLiteral("0")},
         {QStringLiteral("terrainCamera.yaw"), QStringLiteral("35")},
         {QStringLiteral("terrainCamera.zoomScale"), QStringLiteral("1")},
+        {QStringLiteral("terrainSun.azimuth"), QStringLiteral("210")},
+        {QStringLiteral("terrainSun.elevation"), QStringLiteral("30")},
     };
 };
 
@@ -815,11 +817,11 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
                 return false;
             const QVariant originalLightRotation = light->property("eulerRotation");
             const QVariant originalLightBrightness = light->property("brightness");
-            preview->setProperty("cameraPitch", 60);
+            preview->setProperty("cameraPitch", 5);
             animation->setTextureData(flatShading);
             animation->update();
             const float yaw = float(preview->property("cameraYaw").toDouble());
-            light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw + 180, 0)));
+            light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-5, yaw + 180, 0)));
             QTest::qWait(150);
             const QImage reflectedLight = capture();
             QByteArray slopedWaves(frozenTexture.size(), '\0');
@@ -836,7 +838,7 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
             const QImage reflectedWaves = capture();
             animation->setTextureData(flatShading);
             animation->update();
-            light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-60, yaw, 0)));
+            light->setProperty("eulerRotation", QVariant::fromValue(QVector3D(-5, yaw, 0)));
             QTest::qWait(150);
             const QImage awayFromReflection = capture();
             light->setProperty("brightness", 0.0);
@@ -844,6 +846,7 @@ static bool testTerrainWater(QQuickWindow& window, QQuickItem* preview, MapViewM
             const QImage lightOff = capture();
             light->setProperty("brightness", originalLightBrightness);
             light->setProperty("eulerRotation", originalLightRotation);
+            // The displacement checks that follow expect this pitch.
             preview->setProperty("cameraPitch", 20);
             int reflectedPixels = 0;
             int waveReflectionPixels = 0;
@@ -2650,7 +2653,8 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
                                .value<QVector3D>();
         preview->setProperty("panOffset", QVariant::fromValue(focus - geometry->terrainCenter()));
         preview->setProperty("zoomScale", overview ? 0.03 : 0.015);
-        preview->setProperty("cameraPitch", overview ? 20 : 65);
+        // Keep the pitch high enough that the sun reflection stays out of this geometry check.
+        preview->setProperty("cameraPitch", overview ? 40 : 65);
         preview->setProperty("cameraYaw", overview ? 0 : 35);
         QTest::qWait(150);
         const QImage harbor = capture();
@@ -2729,6 +2733,43 @@ static int testTerrainMapWater(QQuickWindow& window, QQuickItem* root, QQuickIte
         qCritical() << "Bundled land-use overlay must change the rendered view" << changedPixels;
         return 72;
     }
+    // Opposite orthographic views show the same flat ground, so their average colours differ widely only if
+    // the sun washes it out.
+    const auto meanColor = [&](int yaw) {
+        preview->setProperty("cameraYaw", yaw);
+        QTest::qWait(150);
+        const QImage image = capture();
+        const QRect area = image.rect().adjusted(200, 100, -200, -100);
+        double red = 0, green = 0, blue = 0;
+        for (int y = area.top(); y <= area.bottom(); ++y)
+            for (int x = area.left(); x <= area.right(); ++x)
+            {
+                const QColor pixel = image.pixelColor(x, y);
+                red += pixel.red();
+                green += pixel.green();
+                blue += pixel.blue();
+            }
+        return QVector3D(red, green, blue) / std::max(1, area.width() * area.height());
+    };
+    preview->setProperty("panOffset", QVariant::fromValue(QVector3D()));
+    preview->setProperty("zoomScale", 0.6);
+    // Above the reflection range, so only the draw order could change colours between yaws.
+    preview->setProperty("cameraPitch", 45);
+    const QVector3D reference = meanColor(330);
+    for (int yaw : {60, 150, 240})
+    {
+        const QVector3D color = meanColor(yaw);
+        if ((color - reference).length() > 10)
+        {
+            qCritical() << "Terrain colours must not change with the camera yaw" << yaw << reference << color;
+            return 72;
+        }
+    }
+    preview->setProperty("panOffset", QVariant::fromValue(reservoirFocus - geometry->terrainCenter()));
+    preview->setProperty("zoomScale", 0.01);
+    preview->setProperty("cameraPitch", 88);
+    preview->setProperty("cameraYaw", 0);
+    QTest::qWait(150);
     auto* forest = findVisualItem(preview, QStringLiteral("terrainLandUseType_forest"));
     if (!forest || !forest->property("checked").toBool() || !QMetaObject::invokeMethod(forest, "click"))
     {
@@ -3197,7 +3238,7 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
         if (!seaMaterial || !inlandMaterial || !underLandMaterial
             || std::abs(seaMaterial->property("waterOpacity").toFloat() - 0.92) > 0.005
             || std::abs(inlandMaterial->property("waterOpacity").toFloat() - 0.78) > 0.005
-            || underLandMaterial->property("fragmentShader").isValid())
+            || !underLandMaterial->property("vertexShader").toUrl().isEmpty())
         {
             qCritical() << "3D water must use FFT materials without an animated under-land shader";
             return 53;
@@ -3241,18 +3282,27 @@ static int testTerrainPreview(QQuickWindow& window, QQuickItem* root, QQuickItem
                             + landMesh.vertices()[landIndices[2]].position)
                            / 3;
         const auto landPick = geometry->pickRay(point + QVector3D(0, 100, 0), {0, -1, 0}, 200);
-        if (!landMaterial || !landEdges || !underLand || !landEdges->property("visible").toBool()
+        const QVariant originalPitch = preview->property("cameraPitch");
+        preview->setProperty("cameraPitch", 40);
+        const bool glossHidden = landMaterial && landMaterial->property("sunGloss").toFloat() == 0;
+        preview->setProperty("cameraPitch", 27.5);
+        const float fadingGloss = landMaterial ? landMaterial->property("sunGloss").toFloat() : 0;
+        preview->setProperty("cameraPitch", 5);
+        if (!glossHidden || fadingGloss <= 0 || fadingGloss >= 1 || !landMaterial || !landEdges || !underLand
+            || !landEdges->property("visible").toBool()
             || !underLand->property("visible").toBool() || geometry->landEdgeGeometry()->vertexData().isEmpty()
             || landMaterial->property("baseColor").value<QColor>().alphaF() <= 0
             || landMaterial->property("baseColor").value<QColor>().alphaF() >= 1
-            || landMaterial->property("roughness").toFloat() > 0.25f
-            || landMaterial->property("clearcoatAmount").toFloat() < 0.5f
+            || landMaterial->property("glossRoughness").toFloat() > 0.25f
+            || landMaterial->property("sunGloss").toFloat() != 1
             || landPick.value(QStringLiteral("surface")) != QStringLiteral("land")
             || std::abs(landPick.value(QStringLiteral("elevationMetres")).toDouble() - 3) > 0.001)
         {
-            qCritical() << "The preview must render and pick the raised glossy land board" << landPick;
+            qCritical() << "The preview must render and pick the raised land board, glossy only below 40 degrees"
+                        << landPick;
             return 60;
         }
+        preview->setProperty("cameraPitch", originalPitch);
         if (iteration == 0)
         {
             auto* animation = preview->findChild<QObject*>(QStringLiteral("waterAnimation"));
@@ -4549,6 +4599,25 @@ static bool testTerrainCameraPersistence(QQmlEngine& engine, TestConfigService& 
         || rig->property("eulerRotation").value<QVector3D>() != QVector3D(-27.25f, 123.5f, -15.5f))
     {
         qCritical() << "Reopened terrain must restore pan, yaw, pitch, roll and zoom from configuration";
+        return false;
+    }
+    config.setValue(QStringLiteral("terrainCamera"), QStringLiteral("yaw"), QStringLiteral("210"));
+    config.setValue(QStringLiteral("terrainCamera"), QStringLiteral("pitch"), QStringLiteral("65"));
+    config.setValue(QStringLiteral("terrainCamera"), QStringLiteral("roll"), QStringLiteral("12"));
+    if (rig->property("eulerRotation").value<QVector3D>() != QVector3D(-65, 210, 12))
+    {
+        qCritical() << "An open terrain must apply camera settings edited in the configuration";
+        return false;
+    }
+    auto* sun = restored->findChild<QObject*>(QStringLiteral("terrainSunLight"));
+    config.setValue(QStringLiteral("terrainSun"), QStringLiteral("azimuth"), QStringLiteral("90"));
+    config.setValue(QStringLiteral("terrainSun"), QStringLiteral("elevation"), QStringLiteral("45"));
+    const bool sunMoved = sun && sun->property("eulerRotation").value<QVector3D>() == QVector3D(-45, 90, 0);
+    config.setValue(QStringLiteral("terrainSun"), QStringLiteral("azimuth"), QStringLiteral("210"));
+    config.setValue(QStringLiteral("terrainSun"), QStringLiteral("elevation"), QStringLiteral("30"));
+    if (!sunMoved)
+    {
+        qCritical() << "An open terrain must move the sun when its configuration changes";
         return false;
     }
     if (!QMetaObject::invokeMethod(restored.get(), "resetCamera")

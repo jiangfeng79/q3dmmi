@@ -21,6 +21,10 @@
         "yaw": 35.0,
         "zoomScale": 1.0
     },
+    "terrainSun": {
+        "azimuth": 210.0,
+        "elevation": 30.0
+    },
     "display": {
         "autoSwing": false,
         "autoZoom": false,

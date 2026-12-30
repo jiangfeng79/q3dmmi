@@ -64,7 +64,8 @@ Kind fieldKind(const QString& group, const QString& key, const QJsonValue& value
         return Kind::String;
     if (key == QStringLiteral("mapOpMode"))
         return Kind::Integer;
-    if (key == QStringLiteral("rotationAngle") || group == QStringLiteral("terrainCamera"))
+    if (key == QStringLiteral("rotationAngle") || group == QStringLiteral("terrainCamera")
+        || group == QStringLiteral("terrainSun"))
         return Kind::Double;
     return Kind::Float;
 }

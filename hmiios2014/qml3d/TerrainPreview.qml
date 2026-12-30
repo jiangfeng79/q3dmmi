@@ -18,8 +18,18 @@ Item {
     property bool wireframe: false
     property real seaOpacity: 0.92
     property real inlandWaterOpacity: 0.78
+    // Translucent layers are sorted by object centre, which swaps them as the camera orbits. Qt adds
+    // depthBias squared to that distance, so these keep the layers drawn bottom-up, before roads and markers.
+    readonly property real seaDepthBias: 3000
+    readonly property real landDepthBias: 2500
+    readonly property real inlandWaterDepthBias: 2000
+    readonly property real landUseDepthBias: 1500
     property var pickedLocation: null
     property bool cameraConfigReady: false
+    property bool savingCamera: false
+    // The sun reflection fades out from 15 to 40 degrees of pitch. Squaring evens out the fade on screen,
+    // where display gamma would otherwise hold the highlight bright and then drop it at the end.
+    readonly property real sunGloss: Math.pow(Math.max(0, Math.min(1, (40 - cameraPitch) / 25)), 2)
     // Screen pixels per second left over from a pan flick; zero when the view is at rest.
     property real slideSpeed: 0
     property real slideDirection: 0
@@ -31,7 +41,17 @@ Item {
         id: terrainFxaa
         objectName: "terrainFxaa"
     }
-    Component.onCompleted: {
+    Component.onCompleted: loadCameraSettings()
+    Connections {
+        target: appConfig
+        function onValuesChanged() {
+            if (root.cameraConfigReady && !root.savingCamera)
+                root.loadCameraSettings()
+        }
+    }
+
+    function loadCameraSettings() {
+        cameraConfigReady = false
         cameraYaw = Number(appConfig.values["terrainCamera.yaw"])
         cameraPitch = Number(appConfig.values["terrainCamera.pitch"])
         cameraRoll = Number(appConfig.values["terrainCamera.roll"])
@@ -52,7 +72,11 @@ Item {
     function saveCameraSetting(name, value) {
         if (!cameraConfigReady)
             return
-        if (!isFinite(value) || (name === "zoomScale" && value <= 0) || !appConfig.setValue("terrainCamera", name, String(value))) {
+        // Saving panX must not reload the not-yet-saved panY and panZ over the camera.
+        savingCamera = true
+        const saved = isFinite(value) && !(name === "zoomScale" && value <= 0) && appConfig.setValue("terrainCamera", name, String(value))
+        savingCamera = false
+        if (!saved) {
             console.warn("Unable to save 3D camera setting:", name, value)
             controller.setStatusMessage(qsTr("Unable to save the 3D camera position"))
         }
@@ -335,8 +359,8 @@ Item {
             backgroundMode: SceneEnvironment.Color
             clearColor: "#071327"
             aoEnabled: appConfig.values["display.terrainAmbientOcclusion"] === "true"
-            aoStrength: 50
-            aoDistance: 25
+            aoStrength: 80
+            aoDistance: 50
             aoSoftness: 50
             aoBias: 0.5
             aoSampleRate: 3
@@ -385,9 +409,11 @@ Item {
 
         DirectionalLight {
             objectName: "terrainSunLight"
-            eulerRotation: Qt.vector3d(-20, -30, 0)
+            // The sun is fixed in the world, so its reflection appears only while the camera faces it.
+            // Azimuth is the compass bearing of the sun; the light travels the opposite way.
+            eulerRotation: Qt.vector3d(-Number(appConfig.values["terrainSun.elevation"]), 180 - Number(appConfig.values["terrainSun.azimuth"]), 0)
             ambientColor: "#808080"
-            brightness: 2
+            brightness: 1.8
             castsShadow: false
         }
         Node {
@@ -488,14 +514,16 @@ Item {
                     }
                 }
             }
-            materials: PrincipledMaterial {
+            depthBias: root.landDepthBias
+            materials: CustomMaterial {
                 id: landMaterial
                 objectName: "terrainLandMaterial"
-                baseColor: Qt.rgba(0, 0.5, 0, 0.65)
-                alphaMode: PrincipledMaterial.Blend
-                roughness: 0.18
-                specularAmount: 0.8
-                clearcoatAmount: 0.8
+                property color baseColor: Qt.rgba(0, 0.5, 0, 0.65)
+                property real glossRoughness: 0.18
+                property real sunGloss: root.sunGloss
+                fragmentShader: "qrc:/hmiios2014/shaders/landGloss.frag"
+                sourceBlend: CustomMaterial.SrcAlpha
+                destinationBlend: CustomMaterial.OneMinusSrcAlpha
                 cullMode: Material.NoCulling
             }
         }
@@ -503,6 +531,7 @@ Item {
             id: landUseModel
             objectName: "terrainLandUseModel"
             visible: root.landUsageEnabled && !landUseGeometry.busy && terrain.generationCount > 0 && landUseGeometry.visibleVertexCount > 0
+            depthBias: root.landUseDepthBias
             geometry: TerrainLandUseGeometry {
                 id: landUseGeometry
                 objectName: "terrainLandUseGeometry"
@@ -532,6 +561,7 @@ Item {
                 objectName: "terrainLandPatchModel"
                 visible: terrain.generationCount === 0
                 geometry: meshGeometry
+                depthBias: root.landDepthBias
                 materials: landMaterial
             }
         }
@@ -539,11 +569,11 @@ Item {
             objectName: "terrainLandEdgesModel"
             visible: terrain.generationCount > 0
             geometry: terrain.landEdgeGeometry
-            materials: PrincipledMaterial {
-                baseColor: "#008000"
-                roughness: 0.18
-                specularAmount: 0.8
-                clearcoatAmount: 0.8
+            materials: CustomMaterial {
+                property color baseColor: "#008000"
+                property real glossRoughness: 0.18
+                property real sunGloss: root.sunGloss
+                fragmentShader: "qrc:/hmiios2014/shaders/landGloss.frag"
                 cullMode: Material.NoCulling
             }
         }
@@ -629,20 +659,24 @@ Item {
             y: -terrain.landBoardHeight
             geometry: terrain
             // Opaque backing supplies depth for ambient occlusion beneath the translucent board.
-            materials: PrincipledMaterial {
+            materials: CustomMaterial {
                 objectName: "terrainWaterUnderLandMaterial"
-                baseColor: "#092647"
-                roughness: 0.65
+                property color baseColor: "#092647"
+                property real glossRoughness: 0.65
+                property real sunGloss: root.sunGloss
+                fragmentShader: "qrc:/hmiios2014/shaders/landGloss.frag"
             }
         }
         Model {
             objectName: "terrainSeaModel"
             visible: !root.wireframe && terrain.generationCount > 0 && terrain.hasSea
+            depthBias: root.seaDepthBias
             geometry: terrain.seaGeometry
             materials: CustomMaterial {
                 id: seaMaterial
                 objectName: "terrainSeaMaterial"
                 property real waterOpacity: root.seaOpacity
+                property real sunGloss: root.sunGloss
                 property real waveStrength: 80.0
                 property real waveHeightLimit: terrain.seaWaveHeightLimit
                 property real waveShadingStrength: 8.0
@@ -683,6 +717,7 @@ Item {
         Model {
             objectName: "terrainInlandWaterModel"
             visible: !root.wireframe && terrain.generationCount > 0 && terrain.hasInlandWater
+            depthBias: root.inlandWaterDepthBias
             geometry: terrain.inlandWaterGeometry
             materials: CustomMaterial {
                 id: inlandWaterMaterial

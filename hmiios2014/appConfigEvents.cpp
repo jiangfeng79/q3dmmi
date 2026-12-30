@@ -223,3 +223,19 @@ void onZoomScaleChanged(AppConfig::Data& data)
     // </user-code: ZoomScale>
 }
 
+void onAzimuthChanged(AppConfig::Data& data)
+{
+    // <user-code: Azimuth>
+    // Review hmiios2014.cpp for runtime handling of this config field.
+    (void)data;
+    // </user-code: Azimuth>
+}
+
+void onElevationChanged(AppConfig::Data& data)
+{
+    // <user-code: Elevation>
+    // Review hmiios2014.cpp for runtime handling of this config field.
+    (void)data;
+    // </user-code: Elevation>
+}
+
